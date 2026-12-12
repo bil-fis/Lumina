@@ -1,0 +1,700 @@
+// ============================================================
+//  Lumina 语法全览示例
+//  File: example.lu
+//  覆盖文档 v1.0 中全部已确定的语法点
+// ============================================================
+
+// ---- ① 条件编译（预处理，词法前）-------------------------------
+#define DEBUG
+#define TARGET_WINDOWS
+
+#if DEBUG
+    // 调试构建：保留断言与日志
+#elif RELEASE
+    // 发布构建：剥离断言
+#else
+    // 其他构建配置
+#endif
+
+// ---- ② 文件级命名空间（可多行累积）----------------------------
+namespace Lumina.Example;
+
+// ---- ③ import：绝对路径 / from ... import --------------------
+import System.IO;
+import System.Collections.Generic;
+import System.Text;
+from System.Drawing import Rectangle;
+from System.General import DateTime, Math;
+
+// ---- ④ 嵌套命名空间 -------------------------------------------
+namespace Me {
+
+    // 以下一切的全名均为 Lumina.Example.Me.*
+
+    // ============================================================
+    //  接口（= 带 : Interface 标记的类）
+    // ============================================================
+
+    /// *docs
+    /// 形状契约
+    /// docs*
+    public class IShape: Interface {
+        fn Area() -> float;
+        fn Perimeter() -> float;
+        fn Describe() -> string;
+    }
+
+    /// *docs
+    /// 可序列化契约
+    /// docs*
+    public class ISerializable: Interface {
+        fn Serialize() -> string;
+    }
+
+    /// *docs
+    /// 泛型可比较契约
+    /// param[T]: 参与比较的类型
+    /// docs*
+    public class IComparable<T>: Interface {
+        fn CompareTo(other: T) -> int;
+    }
+
+    // ============================================================
+    //  枚举（C# 风格）
+    // ============================================================
+
+    public enum Color {
+        Red, Green, Blue, Alpha
+    }
+
+    // ============================================================
+    //  struct：值语义、无 extends、有 _init/_destroy/静态成员
+    // ============================================================
+
+    public struct Vector2 {
+
+        // 字段（按值拷贝）
+        public var x: float;
+        public var y: float;
+
+        // 静态字段
+        private static var unitCount: int = 0;
+
+        // 常量（编译期可求值）
+        public const ZERO_X = 0.0f;
+        public const ZERO_Y = 0.0f;
+
+        // 构造函数
+        fn _init(x: float, y: float) {
+            this.x = x;
+            this.y = y;
+        }
+
+        // 析构函数
+        fn _destroy() {
+            // 值类型析构
+        }
+
+        // 静态方法
+        public static fn Create(x: float, y: float) -> Vector2 {
+            Vector2.unitCount = Vector2.unitCount + 1;
+            return new Vector2(x, y);
+        }
+
+        // 实例方法
+        public fn Length() -> float {
+            return Math.Sqrt(this.x * this.x + this.y * this.y);
+        }
+
+        // 属性：完整形式
+        public prop LengthSquared: float {
+            get { return this.x * this.x + this.y * this.y; }
+        }
+
+        // 属性：自动属性
+        public prop Tag: string = "none";
+
+        // 运算符重载：二元 +
+        public static fn +(a: Vector2, b: Vector2) -> Vector2 {
+            return new Vector2(a.x + b.x, a.y + b.y);
+        }
+
+        // 运算符重载：一元 -
+        public static fn -(a: Vector2) -> Vector2 {
+            return new Vector2(-a.x, -a.y);
+        }
+
+        // 运算符重载：== 与 != 必须成对
+        public static fn ==(a: Vector2, b: Vector2) -> bool {
+            return (a.x == b.x) && (a.y == b.y);
+        }
+        public static fn !=(a: Vector2, b: Vector2) -> bool {
+            return !(a == b);
+        }
+    }
+
+    // ============================================================
+    //  基类
+    // ============================================================
+
+    public class BaseShape {
+
+        protected var name: string;
+        protected var id: int;
+
+        fn _init() {
+            this.name = "shape";
+            this.id = 0;
+        }
+
+        fn _destroy() {
+            // 清理基类资源
+        }
+    }
+
+    // ============================================================
+    //  主类：继承 + 多接口 + 全套成员
+    // ============================================================
+
+    /// *docs
+    /// 矩形
+    /// param[w]: 宽
+    /// param[h]: 高
+    /// docs*
+    public class Rect extends BaseShape, IShape, ISerializable {
+
+        // 字段（声明式，必须显式）
+        private var width: float;
+        private var height: float;
+
+        // 常量：编译期可求值，可引用其他 const
+        private const MIN_SIZE = 1.0f;
+        private const DEFAULT_W = 10.0f;
+        private const DEFAULT_H = DEFAULT_W * 2.0f;
+
+        // 静态字段
+        private static var created: int = 0;
+
+        // 静态构造函数（以类名命名）
+        static fn Rect() {
+            Rect.created = 0;
+        }
+
+        // 构造函数 1：默认走父类第一个 _init
+        fn _init() {
+            this.width = DEFAULT_W;
+            this.height = DEFAULT_H;
+        }
+
+        // 构造函数 2：显式指定父构造
+        @construct(BaseShape._init)
+        fn _init(w: float, h: float) {
+            this.width = w;
+            this.height = h;
+        }
+
+        // 方法之间的字段声明（合法：字段可在任意位置）
+        private var label: string = "";
+
+        // 析构函数
+        fn _destroy() {
+            // 派生类清理
+        }
+
+        // 实现 IShape
+        public fn Area() -> float {
+            return this.width * this.height;
+        }
+
+        public fn Perimeter() -> float {
+            return 2.0f * (this.width + this.height);
+        }
+
+        public fn Describe() -> string {
+            return "Rect";
+        }
+
+        // 实现 ISerializable
+        public fn Serialize() -> string {
+            return $"Rect({this.width}x{this.height})";
+        }
+
+        // 方法重载（参数列表不同，C# 规则）
+        public fn Scale(factor: float) {
+            this.width = this.width * factor;
+            this.height = this.height * factor;
+        }
+
+        public fn Scale(factorW: float, factorH: float) {
+            this.width = this.width * factorW;
+            this.height = this.height * factorH;
+        }
+
+        // 私有方法
+        private fn Clamp(v: float, min: float, max: float) -> float {
+            if (v < min) { return min; }
+            if (v > max) { return max; }
+            return v;
+        }
+
+        // 属性：完整 get/set
+        public prop Width: float {
+            get { return this.width; }
+            set(v) { this.width = this.Clamp(v, MIN_SIZE, 1000.0f); }
+        }
+
+        public prop Height: float {
+            get { return this.height; }
+            set(v) { this.height = this.Clamp(v, MIN_SIZE, 1000.0f); }
+        }
+
+        // 属性：自动
+        public prop Tag: string = "";
+
+        // 静态方法
+        public static fn Count() -> int {
+            return Rect.created;
+        }
+    }
+
+    // ============================================================
+    //  泛型类 + 泛型约束
+    // ============================================================
+
+    /// *docs
+    /// 泛型容器
+    /// param[T]: 元素类型，必须实现 IComparable<T>，且有默认构造
+    /// docs*
+    public class Box<T> where T: IComparable<T>, new() {
+
+        private var value: T;
+
+        fn _init(value: T) {
+            this.value = value;
+        }
+
+        public fn Get() -> T {
+            return this.value;
+        }
+
+        public fn CompareTo(other: Box<T>) -> int {
+            return this.value.CompareTo(other.value);
+        }
+    }
+
+    // ============================================================
+    //  接口冲突显式调用
+    // ============================================================
+
+    public class MultiImpl extends IShape, ISerializable {
+
+        // 实现点显式限定（避免同名冲突）
+        public fn (IShape).Area() -> float {
+            return 1.0f;
+        }
+
+        public fn (IShape).Perimeter() -> float {
+            return 4.0f;
+        }
+
+        public fn (IShape).Describe() -> string {
+            return "Multi as shape";
+        }
+
+        public fn (ISerializable).Serialize() -> string {
+            return "Multi as serializable";
+        }
+
+        // 调用点显式转型
+        public fn CallAsShape() -> string {
+            var IShape s = (IShape)this;
+            return s.Describe();
+        }
+    }
+
+    // ============================================================
+    //  主程序
+    // ============================================================
+
+    public class Program {
+
+        private static var counter: int = 0;
+
+        private const GREETING = "Hello";
+        private const PI_APPROX = 3.14159;
+
+        // 静态构造函数
+        static fn Program() {
+            Program.counter = 0;
+        }
+
+        public prop Title: string = "Lumina Demo";
+
+        // ----------------------------------------------------------
+        // 入口（不支持顶层语句，必须有显式 Main）
+        // ----------------------------------------------------------
+        public static fn Main() -> int {
+
+            // ---- 局部变量：var 必须带类型 ----
+            var int i = 0;
+            var float f = 1.5f;
+            var string s = "Lumina";
+            var bool flag = true;
+            var char ch = 'A';
+            var Array<int> numbers = [1, 2, 3, 4, 5];
+            var Array<string> names = ["a", "b", "c"];
+            var Array<int> zeros = new int[5];
+
+            // ---- 数字字面量 ----
+            var int hexVal = 0xFF;
+            var int binVal = 0b1010_1010;
+            var int octVal = 0o755;
+            var int bigNum = 1_000_000;
+            var long bigLong = 9_000_000_000L;
+            var float ratio = 3.14f;
+            var double precise = 3.141592653589793d;
+
+            // ---- 字符串字面量 ----
+            var string normal = "line1\nline2\ttab\"quoted\"";
+            var string verbatim = @"C:\Users\Me\file.txt";
+            var string multi = """
+                第一行
+                第二行
+                第三行
+            """;
+            var string interpolated = $"Hello, {s}! counter={Program.counter}";
+
+            // ---- 字符 ----
+            var char newline = '\n';
+            var char quote = '\'';
+
+            // ---- 可空类型 ----
+            var int? maybe = null;
+            var string? optName = null;
+            var bool? valid = true;
+
+            // ---- 空相关运算符 ----
+            var string displayName = optName ?? "anonymous";
+            var int? maybeLen = optName?.Length;
+
+            // ---- 算术 ----
+            var int sum = 1 + 2 * 3 - 4 / 2 % 3;
+            var int neg = -5;
+
+            // ---- 比较 ----
+            var bool isEq = (sum == 10);
+            var bool isNe = (sum != 0);
+            var bool isLt = (sum < 100);
+            var bool isGe = (sum >= 0);
+
+            // ---- 逻辑 ----
+            var bool logic = (isEq && !isNe) || flag;
+
+            // ---- 位运算 ----
+            var int bits = (0xF0 & 0x0F) | (0x01 ^ 0x02);
+            var int shiftedL = 1 << 4;
+            var int shiftedR = 256 >> 4;
+            var int bitNot = ~0;
+
+            // ---- 赋值运算符 ----
+            i = 0;
+            i += 1;
+            i -= 1;
+            i *= 2;
+            i /= 2;
+            i %= 3;
+            i &= 0xFF;
+            i |= 0x01;
+            i ^= 0x02;
+            i <<= 1;
+            i >>= 1;
+            var int? optInt = null;
+            optInt ??= 42;
+
+            // ---- 自增 / 自减 ----
+            i++;
+            ++i;
+            i--;
+            --i;
+
+            // ---- 三元 ----
+            var string ternary = (i > 0) ? "positive" : "non-positive";
+
+            // ---- 显式类型转换 ----
+            var double asDouble = (double)i;
+            var int asInt = (int)3.14f;
+
+            // ---- is / as ----
+            var Object obj = new Rect(10.0f, 20.0f);
+            var bool isRect = obj is Rect;
+            var Rect? rectAs = obj as Rect;
+
+            // ---- typeof / sizeof / nameof ----
+            var Type t = typeof(Rect);
+            var int sizeOfInt = sizeof(int);
+            var string n = nameof(Rect);
+
+            // ---- new ----
+            var Rect r = new Rect(5.0f, 10.0f);
+
+            // ---- 范围运算符 ----
+            var Range rangeHalfOpen = 0..10;
+            var Range rangeInclusive = 0..=10;
+
+            // ---- if / else if / else ----
+            if (i > 0) {
+                System.IO.Console.WriteLine("positive");
+            } else if (i < 0) {
+                System.IO.Console.WriteLine("negative");
+            } else {
+                System.IO.Console.WriteLine("zero");
+            }
+
+            // ---- while ----
+            var int w = 0;
+            while (w < 5) {
+                w = w + 1;
+            }
+
+            // ---- for（传统）----
+            for (var int k = 0; k < 3; k = k + 1) {
+                System.IO.Console.WriteLine(k);
+            }
+
+            // ---- for-in 区间（左闭右开）----
+            for (var int n1 in 0..5) {
+                System.IO.Console.WriteLine(n1);
+            }
+
+            // ---- for-in 区间（闭）----
+            for (var int n2 in 0..=4) {
+                System.IO.Console.WriteLine(n2);
+            }
+
+            // ---- for-in 集合（走 GetEnumerator / MoveNext / Current）----
+            for (var int n3 in numbers) {
+                System.IO.Console.WriteLine(n3);
+            }
+
+            // ---- break / continue ----
+            for (var int n4 in 0..100) {
+                if (n4 == 3) { continue; }
+                if (n4 == 10) { break; }
+            }
+
+            // ---- switch 模式匹配 ----
+            var string d1 = Program.DescribeValue(42);
+            var string d2 = Program.DescribeValue("hi");
+            var string d3 = Program.DescribeValue(null);
+            var string d4 = Program.DescribeValue(r);
+
+            // ---- try / catch / finally ----
+            try {
+                var int div = 10 / 0;
+                System.IO.Console.WriteLine(div);
+            } catch (e: DivideByZeroException) {
+                System.IO.Console.WriteLine("division by zero");
+            } catch (e: NullReferenceException) {
+                System.IO.Console.WriteLine("null ref");
+            } catch (e: Exception) {
+                System.IO.Console.WriteLine("other: " + e.Message);
+            } finally {
+                System.IO.Console.WriteLine("cleanup");
+            }
+
+            // ---- throw ----
+            try {
+                throw new LuminaException("custom error");
+            } catch (e: LuminaException) {
+                System.IO.Console.WriteLine(e.Message);
+            }
+
+            // ---- assert 两种形式 ----
+            // 形式 1：条件为真 → 抛 AssertionError
+            assert if (numbers.Length < 0), "length should never be negative";
+            assert if (i != i), "this is unreachable";
+
+            // 形式 2：无条件抛 AssertionError（一般放在不可达分支）
+            if (false) {
+                assert "unreachable";
+            }
+
+            // ---- lambda（无捕获：只访问参数 / 全局 / 静态 / const）----
+            var (int, int) => int add = (x: int, y: int) -> int => {
+                return x + y;
+            };
+            var int added = add(1, 2);
+
+            var (int) => void log = (x: int) -> void => {
+                System.IO.Console.WriteLine(x);
+            };
+            log(42);
+
+            // ---- 函数类型 + 方法引用 ----
+            var (int, int) => int addRef = Program.StaticAdd;
+            var int addedRef = addRef(3, 4);
+
+            // ---- 委托 ----
+            var Delegate del = add;
+            var int viaDelegate = add(2, 3);
+
+            // ---- 数组操作 ----
+            numbers[0] = 100;
+            var int first = numbers[0];
+            var int len = numbers.Length;
+
+            // ---- 集合 ----
+            var List<int> list = new List<int>();
+            list.Add(1);
+            list.Add(2);
+
+            var Dictionary<string, int> map = new Dictionary<string, int>();
+            map["a"] = 1;
+            map["b"] = 2;
+            var int mapVal = map["a"];
+
+            // ---- 泛型使用 ----
+            var Box<int> box = new Box<int>(42);
+            var int boxVal = box.Get();
+
+            // ---- Vector2 struct + 运算符重载 ----
+            var Vector2 v1 = new Vector2(1.0f, 2.0f);
+            var Vector2 v2 = new Vector2(3.0f, 4.0f);
+            var Vector2 v3 = v1 + v2;      // 二元 +
+            var Vector2 v4 = -v1;           // 一元 -
+            var bool vEq = (v1 == v2);      // ==
+            var bool vNe = (v1 != v2);      // !=
+
+            // ---- 接口冲突显式调用 ----
+            var MultiImpl multi = new MultiImpl();
+            var string asShape = multi.CallAsShape();
+
+            // ---- 输出 ----
+            System.IO.Console.WriteLine(interpolated);
+            System.IO.Console.WriteLine($"sum={sum}, v3=({v3.x},{v3.y}), area={r.Area()}");
+            System.IO.Console.WriteLine($"displayName={displayName}, asShape={asShape}");
+
+            return 0;
+        }
+
+        // ----------------------------------------------------------
+        // switch 模式匹配
+        // ----------------------------------------------------------
+        private static fn DescribeValue(value: Object) -> string {
+            switch (value) {
+                case 0:
+                    return "zero";
+                case 1 | 2 | 3:
+                    return "small int";
+                case int n when n > 100:
+                    return "big int";
+                case string s:
+                    return "string: " + s;
+                case Rect rr:
+                    return "rect: " + rr.Describe();
+                case null:
+                    return "null";
+                default:
+                    return "unknown";
+            }
+        }
+
+        // ----------------------------------------------------------
+        // 用于方法引用
+        // ----------------------------------------------------------
+        private static fn StaticAdd(x: int, y: int) -> int {
+            return x + y;
+        }
+    }
+
+    // ============================================================
+    //  FFI
+    // ============================================================
+
+    public class NativeInterop {
+
+        @import("user32.dll")
+        extern fn MessageBoxW(hWnd: IntPtr, text: string, caption: string, type: int) -> int;
+
+        @import("kernel32.dll")
+        extern fn GetCurrentProcessId() -> int;
+
+        @import("libc.so.6")
+        extern fn getpid() -> int;
+
+        // @marshal 指定字符串编码（默认 UTF-8）
+        @import("mylib.dll")
+        @marshal(encoding: "utf16")
+        extern fn MyFunc(s: string) -> int;
+    }
+
+    // ============================================================
+    //  @test 测试方法
+    // ============================================================
+
+    public class MathTests {
+
+        @test
+        public fn TestAdd() {
+            assert if (1 + 1 != 2), "1+1 should equal 2";
+        }
+
+        @test
+        public fn TestMultiply() {
+            assert if (2 * 3 != 6), "2*3 should equal 6";
+        }
+    }
+
+    // ============================================================
+    //  @implicit 隐式转换
+    // ============================================================
+
+    public class Meters {
+        public var value: float;
+
+        fn _init(v: float) {
+            this.value = v;
+        }
+
+        @implicit
+        public static fn FromFloat(v: float) -> Meters {
+            return new Meters(v);
+        }
+    }
+
+    // ============================================================
+    //  @implicit 使用
+    // ============================================================
+
+    public class ImplicitDemo {
+        public fn Use() {
+            // 借助 @implicit，float 自动转 Meters
+            var Meters m = 5.0f;
+        }
+    }
+}
+
+// ---- ⑤ 相对 import 与多 namespace 累积 -----------------------
+namespace Lumina.Example.Util {
+
+    import System.IO;
+    from Lumina.Example.Me import Rect, Vector2, IShape;
+
+    public class Helper {
+        public fn Use() {
+            var Rect r = new Rect(1.0f, 1.0f);
+            var float area = r.Area();
+            System.IO.Console.WriteLine($"area={area}");
+        }
+    }
+}
+
+// ---- 相对 import 说明（不使用，仅示范解析规则） ----------------
+//
+// 假设文件声明为：
+//   namespace Lumina.Example;
+//   namespace Me.Test;
+// 则相对 import 的基准路径是 Lumina.Example.Me.Test。
+//
+//   import Util;          → 先试绝对 Lumina.Util，失败再试 Lumina.Example.Me.Test.Util
+//   import Sub.Module;    → 先试绝对 Sub.Module，失败再试 Lumina.Example.Me.Test.Sub.Module

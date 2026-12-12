@@ -1,0 +1,15 @@
+[package]
+name = "lumina-lowering"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+lumina-lir = { path = "../lumina-lir" }
+lumina-sema = { path = "../lumina-sema" }
+lumina-ast = { path = "../lumina-ast" }
+lumina-diag = { path = "../lumina-diag" }
+
+[dev-dependencies]
+lumina-lexer = { path = "../lumina-lexer" }
+lumina-parser = { path = "../lumina-parser" }
+lumina-runtime = { path = "../lumina-runtime" }

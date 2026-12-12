@@ -1,0 +1,12 @@
+[package]
+name = "lumina-sema"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+lumina-diag = { path = "../lumina-diag" }
+lumina-lexer = { path = "../lumina-lexer" }
+lumina-ast = { path = "../lumina-ast" }
+
+[dev-dependencies]
+lumina-parser = { path = "../lumina-parser" }

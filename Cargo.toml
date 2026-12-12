@@ -1,0 +1,13 @@
+[workspace]
+members = [
+    "crates/lumina-diag",
+    "crates/lumina-lexer",
+    "crates/lumina-ast",
+    "crates/lumina-parser",
+    "crates/lumina-cli",
+    "crates/lumina-sema",
+    "crates/lumina-lir",
+    "crates/lumina-runtime",
+    "crates/lumina-lowering",
+]
+resolver = "2"

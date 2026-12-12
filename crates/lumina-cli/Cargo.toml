@@ -1,0 +1,14 @@
+[package]
+name = "lumina-cli"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "lumina"
+path = "src/main.rs"
+
+[dependencies]
+lumina-diag = { path = "../lumina-diag" }
+lumina-lexer = { path = "../lumina-lexer" }
+lumina-parser = { path = "../lumina-parser" }
+lumina-sema = { path = "../lumina-sema" }

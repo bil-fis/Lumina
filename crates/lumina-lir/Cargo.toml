@@ -1,0 +1,7 @@
+[package]
+name = "lumina-lir"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+lumina-diag = { path = "../lumina-diag" }

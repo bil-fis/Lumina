@@ -1,0 +1,191 @@
+use std::path::PathBuf;
+
+/// Parsed command-line invocation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Cli {
+    /// Selected subcommand.
+    pub command: Command,
+    /// Source files passed to `check`.
+    pub files: Vec<PathBuf>,
+    /// Whether to print the parsed AST.
+    pub dump_ast: bool,
+    /// Whether to print extracted documentation.
+    pub dump_doc: bool,
+    /// Whether warnings should fail the command.
+    pub deny_warnings: bool,
+}
+
+/// Top-level subcommand.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Command {
+    /// Syntax-check source files.
+    Check,
+    /// Print help text.
+    Help,
+    /// Print the compiler version.
+    Version,
+}
+
+/// Parses command-line arguments.
+pub fn parse_args(args: impl Iterator<Item = String>) -> Result<Cli, String> {
+    let mut args = args.peekable();
+    let Some(first) = args.next() else {
+        return Ok(Cli {
+            command: Command::Help,
+            files: Vec::new(),
+            dump_ast: false,
+            dump_doc: false,
+            deny_warnings: false,
+        });
+    };
+
+    match first.as_str() {
+        "help" | "--help" | "-h" => Ok(Cli {
+            command: Command::Help,
+            files: Vec::new(),
+            dump_ast: false,
+            dump_doc: false,
+            deny_warnings: false,
+        }),
+        "--version" | "-V" => Ok(Cli {
+            command: Command::Version,
+            files: Vec::new(),
+            dump_ast: false,
+            dump_doc: false,
+            deny_warnings: false,
+        }),
+        "check" => {
+            let mut files = Vec::new();
+            let mut dump_ast = false;
+            let mut dump_doc = false;
+            let mut deny_warnings = false;
+            for argument in args {
+                match argument.as_str() {
+                    "--dump-ast" => dump_ast = true,
+                    "--dump-doc" => dump_doc = true,
+                    "--deny-warnings" => deny_warnings = true,
+                    _ if argument.starts_with('-') => {
+                        return Err(format!("unknown flag '{argument}'"));
+                    }
+                    _ => files.push(PathBuf::from(argument)),
+                }
+            }
+            if files.is_empty() {
+                return Err("check requires at least one file".to_owned());
+            }
+            Ok(Cli {
+                command: Command::Check,
+                files,
+                dump_ast,
+                dump_doc,
+                deny_warnings,
+            })
+        }
+        other if other.starts_with('-') => Err(format!("unknown flag '{other}'")),
+        other => Err(format!(
+            "unknown subcommand '{other}'\nhint: available subcommands: check"
+        )),
+    }
+}
+
+/// Returns the help text printed by `lumina --help`.
+pub fn help_text() -> String {
+    format!(
+        concat!(
+            "Lumina compiler v{}\n",
+            "\n",
+            "USAGE:\n",
+            "    lumina <SUBCOMMAND> [OPTIONS] [FILES...]\n",
+            "\n",
+            "SUBCOMMANDS:\n",
+            "    check     Type-check source files without generating output\n",
+            "\n",
+            "OPTIONS:\n",
+            "    --dump-ast    Print parsed AST to stdout\n",
+            "    --dump-doc    Print extracted documentation to stdout\n",
+            "    --deny-warnings Treat warnings as errors\n",
+            "    -h, --help    Print this help\n",
+            "    -V, --version Print version\n",
+            "\n",
+            "EXAMPLES:\n",
+            "    lumina check example.lu\n",
+            "    lumina check src/*.lu --dump-ast\n",
+        ),
+        env!("CARGO_PKG_VERSION")
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(arguments: &[&str]) -> Result<Cli, String> {
+        parse_args(arguments.iter().map(|value| (*value).to_owned()))
+    }
+
+    #[test]
+    fn test_parse_check_one_file() {
+        let cli = parse(&["check", "a.lu"]).unwrap();
+        assert_eq!(cli.command, Command::Check);
+        assert_eq!(cli.files, vec![PathBuf::from("a.lu")]);
+        assert!(!cli.dump_ast);
+    }
+
+    #[test]
+    fn test_parse_check_multi_files() {
+        let cli = parse(&["check", "a.lu", "b.lu"]).unwrap();
+        assert_eq!(
+            cli.files,
+            vec![PathBuf::from("a.lu"), PathBuf::from("b.lu")]
+        );
+    }
+
+    #[test]
+    fn test_parse_dump_ast() {
+        let cli = parse(&["check", "a.lu", "--dump-ast"]).unwrap();
+        assert!(cli.dump_ast);
+    }
+
+    #[test]
+    fn test_parse_dump_ast_before_files() {
+        let cli = parse(&["check", "--dump-ast", "a.lu"]).unwrap();
+        assert!(cli.dump_ast);
+        assert_eq!(cli.files, vec![PathBuf::from("a.lu")]);
+    }
+
+    #[test]
+    fn test_parse_check_no_files() {
+        assert!(parse(&["check"]).is_err());
+    }
+
+    #[test]
+    fn test_parse_unknown_subcommand() {
+        let message = parse(&["run", "a.lu"]).unwrap_err();
+        assert!(message.contains("unknown subcommand"));
+    }
+
+    #[test]
+    fn test_parse_unknown_flag() {
+        let message = parse(&["check", "a.lu", "--verbose"]).unwrap_err();
+        assert!(message.contains("unknown flag"));
+    }
+
+    #[test]
+    fn test_parse_help() {
+        for flag in ["--help", "-h", "help"] {
+            assert_eq!(parse(&[flag]).unwrap().command, Command::Help);
+        }
+    }
+
+    #[test]
+    fn test_parse_version() {
+        for flag in ["--version", "-V"] {
+            assert_eq!(parse(&[flag]).unwrap().command, Command::Version);
+        }
+    }
+
+    #[test]
+    fn test_parse_no_args() {
+        assert_eq!(parse(&[]).unwrap().command, Command::Help);
+    }
+}

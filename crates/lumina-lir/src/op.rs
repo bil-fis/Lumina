@@ -1,0 +1,153 @@
+/// One LIR instruction.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Op {
+    /// Push a 32-bit integer constant.
+    PushInt(i32),
+    /// Push a 64-bit integer constant.
+    PushLong(i64),
+    /// Push a 32-bit float constant.
+    PushFloat(f32),
+    /// Push a 64-bit float constant.
+    PushDouble(f64),
+    /// Push a constant-pool string by index.
+    PushString(u32),
+    /// Push a character constant.
+    PushChar(char),
+    /// Push a boolean constant.
+    PushBool(bool),
+    /// Push a null reference.
+    PushNull,
+
+    /// Load a local slot.
+    LoadLocal(u16),
+    /// Store into a local slot.
+    StoreLocal(u16),
+    /// Load an argument slot.
+    LoadArg(u16),
+    /// Store into an argument slot.
+    StoreArg(u16),
+
+    /// Integer or floating-point addition.
+    Add,
+    /// Integer or floating-point subtraction.
+    Sub,
+    /// Integer or floating-point multiplication.
+    Mul,
+    /// Integer or floating-point division.
+    Div,
+    /// Integer or floating-point remainder.
+    Rem,
+    /// Numeric negation.
+    Neg,
+
+    /// Equality comparison.
+    Eq,
+    /// Inequality comparison.
+    Ne,
+    /// Less-than comparison.
+    Lt,
+    /// Greater-than comparison.
+    Gt,
+    /// Less-than-or-equal comparison.
+    Le,
+    /// Greater-than-or-equal comparison.
+    Ge,
+
+    /// Non-short-circuit boolean and.
+    And,
+    /// Non-short-circuit boolean or.
+    Or,
+    /// Boolean negation.
+    Not,
+
+    /// Bitwise and.
+    BitAnd,
+    /// Bitwise or.
+    BitOr,
+    /// Bitwise xor.
+    BitXor,
+    /// Left shift.
+    Shl,
+    /// Right shift.
+    Shr,
+    /// Bitwise complement.
+    BitNot,
+
+    /// Unconditional jump.
+    Jump(u32),
+    /// Jump when the popped boolean is true.
+    JumpIfTrue(u32),
+    /// Jump when the popped boolean is false.
+    JumpIfFalse(u32),
+    /// Jump when the popped reference is null.
+    JumpIfNull(u32),
+    /// Jump through a table using a popped integer index.
+    Switch(Vec<u32>),
+
+    /// Pop the stack top.
+    Pop,
+    /// Duplicate the stack top.
+    Dup,
+    /// Swap the two stack top values.
+    Swap,
+
+    /// Return without a value.
+    RetVoid,
+    /// Pop and return the stack top.
+    RetValue,
+
+    /// No operation.
+    Nop,
+}
+
+impl Op {
+    /// Returns a stable instruction name for diagnostics and debugging.
+    pub fn name(&self) -> &'static str {
+        match self {
+            Op::PushInt(_) => "PushInt",
+            Op::PushLong(_) => "PushLong",
+            Op::PushFloat(_) => "PushFloat",
+            Op::PushDouble(_) => "PushDouble",
+            Op::PushString(_) => "PushString",
+            Op::PushChar(_) => "PushChar",
+            Op::PushBool(_) => "PushBool",
+            Op::PushNull => "PushNull",
+            Op::LoadLocal(_) => "LoadLocal",
+            Op::StoreLocal(_) => "StoreLocal",
+            Op::LoadArg(_) => "LoadArg",
+            Op::StoreArg(_) => "StoreArg",
+            Op::Add => "Add",
+            Op::Sub => "Sub",
+            Op::Mul => "Mul",
+            Op::Div => "Div",
+            Op::Rem => "Rem",
+            Op::Neg => "Neg",
+            Op::Eq => "Eq",
+            Op::Ne => "Ne",
+            Op::Lt => "Lt",
+            Op::Gt => "Gt",
+            Op::Le => "Le",
+            Op::Ge => "Ge",
+            Op::And => "And",
+            Op::Or => "Or",
+            Op::Not => "Not",
+            Op::BitAnd => "BitAnd",
+            Op::BitOr => "BitOr",
+            Op::BitXor => "BitXor",
+            Op::Shl => "Shl",
+            Op::Shr => "Shr",
+            Op::BitNot => "BitNot",
+            Op::Jump(_) => "Jump",
+            Op::JumpIfTrue(_) => "JumpIfTrue",
+            Op::JumpIfFalse(_) => "JumpIfFalse",
+            Op::JumpIfNull(_) => "JumpIfNull",
+            Op::Switch(_) => "Switch",
+            Op::Pop => "Pop",
+            Op::Dup => "Dup",
+            Op::Swap => "Swap",
+            Op::RetVoid => "RetVoid",
+            Op::RetValue => "RetValue",
+            Op::Nop => "Nop",
+        }
+    }
+}
