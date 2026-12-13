@@ -1,0 +1,7 @@
+public class Program {
+    public static fn Main() -> int {
+        Console.WriteLine("Hello, Lumina!");
+        Console.WriteLine(42);
+        return 0;
+    }
+}

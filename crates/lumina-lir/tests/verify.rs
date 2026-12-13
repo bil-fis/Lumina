@@ -1,10 +1,17 @@
 use lumina_diag::Diagnostic;
-use lumina_lir::{verify, Chunk, ChunkKind, Constant, Op, Program, ReturnKind, ValueType};
+use lumina_lir::{
+    verify, Chunk, ChunkKind, Constant, LirField, LirMethod, LirTypeInfo, LirTypeKind, Op, Program,
+    ReturnKind, ValueType,
+};
 
 fn program(ops: Vec<Op>) -> Program {
     Program {
         chunks: vec![chunk(ops, Vec::new(), 0, Vec::new())],
         entry: Some(0),
+        types: Vec::new(),
+        fields: Vec::new(),
+        methods: Vec::new(),
+        host_functions: Vec::new(),
     }
 }
 
@@ -26,6 +33,8 @@ fn chunk(ops: Vec<Op>, locals: Vec<ValueType>, arg_count: u16, constants: Vec<Co
         return_kind: ReturnKind::Value,
         kind: ChunkKind::Method,
         max_stack: 0,
+        is_static: true,
+        exception_table: Vec::new(),
     }
 }
 
@@ -121,4 +130,223 @@ fn test_max_stack_computed() {
     ]))
     .expect("chunk should verify");
     assert_eq!(verified[0].max_stack, 3);
+}
+
+fn type_info(name: &str, parent: Option<u32>, total_field_count: u32) -> LirTypeInfo {
+    LirTypeInfo {
+        name: name.to_owned(),
+        parent,
+        local_fields: Vec::new(),
+        total_field_count,
+        vtable: Vec::new(),
+        local_methods: Vec::new(),
+        kind: LirTypeKind::Class,
+        builtin_kind: None,
+    }
+}
+
+fn static_method(name: &str, chunk_idx: u32, arg_count: u16) -> LirMethod {
+    LirMethod {
+        name: name.to_owned(),
+        declaring_type: 0,
+        chunk_idx,
+        is_static: true,
+        is_ctor: false,
+        is_dtor: false,
+        arg_count,
+        slot: None,
+        param_tys: Vec::new(),
+        return_ty: None,
+        host_fn_idx: None,
+    }
+}
+
+#[test]
+fn test_verify_newobj_type_idx() {
+    let diags = verify(&program(vec![Op::NewObj(5), Op::RetValue])).unwrap_err();
+    assert!(has_code(&diags, "LUM0606"));
+}
+
+#[test]
+fn test_verify_loadfield_idx() {
+    let diags = verify(&program(vec![Op::LoadStaticField(10), Op::RetValue])).unwrap_err();
+    assert!(has_code(&diags, "LUM0607"));
+}
+
+#[test]
+fn test_verify_call_idx() {
+    let diags = verify(&program(vec![Op::Call(0), Op::RetValue])).unwrap_err();
+    assert!(has_code(&diags, "LUM0608"));
+}
+
+#[test]
+fn test_verify_method_chunk_idx() {
+    let mut target = program(vec![Op::RetVoid]);
+    target.methods.push(static_method("C.F", 10, 0));
+    let diags = verify(&target).unwrap_err();
+    assert!(has_code(&diags, "LUM0609"));
+}
+
+#[test]
+fn test_verify_field_count_consistency() {
+    let mut target = program(vec![Op::RetVoid]);
+    let parent = type_info("Base", None, 2);
+    let mut child = type_info("Child", Some(0), 4);
+    child.local_fields = vec![0, 1, 2];
+    target.fields.extend((0..3).map(|index| LirField {
+        name: format!("f{index}"),
+        ty: ValueType::Int,
+        declaring_type: 1,
+        is_static: false,
+        local_slot: index,
+    }));
+    target.types.push(parent);
+    target.types.push(child);
+    let diags = verify(&target).unwrap_err();
+    assert!(has_code(&diags, "LUM0610"));
+}
+
+#[test]
+fn test_verify_call_stack_effect() {
+    let target_chunk = chunk(
+        vec![Op::PushInt(99), Op::RetValue],
+        Vec::new(),
+        0,
+        Vec::new(),
+    );
+    let mut ok = program(vec![
+        Op::PushInt(1),
+        Op::PushInt(2),
+        Op::Call(0),
+        Op::RetValue,
+    ]);
+    ok.chunks.push(target_chunk.clone());
+    ok.types.push(type_info("C", None, 0));
+    ok.methods.push(static_method("C.Add", 1, 2));
+    let verified = verify(&ok).expect("call should verify");
+    assert_eq!(verified.len(), 2);
+
+    let mut bad = program(vec![Op::PushInt(1), Op::Call(0), Op::RetValue]);
+    bad.chunks.push(target_chunk);
+    bad.types.push(type_info("C", None, 0));
+    bad.methods.push(static_method("C.Add", 1, 2));
+    let diags = verify(&bad).unwrap_err();
+    assert!(has_code(&diags, "LUM0602"));
+}
+
+#[test]
+fn test_verify_convert() {
+    let ok = program(vec![
+        Op::PushInt(1),
+        Op::Convert {
+            from: ValueType::Int,
+            to: ValueType::Long,
+        },
+        Op::RetValue,
+    ]);
+    assert!(verify(&ok).is_ok());
+
+    let bad = program(vec![
+        Op::PushNull,
+        Op::Convert {
+            from: ValueType::Object,
+            to: ValueType::Int,
+        },
+        Op::RetValue,
+    ]);
+    let diags = verify(&bad).unwrap_err();
+    assert!(has_code(&diags, "LUM0611"));
+}
+
+#[test]
+fn test_verify_castclass_idx() {
+    let diags = verify(&program(vec![Op::CastClass(5), Op::RetValue])).unwrap_err();
+    assert!(has_code(&diags, "LUM0606"));
+}
+
+fn static_field(name: &str) -> LirField {
+    LirField {
+        name: name.to_owned(),
+        ty: ValueType::Int,
+        declaring_type: 0,
+        is_static: true,
+        local_slot: u32::MAX,
+    }
+}
+
+fn instance_field(name: &str) -> LirField {
+    LirField {
+        name: name.to_owned(),
+        ty: ValueType::Int,
+        declaring_type: 0,
+        is_static: false,
+        local_slot: 0,
+    }
+}
+
+#[test]
+fn test_verify_load_static_field() {
+    let mut ok = program(vec![Op::LoadStaticField(0), Op::RetValue]);
+    ok.types.push(type_info("C", None, 0));
+    ok.fields.push(static_field("s"));
+    assert!(verify(&ok).is_ok());
+
+    let mut bad = program(vec![Op::LoadStaticField(0), Op::RetValue]);
+    bad.types.push(type_info("C", None, 1));
+    bad.fields.push(instance_field("x"));
+    let diags = verify(&bad).unwrap_err();
+    assert!(has_code(&diags, "LUM0607"));
+}
+
+#[test]
+fn test_verify_store_static_field() {
+    let mut ok = program(vec![Op::PushInt(1), Op::StoreStaticField(0), Op::RetVoid]);
+    ok.types.push(type_info("C", None, 0));
+    ok.fields.push(static_field("s"));
+    assert!(verify(&ok).is_ok());
+
+    let mut bad = program(vec![Op::PushInt(1), Op::StoreStaticField(0), Op::RetVoid]);
+    bad.types.push(type_info("C", None, 1));
+    bad.fields.push(instance_field("x"));
+    let diags = verify(&bad).unwrap_err();
+    assert!(has_code(&diags, "LUM0607"));
+}
+
+#[test]
+fn test_verify_vtable_consistency() {
+    let mut target = program(vec![Op::RetVoid]);
+    let mut first = type_info("A", None, 0);
+    first.vtable = vec![0];
+    target.types.push(first);
+    target.types.push(type_info("B", None, 0));
+    let diags = verify(&target).unwrap_err();
+    assert!(has_code(&diags, "LUM0610"));
+}
+
+#[test]
+fn test_callhost_idx_out_of_bounds() {
+    let diags = verify(&program(vec![Op::CallHost(5), Op::RetVoid])).unwrap_err();
+    assert!(has_code(&diags, "LUM0613"));
+}
+
+#[test]
+fn test_callhost_stack_underflow() {
+    let mut target = program(vec![Op::PushInt(1), Op::CallHost(0), Op::RetValue]);
+    target.host_functions.push(lumina_lir::HostFnMeta {
+        name: "Test.NeedTwo".to_owned(),
+        arg_count: 2,
+        returns_value: true,
+    });
+    let diags = verify(&target).unwrap_err();
+    assert!(has_code(&diags, "LUM0602"));
+}
+
+#[test]
+fn test_lirmethod_host_consistency() {
+    let mut target = program(vec![Op::RetVoid]);
+    let mut method = static_method("C.F", 0, 0);
+    method.host_fn_idx = Some(0);
+    target.methods.push(method);
+    let diags = verify(&target).unwrap_err();
+    assert!(has_code(&diags, "LUM0614"));
 }

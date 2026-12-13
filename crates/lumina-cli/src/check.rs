@@ -48,7 +48,8 @@ pub fn run_check(files: &[PathBuf], dump_ast: bool, dump_doc: bool, deny_warning
         let result = if parse_has_error {
             None
         } else {
-            let analyzed = lumina_sema::analyze(&ast, &sm);
+            let analyzed =
+                lumina_sema::analyze(&ast, &sm, Some(lumina_stdlib::inject_builtins));
             all_diags.extend(analyzed.diags.iter().cloned());
             Some(analyzed)
         };

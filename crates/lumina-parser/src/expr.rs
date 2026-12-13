@@ -1,7 +1,7 @@
 use lumina_ast::*;
 use lumina_diag::{Diagnostic, Span};
-use lumina_lexer::TokenKind;
 use lumina_lexer::TokenKind::*;
+use lumina_lexer::{Lexer, TokenKind};
 
 use crate::parser::{join, token_desc};
 use crate::Parser;
@@ -154,10 +154,12 @@ impl Parser<'_> {
     }
 
     fn try_parse_lambda(&mut self) -> Result<Option<Expr>, Diagnostic> {
-        if !self.at(&LParen)
-            || self.peek_nth(1).kind != Identifier
-            || self.peek_nth(2).kind != Colon
-        {
+        if !self.at(&LParen) {
+            return Ok(None);
+        }
+        let typed = self.peek_nth(1).kind == Identifier && self.peek_nth(2).kind == Colon;
+        let empty = self.peek_nth(1).kind == RParen;
+        if !typed && !empty {
             return Ok(None);
         }
 
@@ -166,29 +168,31 @@ impl Parser<'_> {
         self.advance();
 
         let mut params = Vec::new();
-        loop {
-            let name = match self.expect_ident() {
-                Ok(value) => value,
-                Err(_) => {
+        if !empty {
+            loop {
+                let name = match self.expect_ident() {
+                    Ok(value) => value,
+                    Err(_) => {
+                        self.rollback(saved, saved_diags);
+                        return Ok(None);
+                    }
+                };
+                if self.expect(Colon, "':'").is_err() {
                     self.rollback(saved, saved_diags);
                     return Ok(None);
                 }
-            };
-            if self.expect(Colon, "':'").is_err() {
-                self.rollback(saved, saved_diags);
-                return Ok(None);
-            }
-            let ty = match self.parse_type_ref() {
-                Ok(value) => value,
-                Err(_) => {
-                    self.rollback(saved, saved_diags);
-                    return Ok(None);
+                let ty = match self.parse_type_ref() {
+                    Ok(value) => value,
+                    Err(_) => {
+                        self.rollback(saved, saved_diags);
+                        return Ok(None);
+                    }
+                };
+                let span = join(name.span, ty.span);
+                params.push(Param { name, ty, span });
+                if self.eat(&Comma).is_none() {
+                    break;
                 }
-            };
-            let span = join(name.span, ty.span);
-            params.push(Param { name, ty, span });
-            if self.eat(&Comma).is_none() {
-                break;
             }
         }
 
@@ -232,6 +236,83 @@ impl Parser<'_> {
         })))
     }
 
+    fn parse_interpolated_parts(
+        &mut self,
+        raw: &str,
+        raw_start: u32,
+    ) -> Result<Vec<InterpolatedPart>, Diagnostic> {
+        let bytes = raw.as_bytes();
+        let mut parts = Vec::new();
+        let mut pos = 0usize;
+        let mut literal_start = 0usize;
+
+        while pos < bytes.len() {
+            if bytes[pos] != b'{' {
+                pos += 1;
+                continue;
+            }
+
+            let brace_start = pos;
+            pos += 1;
+            let mut depth = 1usize;
+            while pos < bytes.len() && depth > 0 {
+                match bytes[pos] {
+                    b'{' => depth += 1,
+                    b'}' => depth -= 1,
+                    _ => {}
+                }
+                pos += 1;
+            }
+            if depth != 0 {
+                return Err(self.error(
+                    Span {
+                        file: self.file(),
+                        start: raw_start + brace_start as u32,
+                        end: raw_start + pos as u32,
+                    },
+                    "LUM0402",
+                    "unbalanced braces in interpolated string",
+                ));
+            }
+            if brace_start > literal_start {
+                parts.push(InterpolatedPart::Literal(
+                    raw[literal_start..brace_start].to_owned(),
+                ));
+            }
+
+            let inner = &raw[brace_start + 1..pos - 1];
+            let inner_start = raw_start + brace_start as u32 + 1;
+            let mut lexer = Lexer::new_with_offset(inner, self.file(), inner_start);
+            let (tokens, lex_diags) = lexer.tokenize();
+            if let Some(diagnostic) = lex_diags.first().cloned() {
+                self.diags.extend(lex_diags);
+                return Err(diagnostic);
+            }
+            let mut parser = Parser::new(tokens, self.file(), self.source_map());
+            let expr = match parser.parse_expr(0) {
+                Ok(expr) => expr,
+                Err(diagnostic) => {
+                    self.diags.extend(parser.diags);
+                    return Err(diagnostic);
+                }
+            };
+            if !parser.at_eof() {
+                let span = parser.peek().span;
+                let diagnostic = parser.error(span, "LUM0402", "unexpected token in interpolation");
+                self.diags.extend(parser.diags);
+                return Err(diagnostic);
+            }
+            self.diags.extend(parser.diags);
+            parts.push(InterpolatedPart::Expr(Box::new(expr)));
+            literal_start = pos;
+        }
+
+        if literal_start < bytes.len() {
+            parts.push(InterpolatedPart::Literal(raw[literal_start..].to_owned()));
+        }
+        Ok(parts)
+    }
+
     pub(crate) fn parse_primary(&mut self) -> Result<Expr, Diagnostic> {
         let token = self.peek().clone();
         let span = token.span;
@@ -266,8 +347,10 @@ impl Parser<'_> {
             }
             InterpolatedString => {
                 self.advance();
+                let raw_start = span.start + 2;
+                let parts = self.parse_interpolated_parts(&raw, raw_start)?;
                 Ok(Expr::Interpolated(lumina_ast::InterpolatedString {
-                    raw,
+                    parts,
                     span,
                 }))
             }

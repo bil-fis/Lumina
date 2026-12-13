@@ -1,4 +1,6 @@
-use std::collections::HashSet;
+#![allow(clippy::too_many_arguments)]
+
+use std::collections::{HashMap, HashSet};
 
 use lumina_ast::*;
 use lumina_diag::{Diagnostic, Label, Severity, Span};
@@ -9,7 +11,9 @@ use crate::interface_check::collect_class_methods;
 use crate::overload::{collect_methods_by_name, resolve_overload};
 use crate::resolve::{resolve_type_ref, ResolveCtx};
 use crate::scope::ScopeStack;
-use crate::table::{MethodInfo, SymbolTable, TypeInfo, TypeKind};
+use crate::table::{
+    ConstValue, MemberHandle, MemberKind, MethodHandle, MethodInfo, SymbolTable, TypeInfo, TypeKind,
+};
 use crate::ty::{SemTy, TypeId};
 use crate::visibility::{is_member_visible, report_inaccessible};
 
@@ -23,14 +27,44 @@ pub struct FnCtx<'a> {
     pub diags: &'a mut Vec<Diagnostic>,
     /// Type containing the current function, when applicable.
     pub class_id: Option<TypeId>,
+    /// Methods selected at call sites inside the current body.
+    pub resolved_calls: &'a mut HashMap<Span, MethodHandle>,
+    /// Fields selected at access sites inside the current body.
+    pub resolved_members: &'a mut HashMap<Span, MemberHandle>,
+    /// Constant values selected at reference sites inside the current body.
+    pub resolved_consts: &'a mut HashMap<Span, ConstValue>,
+    /// Inferred type of every checked expression.
+    pub expr_types: &'a mut HashMap<Span, SemTy>,
+    /// Methods selected by method-reference expressions.
+    pub resolved_method_refs: &'a mut HashMap<Span, MethodHandle>,
     ns: Vec<Ident>,
     generics: Vec<Ident>,
 }
 
 /// Type-checks every method, property accessor and lambda body in `file`.
-pub fn check_all_bodies(file: &SourceFile, table: &SymbolTable, diags: &mut Vec<Diagnostic>) {
+pub fn check_all_bodies(
+    file: &SourceFile,
+    table: &SymbolTable,
+    diags: &mut Vec<Diagnostic>,
+    resolved_calls: &mut HashMap<Span, MethodHandle>,
+    resolved_members: &mut HashMap<Span, MemberHandle>,
+    resolved_consts: &mut HashMap<Span, ConstValue>,
+    expr_types: &mut HashMap<Span, SemTy>,
+    resolved_method_refs: &mut HashMap<Span, MethodHandle>,
+) {
     let file_ns = file_namespaces(file);
-    walk_items(&file.items, &file_ns, &file_ns, table, diags);
+    walk_items(
+        &file.items,
+        &file_ns,
+        &file_ns,
+        table,
+        diags,
+        resolved_calls,
+        resolved_members,
+        resolved_consts,
+        expr_types,
+        resolved_method_refs,
+    );
 }
 
 fn file_namespaces(file: &SourceFile) -> Vec<Ident> {
@@ -74,22 +108,60 @@ fn walk_items(
     file_ns: &[Ident],
     table: &SymbolTable,
     diags: &mut Vec<Diagnostic>,
+    resolved_calls: &mut HashMap<Span, MethodHandle>,
+    resolved_members: &mut HashMap<Span, MemberHandle>,
+    resolved_consts: &mut HashMap<Span, ConstValue>,
+    expr_types: &mut HashMap<Span, SemTy>,
+    resolved_method_refs: &mut HashMap<Span, MethodHandle>,
 ) {
     for item in items {
         match item {
             Item::Class(class) => {
                 if let Some(id) = table.user_type_id(&full_name(current_ns, &class.name.name)) {
-                    check_type_members(id, &class.name, &class.members, table, diags);
+                    check_type_members(
+                        id,
+                        &class.name,
+                        &class.members,
+                        table,
+                        diags,
+                        resolved_calls,
+                        resolved_members,
+                        resolved_consts,
+                        expr_types,
+                        resolved_method_refs,
+                    );
                 }
             }
             Item::Struct(value) => {
                 if let Some(id) = table.user_type_id(&full_name(current_ns, &value.name.name)) {
-                    check_type_members(id, &value.name, &value.members, table, diags);
+                    check_type_members(
+                        id,
+                        &value.name,
+                        &value.members,
+                        table,
+                        diags,
+                        resolved_calls,
+                        resolved_members,
+                        resolved_consts,
+                        expr_types,
+                        resolved_method_refs,
+                    );
                 }
             }
             Item::Namespace(block) => {
                 let ns = effective_namespace(&block.path, current_ns, file_ns);
-                walk_items(&block.items, &ns, file_ns, table, diags);
+                walk_items(
+                    &block.items,
+                    &ns,
+                    file_ns,
+                    table,
+                    diags,
+                    resolved_calls,
+                    resolved_members,
+                    resolved_consts,
+                    expr_types,
+                    resolved_method_refs,
+                );
             }
             Item::Enum(_) | Item::Import(_) => {}
         }
@@ -102,6 +174,11 @@ fn check_type_members(
     members: &[ClassMember],
     table: &SymbolTable,
     diags: &mut Vec<Diagnostic>,
+    resolved_calls: &mut HashMap<Span, MethodHandle>,
+    resolved_members: &mut HashMap<Span, MemberHandle>,
+    resolved_consts: &mut HashMap<Span, ConstValue>,
+    expr_types: &mut HashMap<Span, SemTy>,
+    resolved_method_refs: &mut HashMap<Span, MethodHandle>,
 ) {
     let Some(info) = table.types.get(id.0 as usize).cloned() else {
         return;
@@ -109,10 +186,33 @@ fn check_type_members(
     for member in members {
         match member {
             ClassMember::Method(method) if method.body.is_some() => {
-                check_method_body(method, id, type_name, &info, table, diags);
+                check_method_body(
+                    method,
+                    id,
+                    type_name,
+                    &info,
+                    table,
+                    diags,
+                    resolved_calls,
+                    resolved_members,
+                    resolved_consts,
+                    expr_types,
+                    resolved_method_refs,
+                );
             }
             ClassMember::Property(property) => {
-                check_property_body(property, id, &info, table, diags);
+                check_property_body(
+                    property,
+                    id,
+                    &info,
+                    table,
+                    diags,
+                    resolved_calls,
+                    resolved_members,
+                    resolved_consts,
+                    expr_types,
+                    resolved_method_refs,
+                );
             }
             _ => {}
         }
@@ -126,6 +226,11 @@ fn check_method_body(
     info: &TypeInfo,
     table: &SymbolTable,
     diags: &mut Vec<Diagnostic>,
+    resolved_calls: &mut HashMap<Span, MethodHandle>,
+    resolved_members: &mut HashMap<Span, MemberHandle>,
+    resolved_consts: &mut HashMap<Span, ConstValue>,
+    expr_types: &mut HashMap<Span, SemTy>,
+    resolved_method_refs: &mut HashMap<Span, MethodHandle>,
 ) {
     let mut generics = info.generics.clone();
     generics.extend(method.generics.iter().map(|param| param.name.clone()));
@@ -149,6 +254,11 @@ fn check_method_body(
         scopes: ScopeStack::new(fn_ret, this_ty),
         diags,
         class_id: Some(id),
+        resolved_calls,
+        resolved_members,
+        resolved_consts,
+        expr_types,
+        resolved_method_refs,
         ns: info.parent_ns.clone(),
         generics,
     };
@@ -171,6 +281,11 @@ fn check_property_body(
     info: &TypeInfo,
     table: &SymbolTable,
     diags: &mut Vec<Diagnostic>,
+    resolved_calls: &mut HashMap<Span, MethodHandle>,
+    resolved_members: &mut HashMap<Span, MemberHandle>,
+    resolved_consts: &mut HashMap<Span, ConstValue>,
+    expr_types: &mut HashMap<Span, SemTy>,
+    resolved_method_refs: &mut HashMap<Span, MethodHandle>,
 ) {
     let this_ty = Some(sem_ty_of_kind(info.kind, id));
     let ctx = ResolveCtx {
@@ -179,11 +294,35 @@ fn check_property_body(
     };
     let property_ty = resolve_type_ref(&property.ty, &ctx, table, diags);
     if let Some(getter) = &property.getter {
-        let mut fn_ctx = new_fn_ctx(property_ty.clone(), this_ty.clone(), info, id, table, diags);
+        let mut fn_ctx = new_fn_ctx(
+            property_ty.clone(),
+            this_ty.clone(),
+            info,
+            id,
+            table,
+            diags,
+            resolved_calls,
+            resolved_members,
+            resolved_consts,
+            expr_types,
+            resolved_method_refs,
+        );
         fn_ctx.check_block(getter);
     }
     if let Some(setter) = &property.setter {
-        let mut fn_ctx = new_fn_ctx(SemTy::Void, this_ty, info, id, table, diags);
+        let mut fn_ctx = new_fn_ctx(
+            SemTy::Void,
+            this_ty,
+            info,
+            id,
+            table,
+            diags,
+            resolved_calls,
+            resolved_members,
+            resolved_consts,
+            expr_types,
+            resolved_method_refs,
+        );
         if let Some(param) = &setter.param {
             fn_ctx
                 .scopes
@@ -200,12 +339,22 @@ fn new_fn_ctx<'a>(
     id: TypeId,
     table: &'a SymbolTable,
     diags: &'a mut Vec<Diagnostic>,
+    resolved_calls: &'a mut HashMap<Span, MethodHandle>,
+    resolved_members: &'a mut HashMap<Span, MemberHandle>,
+    resolved_consts: &'a mut HashMap<Span, ConstValue>,
+    expr_types: &'a mut HashMap<Span, SemTy>,
+    resolved_method_refs: &'a mut HashMap<Span, MethodHandle>,
 ) -> FnCtx<'a> {
     FnCtx {
         table,
         scopes: ScopeStack::new(fn_ret, this_ty),
         diags,
         class_id: Some(id),
+        resolved_calls,
+        resolved_members,
+        resolved_consts,
+        expr_types,
+        resolved_method_refs,
         ns: info.parent_ns.clone(),
         generics: info.generics.clone(),
     }
@@ -480,6 +629,12 @@ impl<'a> FnCtx<'a> {
     }
 
     fn check_expr(&mut self, expr: &Expr) -> SemTy {
+        let ty = self.check_expr_inner(expr);
+        self.expr_types.insert(expr.span(), ty.clone());
+        ty
+    }
+
+    fn check_expr_inner(&mut self, expr: &Expr) -> SemTy {
         match expr {
             Expr::Int(value) => check_int_literal(value, self),
             Expr::Float(value) => {
@@ -490,7 +645,15 @@ impl<'a> FnCtx<'a> {
                 }
             }
             Expr::Char(_) => SemTy::Char,
-            Expr::String(_) | Expr::Interpolated(_) => SemTy::String,
+            Expr::String(_) => SemTy::String,
+            Expr::Interpolated(value) => {
+                for part in &value.parts {
+                    if let InterpolatedPart::Expr(expr) = part {
+                        self.check_expr(expr);
+                    }
+                }
+                SemTy::String
+            }
             Expr::Bool(_) => SemTy::Bool,
             Expr::Null(_) => SemTy::Null,
             Expr::ArrayLit(value) => {
@@ -596,6 +759,8 @@ impl<'a> FnCtx<'a> {
                         self.error("LUM0304", "array index must be an integer", value.span);
                     }
                     *inner
+                } else if let Some(elem) = collection_index_ty(self.table, &obj_ty) {
+                    elem
                 } else {
                     self.error("LUM0313", "only arrays can be indexed", value.span);
                     SemTy::Error
@@ -706,18 +871,44 @@ impl<'a> FnCtx<'a> {
             );
             return SemTy::Error;
         }
-        if segments.len() == 2 {
-            let type_name = &segments[0].name;
-            let member_name = &segments[1].name;
-            if let Some(local_ty) = self.scopes.lookup(type_name).cloned() {
-                return self.check_member_expr_ty(local_ty, member_name, value.span);
+        if segments.len() >= 2 {
+            let member_name = &segments[segments.len() - 1].name;
+            if segments.len() == 2 {
+                let type_name = &segments[0].name;
+                if let Some(local_ty) = self.scopes.lookup(type_name).cloned() {
+                    self.expr_types.insert(segments[0].span, local_ty.clone());
+                    return self.check_member_expr_ty(local_ty, member_name, value.span);
+                }
             }
-            let Some(ty) = self.table.name_to_ty.get(type_name).cloned() else {
+            let type_name = segments[..segments.len() - 1]
+                .iter()
+                .map(|segment| segment.name.as_str())
+                .collect::<Vec<_>>()
+                .join(".");
+            let Some(ty) = self.table.name_to_ty.get(&type_name).cloned() else {
                 return SemTy::Error;
             };
             let Some(id) = type_id_of(&ty) else {
                 return SemTy::Error;
             };
+            if let Some(info) = self.table.types.get(id.0 as usize) {
+                if let Some(method) = info
+                    .members
+                    .methods
+                    .values()
+                    .flatten()
+                    .find(|method| method_name_matches(method, member_name))
+                    .cloned()
+                {
+                    self.resolved_method_refs.insert(
+                        value.span,
+                        MethodHandle {
+                            flat_index: method.flat_index,
+                        },
+                    );
+                    return method_signature(&method);
+                }
+            }
             return self.lookup_member(id, member_name, value.span);
         }
         SemTy::Error
@@ -744,11 +935,25 @@ impl<'a> FnCtx<'a> {
             if !self.check_visible(&field.visibility, field.declaring_ty, name, span) {
                 return SemTy::Error;
             }
+            self.resolved_members.insert(
+                span,
+                MemberHandle {
+                    kind: if field.is_static {
+                        MemberKind::StaticField
+                    } else {
+                        MemberKind::InstanceField
+                    },
+                    global_field_idx: field.global_field_idx,
+                },
+            );
             return field.ty;
         }
         if let Some(constant) = info.members.consts.get(name).cloned() {
             if !self.check_visible(&constant.visibility, constant.declaring_ty, name, span) {
                 return SemTy::Error;
+            }
+            if let Some(value) = constant.value.clone() {
+                self.resolved_consts.insert(span, value);
             }
             return constant.ty.unwrap_or(SemTy::Error);
         }
@@ -756,12 +961,39 @@ impl<'a> FnCtx<'a> {
             if !self.check_visible(&property.visibility, property.declaring_ty, name, span) {
                 return SemTy::Error;
             }
+            self.resolved_members.insert(
+                span,
+                MemberHandle {
+                    kind: if property.is_static {
+                        MemberKind::StaticProperty {
+                            getter: property.getter_flat_index,
+                            setter: property.setter_flat_index,
+                        }
+                    } else {
+                        MemberKind::InstanceProperty {
+                            getter: property.getter_flat_index,
+                            setter: property.setter_flat_index,
+                        }
+                    },
+                    global_field_idx: property.backing_field_idx.unwrap_or(0),
+                },
+            );
             return property.ty;
         }
         SemTy::Error
     }
 
     fn check_member(&mut self, obj: &Expr, name: &Ident, span: Span) -> SemTy {
+        if let Expr::Path(path) = obj {
+            if path.path.segments.len() == 1 {
+                let type_name = &path.path.segments[0].name;
+                if let Some(ty) = self.table.name_to_ty.get(type_name).cloned() {
+                    if let Some(id) = type_id_of(&ty) {
+                        return self.lookup_member(id, &name.name, span);
+                    }
+                }
+            }
+        }
         let obj_ty = self.check_expr(obj);
         self.check_member_expr_ty(obj_ty, &name.name, span)
     }
@@ -770,9 +1002,22 @@ impl<'a> FnCtx<'a> {
         if obj_ty.is_error() {
             return SemTy::Error;
         }
-        if name == "Length" && matches!(obj_ty, SemTy::String | SemTy::Array(_)) {
+        if name == "Length" && matches!(obj_ty, SemTy::Array(_)) {
             return SemTy::Int;
         }
+        let obj_ty = if obj_ty == SemTy::String
+            && matches!(self.table.name_to_ty.get("String"), Some(SemTy::Class(_)))
+        {
+            self.table
+                .name_to_ty
+                .get("String")
+                .cloned()
+                .unwrap_or(obj_ty)
+        } else if name == "Length" && obj_ty == SemTy::String {
+            return SemTy::Int;
+        } else {
+            obj_ty
+        };
         let Some(id) = type_id_of(&obj_ty) else {
             return SemTy::Error;
         };
@@ -952,6 +1197,12 @@ impl<'a> FnCtx<'a> {
     }
 
     fn check_lvalue(&mut self, expr: &Expr) -> SemTy {
+        let ty = self.check_lvalue_inner(expr);
+        self.expr_types.insert(expr.span(), ty.clone());
+        ty
+    }
+
+    fn check_lvalue_inner(&mut self, expr: &Expr) -> SemTy {
         match expr {
             Expr::Path(value) if value.path.segments.len() == 1 => {
                 let name = &value.path.segments[0].name;
@@ -983,6 +1234,7 @@ impl<'a> FnCtx<'a> {
                     self.error("LUM0302", format!("`{name}` is not callable"), value.span);
                     return SemTy::Error;
                 };
+                self.expr_types.insert(path.span, ty.clone());
                 match ty {
                     SemTy::Function { params, ret } => {
                         if params.len() != args.len() {
@@ -997,10 +1249,14 @@ impl<'a> FnCtx<'a> {
                     }
                 }
             }
-            Expr::Path(path) if path.path.segments.len() == 2 => {
-                let type_name = &path.path.segments[0].name;
-                let method_name = &path.path.segments[1].name;
-                let Some(ty) = self.table.name_to_ty.get(type_name).cloned() else {
+            Expr::Path(path) if path.path.segments.len() >= 2 => {
+                let method_name = &path.path.segments[path.path.segments.len() - 1].name;
+                let type_name = path.path.segments[..path.path.segments.len() - 1]
+                    .iter()
+                    .map(|segment| segment.name.as_str())
+                    .collect::<Vec<_>>()
+                    .join(".");
+                let Some(ty) = self.table.name_to_ty.get(&type_name).cloned() else {
                     return SemTy::Error;
                 };
                 let Some(id) = type_id_of(&ty) else {
@@ -1009,6 +1265,9 @@ impl<'a> FnCtx<'a> {
                 self.call_method(id, method_name, &args, value.span)
             }
             Expr::Member(member) => {
+                if let Some(id) = expr_as_ty_id(&member.obj, self.table) {
+                    return self.call_method(id, &member.name.name, &args, value.span);
+                }
                 let obj_ty = self.check_expr(&member.obj);
                 if obj_ty.is_error() {
                     return SemTy::Error;
@@ -1021,6 +1280,17 @@ impl<'a> FnCtx<'a> {
                         return SemTy::Int;
                     }
                 }
+                // Built-in `string` resolves to the injected System.String class,
+                // so its registered instance methods (ToUpper/ToLower/Substring) can dispatch.
+                let obj_ty = if obj_ty == SemTy::String {
+                    self.table
+                        .name_to_ty
+                        .get("String")
+                        .cloned()
+                        .unwrap_or(obj_ty)
+                } else {
+                    obj_ty
+                };
                 if let Some(id) = type_id_of(&obj_ty) {
                     self.call_method(id, &member.name.name, &args, value.span)
                 } else {
@@ -1054,7 +1324,15 @@ impl<'a> FnCtx<'a> {
         }
         let resolution = resolve_overload(&candidates, arg_tys, self.class_id, self.table, span);
         match resolution.selected {
-            Some(index) => candidates[index].ret.clone(),
+            Some(index) => {
+                self.resolved_calls.insert(
+                    span,
+                    MethodHandle {
+                        flat_index: candidates[index].flat_index,
+                    },
+                );
+                candidates[index].ret.clone()
+            }
             None => {
                 if let Some(diagnostic) = resolution.error {
                     self.diags.push(diagnostic);
@@ -1084,8 +1362,20 @@ impl<'a> FnCtx<'a> {
                     self.table,
                     value.span,
                 );
-                if let Some(diagnostic) = resolution.error {
-                    self.diags.push(diagnostic);
+                match resolution.selected {
+                    Some(index) => {
+                        self.resolved_calls.insert(
+                            value.span,
+                            MethodHandle {
+                                flat_index: constructors[index].flat_index,
+                            },
+                        );
+                    }
+                    None => {
+                        if let Some(diagnostic) = resolution.error {
+                            self.diags.push(diagnostic);
+                        }
+                    }
                 }
             }
         }
@@ -1107,6 +1397,11 @@ impl<'a> FnCtx<'a> {
             scopes: ScopeStack::new(ret.clone(), None),
             diags: self.diags,
             class_id: self.class_id,
+            resolved_calls: self.resolved_calls,
+            resolved_members: self.resolved_members,
+            resolved_consts: self.resolved_consts,
+            expr_types: self.expr_types,
+            resolved_method_refs: self.resolved_method_refs,
             ns: self.ns.clone(),
             generics: self.generics.clone(),
         };
@@ -1157,6 +1452,52 @@ fn check_int_literal(value: &IntLit, ctx: &mut FnCtx<'_>) -> SemTy {
 fn type_id_of(ty: &SemTy) -> Option<TypeId> {
     match ty {
         SemTy::Class(id) | SemTy::Struct(id) | SemTy::Enum(id) | SemTy::Interface(id) => Some(*id),
+        _ => None,
+    }
+}
+
+/// Flattens a path-like expression (`A.B.C`) into a type id when it names a type.
+///
+/// The parser represents `A.B.C` as nested `Member(Path(A), B)` then `Member(_, C)`,
+/// so both `Path` and `Member` nodes are accepted.
+fn expr_as_ty_id(expr: &Expr, table: &SymbolTable) -> Option<TypeId> {
+    let mut segments = Vec::new();
+    let mut current = expr;
+    loop {
+        match current {
+            Expr::Path(path) => {
+                segments.extend(path.path.segments.iter().map(|ident| ident.name.clone()));
+                break;
+            }
+            Expr::Member(member) => {
+                segments.push(member.name.name.clone());
+                current = &member.obj;
+            }
+            _ => return None,
+        }
+    }
+    segments.reverse();
+    if segments.is_empty() {
+        return None;
+    }
+    let full = segments.join(".");
+    if let Some(ty) = table.name_to_ty.get(&full) {
+        return type_id_of(ty);
+    }
+    let short = segments.last()?;
+    type_id_of(table.name_to_ty.get(short)?)
+}
+
+/// Returns the element/value type produced by indexing an injected collection.
+fn collection_index_ty(table: &crate::table::SymbolTable, ty: &SemTy) -> Option<SemTy> {
+    let id = type_id_of(ty)?;
+    let info = table.types.get(id.0 as usize)?;
+    match info.full_name.as_str() {
+        "Lumina.Generic.List"
+        | "Lumina.Generic.Map"
+        | "Lumina.Generic.Set"
+        | "Lumina.Generic.Queue"
+        | "Lumina.Generic.Stack" => Some(SemTy::Object),
         _ => None,
     }
 }

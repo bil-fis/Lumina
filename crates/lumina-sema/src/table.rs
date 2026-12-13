@@ -14,6 +14,58 @@ pub struct SymbolTable {
     pub root: NamespaceNode,
     /// Built-in aliases and user-defined type full names.
     pub name_to_ty: HashMap<String, SemTy>,
+    /// Flat list of all collected methods in declaration order.
+    pub flat_methods: Vec<FlatMethod>,
+}
+
+/// Stable handle to one collected method.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FlatMethod {
+    /// Type declaring the method.
+    pub declaring_ty: TypeId,
+    /// Type-local method name.
+    pub name: String,
+    /// Position inside the same-name method vector on the declaring type.
+    pub index_in_type: usize,
+}
+
+/// Handle to a method resolved at a call site.
+#[derive(Clone, Copy, Debug)]
+pub struct MethodHandle {
+    /// Index into [`SymbolTable::flat_methods`].
+    pub flat_index: u32,
+}
+
+/// Category of a resolved field access.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MemberKind {
+    /// Instance field stored on an object.
+    InstanceField,
+    /// Static field stored in the interpreter's static storage.
+    StaticField,
+    /// Instance property accessed through getter/setter methods.
+    InstanceProperty {
+        /// Getter method flat index, when present.
+        getter: Option<u32>,
+        /// Setter method flat index, when present.
+        setter: Option<u32>,
+    },
+    /// Static property accessed through getter/setter methods.
+    StaticProperty {
+        /// Getter method flat index, when present.
+        getter: Option<u32>,
+        /// Setter method flat index, when present.
+        setter: Option<u32>,
+    },
+}
+
+/// Handle to a field resolved at an access site.
+#[derive(Clone, Debug)]
+pub struct MemberHandle {
+    /// Field category.
+    pub kind: MemberKind,
+    /// Index into the flattened LIR field list.
+    pub global_field_idx: u32,
 }
 
 impl SymbolTable {
@@ -23,6 +75,7 @@ impl SymbolTable {
             types: Vec::new(),
             root: NamespaceNode::new(String::new()),
             name_to_ty: HashMap::new(),
+            flat_methods: Vec::new(),
         };
         for (name, ty) in builtin_aliases() {
             table.name_to_ty.insert(name.to_owned(), ty);
@@ -186,6 +239,8 @@ pub struct FieldInfo {
     pub visibility: Visibility,
     /// Source range of the declaration.
     pub span: Span,
+    /// Index in the flattened LIR field list.
+    pub global_field_idx: u32,
 }
 
 /// A collected constant.
@@ -201,6 +256,29 @@ pub struct ConstInfo {
     pub visibility: Visibility,
     /// Source range of the declaration.
     pub span: Span,
+    /// Compile-time constant value, when evaluable.
+    pub value: Option<ConstValue>,
+}
+
+/// A compile-time constant value.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ConstValue {
+    /// 32-bit integer.
+    Int(i32),
+    /// 64-bit integer.
+    Long(i64),
+    /// 32-bit float.
+    Float(f32),
+    /// 64-bit float.
+    Double(f64),
+    /// String value.
+    String(String),
+    /// Character value.
+    Char(char),
+    /// Boolean value.
+    Bool(bool),
+    /// Null value.
+    Null,
 }
 
 /// A collected method.
@@ -230,6 +308,10 @@ pub struct MethodInfo {
     pub has_body: bool,
     /// Source range of the declaration.
     pub span: Span,
+    /// Index in [`SymbolTable::flat_methods`].
+    pub flat_index: u32,
+    /// Index into the program's host function table when natively implemented.
+    pub host_fn_idx: Option<u32>,
 }
 
 /// A collected property.
@@ -249,6 +331,14 @@ pub struct PropertyInfo {
     pub visibility: Visibility,
     /// Source range of the declaration.
     pub span: Span,
+    /// Getter method flat index, when synthesized.
+    pub getter_flat_index: Option<u32>,
+    /// Setter method flat index, when synthesized.
+    pub setter_flat_index: Option<u32>,
+    /// Backing field index for auto properties.
+    pub backing_field_idx: Option<u32>,
+    /// Whether the property is static.
+    pub is_static: bool,
 }
 
 /// One node of the namespace tree.

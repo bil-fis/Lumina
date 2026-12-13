@@ -15,6 +15,116 @@ pub struct Program {
     pub chunks: Vec<Chunk>,
     /// Index of the entry chunk, when present.
     pub entry: Option<u32>,
+    /// Runtime type metadata.
+    pub types: Vec<LirTypeInfo>,
+    /// Flattened field metadata.
+    pub fields: Vec<LirField>,
+    /// Flattened method metadata.
+    pub methods: Vec<LirMethod>,
+    /// Metadata for host functions, indexed by `Op::CallHost`.
+    pub host_functions: Vec<HostFnMeta>,
+}
+
+/// Metadata for one host function implemented by the embedding runtime.
+#[derive(Clone, Debug)]
+pub struct HostFnMeta {
+    /// Diagnostic name such as `Console.WriteLine`.
+    pub name: String,
+    /// Number of operand stack values consumed.
+    pub arg_count: u16,
+    /// Whether a return value is pushed onto the operand stack.
+    pub returns_value: bool,
+}
+
+/// Runtime metadata for one LIR type.
+#[derive(Clone, Debug)]
+pub struct LirTypeInfo {
+    /// Fully qualified type name.
+    pub name: String,
+    /// Index of the parent type, when present.
+    pub parent: Option<u32>,
+    /// Fields declared directly by this type.
+    pub local_fields: Vec<u32>,
+    /// Total field count including inherited fields.
+    pub total_field_count: u32,
+    /// Virtual method slots; empty until vtable construction.
+    pub vtable: Vec<u32>,
+    /// Methods declared directly by this type.
+    pub local_methods: Vec<u32>,
+    /// Kind of type.
+    pub kind: LirTypeKind,
+    /// Built-in collection representation, when this is an injected container.
+    pub builtin_kind: Option<BuiltinKind>,
+}
+
+/// Runtime representation of an injected built-in collection type.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BuiltinKind {
+    /// Boxed value array (`List<T>`).
+    List,
+    /// Linear key-value vector (`Map<K, V>`).
+    Map,
+    /// Key-value vector with null values (`Set<T>`).
+    Set,
+    /// FIFO array-backed queue (`Queue<T>`).
+    Queue,
+    /// LIFO array-backed stack (`Stack<T>`).
+    Stack,
+}
+
+/// Kind of a LIR type.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LirTypeKind {
+    /// Class type.
+    Class,
+    /// Struct type.
+    Struct,
+    /// Enum type.
+    Enum,
+    /// Interface type.
+    Interface,
+}
+
+/// Flattened metadata for one field.
+#[derive(Clone, Debug)]
+pub struct LirField {
+    /// Field name.
+    pub name: String,
+    /// LIR value type.
+    pub ty: ValueType,
+    /// Index of the declaring type.
+    pub declaring_type: u32,
+    /// Whether this is a static field.
+    pub is_static: bool,
+    /// Slot inside an object instance; `u32::MAX` for static fields.
+    pub local_slot: u32,
+}
+
+/// Flattened metadata for one method.
+#[derive(Clone, Debug)]
+pub struct LirMethod {
+    /// Diagnostic name such as `Rect.Area`.
+    pub name: String,
+    /// Index of the declaring type.
+    pub declaring_type: u32,
+    /// Index of the executable chunk.
+    pub chunk_idx: u32,
+    /// Whether the method is static.
+    pub is_static: bool,
+    /// Whether the method is a constructor.
+    pub is_ctor: bool,
+    /// Whether the method is a destructor.
+    pub is_dtor: bool,
+    /// Declared argument count, excluding `this`.
+    pub arg_count: u16,
+    /// Virtual method slot.
+    pub slot: Option<u32>,
+    /// Declared parameter types, excluding `this`.
+    pub param_tys: Vec<ValueType>,
+    /// Declared return type.
+    pub return_ty: Option<ValueType>,
+    /// Index into `Program.host_functions` when this method is host-implemented.
+    pub host_fn_idx: Option<u32>,
 }
 
 /// One executable chunk of LIR instructions.
@@ -38,6 +148,34 @@ pub struct Chunk {
     pub kind: ChunkKind,
     /// Maximum operand stack depth; filled by the verifier.
     pub max_stack: u16,
+    /// Whether this chunk is a static method.
+    pub is_static: bool,
+    /// Exception handlers active for instruction ranges in this chunk.
+    pub exception_table: Vec<ExceptionEntry>,
+}
+
+/// One catch handler entry in a chunk's exception table.
+#[derive(Clone, Debug)]
+pub struct ExceptionEntry {
+    /// First protected instruction, inclusive.
+    pub try_start: u32,
+    /// First instruction after the protected range, exclusive.
+    pub try_end: u32,
+    /// Handler entry point.
+    pub handler: u32,
+    /// Type matched by this handler.
+    pub catch_type: CatchType,
+}
+
+/// Type matched by a catch handler.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CatchType {
+    /// Matches any thrown value.
+    Any,
+    /// Matches instances of a class type.
+    Class(u32),
+    /// Matches string exceptions.
+    String,
 }
 
 /// One local variable slot.
@@ -95,7 +233,7 @@ pub enum Constant {
 }
 
 /// Coarse LIR type tag used by slots and verification.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum ValueType {
     /// Boolean.
     Bool,

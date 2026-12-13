@@ -1,8 +1,10 @@
 mod args;
 mod check;
+mod run;
 
 use args::{help_text, parse_args, Command};
 use check::run_check;
+use run::run_file;
 
 fn main() {
     let raw: Vec<String> = std::env::args().skip(1).collect();
@@ -30,6 +32,7 @@ fn main() {
             0
         }
         Command::Check => run_check(&cli.files, cli.dump_ast, cli.dump_doc, cli.deny_warnings),
+        Command::Run => run_file(&cli.files[0], cli.tier),
     };
 
     std::process::exit(exit_code);

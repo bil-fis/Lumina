@@ -1,3 +1,5 @@
+use crate::ValueType;
+
 /// One LIR instruction.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Op {
@@ -98,6 +100,71 @@ pub enum Op {
 
     /// No operation.
     Nop,
+
+    /// Allocate an object instance of a type and push it.
+    NewObj(u32),
+    /// Pop an object and push one of its fields.
+    LoadField(u32),
+    /// Pop a value and an object, then write a field.
+    StoreField(u32),
+    /// Push a static field value.
+    LoadStaticField(u32),
+    /// Pop a value and write a static field.
+    StoreStaticField(u32),
+    /// Invoke a method directly by method index.
+    Call(u32),
+    /// Invoke a method virtually by declaration method index.
+    CallVirtual(u32),
+
+    /// Pop a value and push its string representation.
+    ToString,
+    /// Convert between value types.
+    Convert {
+        /// Source value type.
+        from: ValueType,
+        /// Target value type.
+        to: ValueType,
+    },
+    /// Cast an object to a class type.
+    CastClass(u32),
+    /// Push whether an object is an instance of a class type.
+    IsInstance(u32),
+    /// Cast an object to a class type or push null.
+    AsInstance(u32),
+    /// Pop a string message and fail the assertion.
+    AssertMsg,
+
+    /// Push a delegate bound to a chunk.
+    NewDelegate(u32),
+    /// Pop arguments and a delegate, then invoke the delegate.
+    CallDelegate(u16),
+    /// Pop a value and throw it as an exception.
+    Throw,
+
+    /// Push an empty array.
+    NewArray,
+    /// Pop `n` values and push an array containing them.
+    ArrayLit(u32),
+    /// Pop an index and array, then push the element.
+    LoadElem,
+    /// Pop a value, index and array, then write the element.
+    StoreElem,
+    /// Pop an array and push its length.
+    ArrayLength,
+    /// Pop a size and push an array pre-filled with nulls.
+    NewArraySized,
+    /// Invoke a registered host function by index.
+    CallHost(u32),
+    /// Pop a key and map, then push the value (or null when absent).
+    MapGet,
+    /// Pop a value, key and map, then write the entry.
+    MapSet,
+    /// Pop a key and map, then push whether the key exists.
+    MapContains,
+    /// Pop a key and map, then push whether the key was removed.
+    MapRemove,
+    /// Pop a map and push its entry count.
+    MapLength,
 }
 
 impl Op {
@@ -148,6 +215,34 @@ impl Op {
             Op::RetVoid => "RetVoid",
             Op::RetValue => "RetValue",
             Op::Nop => "Nop",
+            Op::NewObj(_) => "NewObj",
+            Op::LoadField(_) => "LoadField",
+            Op::StoreField(_) => "StoreField",
+            Op::LoadStaticField(_) => "LoadStaticField",
+            Op::StoreStaticField(_) => "StoreStaticField",
+            Op::Call(_) => "Call",
+            Op::CallVirtual(_) => "CallVirtual",
+            Op::ToString => "ToString",
+            Op::Convert { .. } => "Convert",
+            Op::CastClass(_) => "CastClass",
+            Op::IsInstance(_) => "IsInstance",
+            Op::AsInstance(_) => "AsInstance",
+            Op::AssertMsg => "AssertMsg",
+            Op::NewDelegate(_) => "NewDelegate",
+            Op::CallDelegate(_) => "CallDelegate",
+            Op::Throw => "Throw",
+            Op::NewArray => "NewArray",
+            Op::ArrayLit(_) => "ArrayLit",
+            Op::LoadElem => "LoadElem",
+            Op::StoreElem => "StoreElem",
+            Op::ArrayLength => "ArrayLength",
+            Op::NewArraySized => "NewArraySized",
+            Op::CallHost(_) => "CallHost",
+            Op::MapGet => "MapGet",
+            Op::MapSet => "MapSet",
+            Op::MapContains => "MapContains",
+            Op::MapRemove => "MapRemove",
+            Op::MapLength => "MapLength",
         }
     }
 }

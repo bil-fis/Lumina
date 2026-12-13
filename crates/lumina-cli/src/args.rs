@@ -13,6 +13,19 @@ pub struct Cli {
     pub dump_doc: bool,
     /// Whether warnings should fail the command.
     pub deny_warnings: bool,
+    /// Execution tier selected for `run`.
+    pub tier: Tier,
+}
+
+/// Execution tier for the `run` subcommand.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tier {
+    /// Interpreter tier.
+    Interp,
+    /// JIT tier (not implemented in this version).
+    Jit,
+    /// Automatic selection; currently resolves to the interpreter.
+    Auto,
 }
 
 /// Top-level subcommand.
@@ -20,6 +33,8 @@ pub struct Cli {
 pub enum Command {
     /// Syntax-check source files.
     Check,
+    /// Compile and run a source file.
+    Run,
     /// Print help text.
     Help,
     /// Print the compiler version.
@@ -36,6 +51,7 @@ pub fn parse_args(args: impl Iterator<Item = String>) -> Result<Cli, String> {
             dump_ast: false,
             dump_doc: false,
             deny_warnings: false,
+            tier: Tier::Auto,
         });
     };
 
@@ -46,6 +62,7 @@ pub fn parse_args(args: impl Iterator<Item = String>) -> Result<Cli, String> {
             dump_ast: false,
             dump_doc: false,
             deny_warnings: false,
+            tier: Tier::Auto,
         }),
         "--version" | "-V" => Ok(Cli {
             command: Command::Version,
@@ -53,6 +70,7 @@ pub fn parse_args(args: impl Iterator<Item = String>) -> Result<Cli, String> {
             dump_ast: false,
             dump_doc: false,
             deny_warnings: false,
+            tier: Tier::Auto,
         }),
         "check" => {
             let mut files = Vec::new();
@@ -79,11 +97,46 @@ pub fn parse_args(args: impl Iterator<Item = String>) -> Result<Cli, String> {
                 dump_ast,
                 dump_doc,
                 deny_warnings,
+                tier: Tier::Auto,
+            })
+        }
+        "run" => {
+            let mut files = Vec::new();
+            let mut tier = Tier::Auto;
+            while let Some(argument) = args.next() {
+                match argument.as_str() {
+                    "--tier" => {
+                        let Some(value) = args.next() else {
+                            return Err("--tier requires a value".to_owned());
+                        };
+                        tier = match value.as_str() {
+                            "interp" => Tier::Interp,
+                            "jit" => Tier::Jit,
+                            "auto" => Tier::Auto,
+                            other => return Err(format!("unknown tier '{other}'")),
+                        };
+                    }
+                    _ if argument.starts_with('-') => {
+                        return Err(format!("unknown flag '{argument}'"));
+                    }
+                    _ => files.push(PathBuf::from(argument)),
+                }
+            }
+            if files.len() != 1 {
+                return Err("run requires exactly one file".to_owned());
+            }
+            Ok(Cli {
+                command: Command::Run,
+                files,
+                dump_ast: false,
+                dump_doc: false,
+                deny_warnings: false,
+                tier,
             })
         }
         other if other.starts_with('-') => Err(format!("unknown flag '{other}'")),
         other => Err(format!(
-            "unknown subcommand '{other}'\nhint: available subcommands: check"
+            "unknown subcommand '{other}'\nhint: available subcommands: check, run"
         )),
     }
 }
@@ -99,8 +152,10 @@ pub fn help_text() -> String {
             "\n",
             "SUBCOMMANDS:\n",
             "    check     Type-check source files without generating output\n",
+            "    run       Compile and run a source file\n",
             "\n",
             "OPTIONS:\n",
+            "    --tier TIER   Execution tier for run: interp|jit|auto (default auto)\n",
             "    --dump-ast    Print parsed AST to stdout\n",
             "    --dump-doc    Print extracted documentation to stdout\n",
             "    --deny-warnings Treat warnings as errors\n",
@@ -109,6 +164,7 @@ pub fn help_text() -> String {
             "\n",
             "EXAMPLES:\n",
             "    lumina check example.lu\n",
+            "    lumina run hello.lu\n",
             "    lumina check src/*.lu --dump-ast\n",
         ),
         env!("CARGO_PKG_VERSION")
@@ -160,8 +216,25 @@ mod tests {
 
     #[test]
     fn test_parse_unknown_subcommand() {
-        let message = parse(&["run", "a.lu"]).unwrap_err();
+        let message = parse(&["bogus", "a.lu"]).unwrap_err();
         assert!(message.contains("unknown subcommand"));
+    }
+
+    #[test]
+    fn test_parse_run_defaults() {
+        let cli = parse(&["run", "a.lu"]).unwrap();
+        assert_eq!(cli.command, Command::Run);
+        assert_eq!(cli.files, vec![PathBuf::from("a.lu")]);
+        assert_eq!(cli.tier, Tier::Auto);
+    }
+
+    #[test]
+    fn test_parse_run_tier() {
+        let cli = parse(&["run", "a.lu", "--tier", "interp"]).unwrap();
+        assert_eq!(cli.tier, Tier::Interp);
+        let cli = parse(&["run", "--tier", "jit", "a.lu"]).unwrap();
+        assert_eq!(cli.tier, Tier::Jit);
+        assert!(parse(&["run", "a.lu", "--tier", "bogus"]).is_err());
     }
 
     #[test]

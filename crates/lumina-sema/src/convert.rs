@@ -40,7 +40,19 @@ pub fn is_implicitly_convertible(src: &SemTy, dst: &SemTy, table: &SymbolTable) 
         }
     }
 
-    if type_id_of(src).is_some() && matches!(dst, SemTy::Object) {
+    if matches!(dst, SemTy::Object) && !matches!(src, SemTy::Void) {
+        return true;
+    }
+
+    // Boxing-erasure unboxing: collection elements are typed `Object` in sema
+    // but carry their concrete runtime `Value`. Allow assigning them back to
+    // primitive locals (the interpreter does not need a real conversion).
+    if matches!(src, SemTy::Object)
+        && matches!(
+            dst,
+            SemTy::Int | SemTy::Long | SemTy::Float | SemTy::Double | SemTy::Bool | SemTy::Char | SemTy::String
+        )
+    {
         return true;
     }
 

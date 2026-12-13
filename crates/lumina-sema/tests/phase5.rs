@@ -16,7 +16,7 @@ fn analyze_source(src: &str) -> Analyzed {
         parse_diags.iter().all(|d| d.severity != Severity::Error),
         "parse errors: {parse_diags:#?}"
     );
-    let result = analyze(&ast, &sm);
+    let result = analyze(&ast, &sm, None);
     (result, ast)
 }
 
@@ -210,7 +210,7 @@ fn test_doc_malformed_param() {
     let mut lexer = Lexer::new(&pre.text, fid);
     let (tokens, _) = lexer.tokenize();
     let (ast, _) = parse_source_file(tokens, fid, &sm);
-    let analyzed = analyze(&ast, &sm);
+    let analyzed = analyze(&ast, &sm, None);
     let (_, diags) = extract_docs_with_diags(&ast, &analyzed.table);
     assert!(diags
         .iter()

@@ -1,0 +1,14 @@
+[package]
+name = "lumina-stdlib"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+lumina-ast = { path = "../lumina-ast" }
+lumina-diag = { path = "../lumina-diag" }
+lumina-sema = { path = "../lumina-sema" }
+lumina-runtime = { path = "../lumina-runtime" }
+
+[dev-dependencies]
+lumina-lexer = { path = "../lumina-lexer" }
+lumina-parser = { path = "../lumina-parser" }

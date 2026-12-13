@@ -1,15 +1,15 @@
 use std::collections::{HashMap, HashSet};
 
 use lumina_ast::{
-    ClassDecl, ClassMember, DocComment, EnumDecl, Ident, Item, MethodName, SourceFile, StructDecl,
-    TypeRef, Visibility, WhereClause, WhereConstraint,
+    ClassDecl, ClassMember, DocComment, EnumDecl, Expr, Ident, Item, MethodName, SourceFile,
+    StructDecl, TypeRef, Visibility, WhereClause, WhereConstraint,
 };
 use lumina_diag::{Diagnostic, Label, Severity, Span};
 
 use crate::resolve::{resolve_type_ref, ResolveCtx};
 use crate::table::{
-    MemberTable, NamespaceNode, ResolvedExtend, SemWhereClause, SemWhereConstraint, SymbolTable,
-    TypeInfo, TypeKind,
+    FlatMethod, MemberTable, NamespaceNode, ResolvedExtend, SemWhereClause, SemWhereConstraint,
+    SymbolTable, TypeInfo, TypeKind,
 };
 use crate::ty::{SemTy, TypeId};
 
@@ -23,7 +23,19 @@ pub fn collect_type_names(file: &SourceFile, table: &mut SymbolTable, diags: &mu
 pub fn collect_members(file: &SourceFile, table: &mut SymbolTable, diags: &mut Vec<Diagnostic>) {
     let file_ns = file_namespaces(file);
     let mut seen = HashSet::new();
-    collect_members_in_items(&file.items, &file_ns, &file_ns, table, diags, &mut seen);
+    let mut field_counter = 0u32;
+    let mut const_exprs = HashMap::new();
+    collect_members_in_items(
+        &file.items,
+        &file_ns,
+        &file_ns,
+        table,
+        diags,
+        &mut seen,
+        &mut field_counter,
+        &mut const_exprs,
+    );
+    evaluate_collected_consts(table, const_exprs);
 }
 
 /// Resolves base types and generic where clauses collected in Phase 1.
@@ -183,6 +195,7 @@ fn collect_names_in_items(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn collect_members_in_items(
     items: &[Item],
     current_ns: &[Ident],
@@ -190,21 +203,50 @@ fn collect_members_in_items(
     table: &mut SymbolTable,
     diags: &mut Vec<Diagnostic>,
     seen: &mut HashSet<String>,
+    field_counter: &mut u32,
+    const_exprs: &mut HashMap<String, Expr>,
 ) {
     for item in items {
         match item {
-            Item::Class(class) => {
-                collect_decl_members(TypeDecl::Class(class), current_ns, table, diags, seen)
-            }
-            Item::Struct(value) => {
-                collect_decl_members(TypeDecl::Struct(value), current_ns, table, diags, seen)
-            }
-            Item::Enum(value) => {
-                collect_decl_members(TypeDecl::Enum(value), current_ns, table, diags, seen)
-            }
+            Item::Class(class) => collect_decl_members(
+                TypeDecl::Class(class),
+                current_ns,
+                table,
+                diags,
+                seen,
+                field_counter,
+                const_exprs,
+            ),
+            Item::Struct(value) => collect_decl_members(
+                TypeDecl::Struct(value),
+                current_ns,
+                table,
+                diags,
+                seen,
+                field_counter,
+                const_exprs,
+            ),
+            Item::Enum(value) => collect_decl_members(
+                TypeDecl::Enum(value),
+                current_ns,
+                table,
+                diags,
+                seen,
+                field_counter,
+                const_exprs,
+            ),
             Item::Namespace(block) => {
                 let ns = effective_namespace(&block.path, current_ns, file_ns);
-                collect_members_in_items(&block.items, &ns, file_ns, table, diags, seen);
+                collect_members_in_items(
+                    &block.items,
+                    &ns,
+                    file_ns,
+                    table,
+                    diags,
+                    seen,
+                    field_counter,
+                    const_exprs,
+                );
             }
             Item::Import(_) => {}
         }
@@ -350,12 +392,51 @@ fn insert_namespace_type(root: &mut NamespaceNode, ns: &[Ident], id: TypeId) {
     node.types.push(id);
 }
 
+fn evaluate_collected_consts(table: &mut SymbolTable, exprs: HashMap<String, Expr>) {
+    let mut pending = Vec::new();
+    for (key, expr) in exprs {
+        let Some((full_name, const_name)) = key.split_once("::") else {
+            continue;
+        };
+        let Some(id) = table.user_type_id(full_name) else {
+            continue;
+        };
+        pending.push((id, const_name.to_owned(), expr));
+    }
+
+    while !pending.is_empty() {
+        let mut remaining = Vec::new();
+        let mut progressed = false;
+        for (id, name, expr) in pending {
+            let value = crate::const_eval::eval_const_expr(&expr, table, id);
+            if value.is_some() {
+                progressed = true;
+            }
+            if let Some(info) = table.types.get_mut(id.0 as usize) {
+                if let Some(constant) = info.members.consts.get_mut(&name) {
+                    constant.value = value.clone();
+                }
+            }
+            if value.is_none() {
+                remaining.push((id, name, expr));
+            }
+        }
+        pending = remaining;
+        if !progressed {
+            break;
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 fn collect_decl_members(
     decl: TypeDecl,
     current_ns: &[Ident],
     table: &mut SymbolTable,
     diags: &mut Vec<Diagnostic>,
     seen: &mut HashSet<String>,
+    field_counter: &mut u32,
+    const_exprs: &mut HashMap<String, Expr>,
 ) {
     let full = full_name(current_ns, &decl.name().name);
     if !seen.insert(full.clone()) {
@@ -375,6 +456,16 @@ fn collect_decl_members(
         match member {
             ClassMember::Field(field) => {
                 let ty = resolve_type_ref(&field.ty, &ctx, table, diags);
+                let field_idx = info
+                    .members
+                    .fields
+                    .get(&field.name.name)
+                    .map(|item| item.global_field_idx)
+                    .unwrap_or_else(|| {
+                        let index = *field_counter;
+                        *field_counter += 1;
+                        index
+                    });
                 info.members
                     .fields
                     .entry(field.name.name.clone())
@@ -385,6 +476,7 @@ fn collect_decl_members(
                         is_static: field.is_static,
                         visibility: field.visibility.clone(),
                         span: field.span,
+                        global_field_idx: field_idx,
                     });
             }
             ClassMember::Const(value) => {
@@ -392,6 +484,7 @@ fn collect_decl_members(
                     .ty
                     .as_ref()
                     .map(|ty| resolve_type_ref(ty, &ctx, table, diags));
+                const_exprs.insert(format!("{full}::{}", value.name.name), value.value.clone());
                 info.members
                     .consts
                     .entry(value.name.name.clone())
@@ -401,6 +494,7 @@ fn collect_decl_members(
                         ty,
                         visibility: value.visibility.clone(),
                         span: value.span,
+                        value: None,
                     });
             }
             ClassMember::Method(method) => {
@@ -444,8 +538,16 @@ fn collect_decl_members(
                         method.span,
                     );
                 }
+                let index_in_type = bucket.len();
+                let flat_index = table.flat_methods.len() as u32;
+                table.flat_methods.push(FlatMethod {
+                    declaring_ty: id,
+                    name: method_flat_name(&method.name),
+                    index_in_type,
+                });
                 bucket.push(crate::table::MethodInfo {
                     declaring_ty: id,
+                    flat_index,
                     name: method.name.clone(),
                     is_static: method.is_static,
                     is_extern: method.is_extern,
@@ -457,10 +559,127 @@ fn collect_decl_members(
                     explicit_interface,
                     has_body: method.body.is_some(),
                     span: method.span,
+                    host_fn_idx: None,
                 });
             }
             ClassMember::Property(property) => {
                 let ty = resolve_type_ref(&property.ty, &ctx, table, diags);
+                let auto = property.initializer.is_some()
+                    || (property.getter.is_none() && property.setter.is_none());
+                let mut getter_flat_index = None;
+                let mut setter_flat_index = None;
+                let mut backing_field_idx = None;
+
+                if auto {
+                    let field_idx = *field_counter;
+                    *field_counter += 1;
+                    backing_field_idx = Some(field_idx);
+                    let backing_name = format!("__prop_{}_backing", property.name.name);
+                    info.members.fields.insert(
+                        backing_name.clone(),
+                        crate::table::FieldInfo {
+                            declaring_ty: id,
+                            name: Ident {
+                                name: backing_name,
+                                span: property.span,
+                            },
+                            ty: ty.clone(),
+                            is_static: property.is_static,
+                            visibility: lumina_ast::Visibility::Private,
+                            span: property.span,
+                            global_field_idx: field_idx,
+                        },
+                    );
+                }
+
+                if property.getter.is_some() || auto {
+                    let ident = Ident {
+                        name: format!("get_{}", property.name.name),
+                        span: property.span,
+                    };
+                    let flat = table.flat_methods.len() as u32;
+                    let index_in_type = info
+                        .members
+                        .methods
+                        .entry(method_key(&MethodName::Named(ident.clone())))
+                        .or_default()
+                        .len();
+                    table.flat_methods.push(FlatMethod {
+                        declaring_ty: id,
+                        name: ident.name.clone(),
+                        index_in_type,
+                    });
+                    info.members
+                        .methods
+                        .get_mut(&method_key(&MethodName::Named(ident.clone())))
+                        .unwrap()
+                        .push(crate::table::MethodInfo {
+                            declaring_ty: id,
+                            flat_index: flat,
+                            name: MethodName::Named(ident),
+                            is_static: property.is_static,
+                            is_extern: false,
+                            is_async: false,
+                            params: Vec::new(),
+                            ret: ty.clone(),
+                            generics: Vec::new(),
+                            visibility: property.visibility.clone(),
+                            explicit_interface: None,
+                            has_body: true,
+                            span: property.span,
+                            host_fn_idx: None,
+                        });
+                    getter_flat_index = Some(flat);
+                }
+
+                if property.setter.is_some() || auto {
+                    let ident = Ident {
+                        name: format!("set_{}", property.name.name),
+                        span: property.span,
+                    };
+                    let flat = table.flat_methods.len() as u32;
+                    let index_in_type = info
+                        .members
+                        .methods
+                        .entry(method_key(&MethodName::Named(ident.clone())))
+                        .or_default()
+                        .len();
+                    table.flat_methods.push(FlatMethod {
+                        declaring_ty: id,
+                        name: ident.name.clone(),
+                        index_in_type,
+                    });
+                    let param = lumina_ast::Param {
+                        name: Ident {
+                            name: "value".to_owned(),
+                            span: property.span,
+                        },
+                        ty: property.ty.clone(),
+                        span: property.span,
+                    };
+                    info.members
+                        .methods
+                        .get_mut(&method_key(&MethodName::Named(ident.clone())))
+                        .unwrap()
+                        .push(crate::table::MethodInfo {
+                            declaring_ty: id,
+                            flat_index: flat,
+                            name: MethodName::Named(ident),
+                            is_static: property.is_static,
+                            is_extern: false,
+                            is_async: false,
+                            params: vec![(param.name, ty.clone())],
+                            ret: SemTy::Void,
+                            generics: Vec::new(),
+                            visibility: property.visibility.clone(),
+                            explicit_interface: None,
+                            has_body: true,
+                            span: property.span,
+                            host_fn_idx: None,
+                        });
+                    setter_flat_index = Some(flat);
+                }
+
                 info.members
                     .properties
                     .entry(property.name.name.clone())
@@ -472,6 +691,10 @@ fn collect_decl_members(
                         has_setter: property.setter.is_some(),
                         visibility: property.visibility.clone(),
                         span: property.span,
+                        getter_flat_index,
+                        setter_flat_index,
+                        backing_field_idx,
+                        is_static: property.is_static,
                     });
             }
         }
@@ -498,6 +721,15 @@ fn method_key(name: &MethodName) -> String {
     match name {
         MethodName::Named(ident) => format!("Named({})", ident.name),
         other => format!("{other:?}"),
+    }
+}
+
+fn method_flat_name(name: &MethodName) -> String {
+    match name {
+        MethodName::Named(ident) => ident.name.clone(),
+        MethodName::Constructor => "_init".to_owned(),
+        MethodName::Destructor => "_destroy".to_owned(),
+        MethodName::Operator(op) => format!("{op:?}"),
     }
 }
 

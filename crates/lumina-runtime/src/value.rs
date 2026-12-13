@@ -1,6 +1,36 @@
+use std::cell::RefCell;
 use std::rc::Rc;
 
 use crate::error::RuntimeError;
+
+/// Mutable state behind a `Stopwatch` value.
+#[derive(Debug, PartialEq)]
+pub struct StopwatchState {
+    /// Instant the stopwatch was started, or `None` while stopped/reset.
+    pub start: Option<std::time::Instant>,
+}
+
+/// A heap-allocated delegate binding.
+#[derive(Debug, PartialEq, Eq)]
+pub struct DelegateInstance {
+    /// Chunk to invoke when the delegate is called.
+    pub chunk_idx: u32,
+}
+
+/// A heap-allocated runtime object.
+#[derive(Debug)]
+pub struct ObjectInstance {
+    /// Index of the object's LIR type.
+    pub type_idx: u32,
+    /// Mutable field slots.
+    pub fields: RefCell<Vec<Value>>,
+}
+
+impl PartialEq for ObjectInstance {
+    fn eq(&self, other: &Self) -> bool {
+        self.type_idx == other.type_idx && *self.fields.borrow() == *other.fields.borrow()
+    }
+}
 
 /// A runtime value in the Phase 1 interpreter.
 #[derive(Clone, Debug, PartialEq)]
@@ -21,6 +51,20 @@ pub enum Value {
     Char(char),
     /// Reference-counted string.
     String(Rc<str>),
+    /// Object instance.
+    Object(Rc<ObjectInstance>),
+    /// Delegate instance.
+    Delegate(Rc<DelegateInstance>),
+    /// Array instance with erased element type.
+    Array(Rc<RefCell<Vec<Value>>>),
+    /// Map instance with linear key-value lookup.
+    Map(Rc<RefCell<Vec<(Value, Value)>>>),
+    /// Date and time as Unix nanoseconds in UTC.
+    DateTime(i64),
+    /// Time interval as nanoseconds.
+    TimeSpan(i64),
+    /// Stopwatch with mutable running state.
+    Stopwatch(Rc<RefCell<StopwatchState>>),
 }
 
 impl Value {
@@ -35,6 +79,13 @@ impl Value {
             Value::Double(_) => "double",
             Value::Char(_) => "char",
             Value::String(_) => "string",
+            Value::Object(_) => "object",
+            Value::Delegate(_) => "delegate",
+            Value::Array(_) => "array",
+            Value::Map(_) => "map",
+            Value::DateTime(_) => "DateTime",
+            Value::TimeSpan(_) => "TimeSpan",
+            Value::Stopwatch(_) => "Stopwatch",
         }
     }
 
@@ -94,6 +145,22 @@ impl Value {
         }
     }
 
+    /// Returns the object instance when this value is an object.
+    pub fn as_object(&self) -> Result<&Rc<ObjectInstance>, RuntimeError> {
+        match self {
+            Value::Object(value) => Ok(value),
+            _ => Err(Self::mismatch("object", self)),
+        }
+    }
+
+    /// Returns the delegate instance when this value is a delegate.
+    pub fn as_delegate(&self) -> Result<&Rc<DelegateInstance>, RuntimeError> {
+        match self {
+            Value::Delegate(value) => Ok(value),
+            _ => Err(Self::mismatch("delegate", self)),
+        }
+    }
+
     /// Whether this value is the null reference.
     pub fn is_null(&self) -> bool {
         matches!(self, Value::Null)
@@ -105,5 +172,30 @@ impl Value {
             got: got.type_name(),
             pc: 0,
         }
+    }
+}
+
+/// Compares two runtime values for equality.
+///
+/// Scalars compare by value; heap references (objects, arrays, maps, delegates)
+/// compare by identity. Used by collection operations and the `Eq` opcode.
+pub fn value_eq(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Null, Value::Null) => true,
+        (Value::Bool(x), Value::Bool(y)) => x == y,
+        (Value::Int(x), Value::Int(y)) => x == y,
+        (Value::Long(x), Value::Long(y)) => x == y,
+        (Value::Float(x), Value::Float(y)) => x == y,
+        (Value::Double(x), Value::Double(y)) => x == y,
+        (Value::Char(x), Value::Char(y)) => x == y,
+        (Value::String(x), Value::String(y)) => x == y,
+        (Value::Object(x), Value::Object(y)) => Rc::ptr_eq(x, y),
+        (Value::Array(x), Value::Array(y)) => Rc::ptr_eq(x, y),
+        (Value::Map(x), Value::Map(y)) => Rc::ptr_eq(x, y),
+        (Value::Delegate(x), Value::Delegate(y)) => Rc::ptr_eq(x, y),
+        (Value::DateTime(x), Value::DateTime(y)) => x == y,
+        (Value::TimeSpan(x), Value::TimeSpan(y)) => x == y,
+        (Value::Stopwatch(x), Value::Stopwatch(y)) => Rc::ptr_eq(x, y),
+        _ => false,
     }
 }

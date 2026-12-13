@@ -181,6 +181,7 @@ fn test_class_with_all_members() {
                     body: empty_block(),
                     span: sp(),
                 }),
+                is_static: false,
                 initializer: None,
                 span: sp(),
             }),
@@ -287,6 +288,7 @@ fn test_struct_with_static_and_operator() {
                 ty: ty("float"),
                 getter: Some(empty_block()),
                 setter: None,
+                is_static: false,
                 initializer: None,
                 span: sp(),
             }),
@@ -467,7 +469,7 @@ fn test_string_variants() {
         string(r"C:\path", StringLitKind::Verbatim),
         string("\nline\n", StringLitKind::Multiline),
         Expr::Interpolated(InterpolatedString {
-            raw: "x={a}".to_owned(),
+            parts: vec![lumina_ast::InterpolatedPart::Literal("x={a}".to_owned())],
             span: sp(),
         }),
     ];

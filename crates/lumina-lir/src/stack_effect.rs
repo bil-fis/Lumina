@@ -16,8 +16,9 @@ pub fn stack_effect(op: &Op) -> (u16, u16) {
         | Op::PushNull
         | Op::LoadLocal(_)
         | Op::LoadArg(_)
+        | Op::LoadStaticField(_)
         | Op::Dup => (0, 1),
-        Op::StoreLocal(_) | Op::StoreArg(_) | Op::Pop => (1, 0),
+        Op::StoreLocal(_) | Op::StoreArg(_) | Op::Pop | Op::StoreStaticField(_) => (1, 0),
         Op::Add
         | Op::Sub
         | Op::Mul
@@ -36,9 +37,29 @@ pub fn stack_effect(op: &Op) -> (u16, u16) {
         | Op::BitXor
         | Op::Shl
         | Op::Shr => (2, 1),
-        Op::Neg | Op::Not | Op::BitNot => (1, 1),
-        Op::Jump(_) | Op::Swap | Op::RetVoid | Op::Nop => (0, 0),
+        Op::Neg
+        | Op::Not
+        | Op::BitNot
+        | Op::ToString
+        | Op::Convert { .. }
+        | Op::CastClass(_)
+        | Op::IsInstance(_)
+        | Op::AsInstance(_) => (1, 1),
+        Op::NewObj(_) | Op::NewDelegate(_) | Op::NewArray => (0, 1),
+        Op::NewArraySized => (1, 1),
+        Op::LoadField(_) => (1, 1),
+        Op::StoreField(_) => (2, 0),
+        Op::Jump(_) | Op::Swap | Op::RetVoid | Op::Nop | Op::Call(_) | Op::CallVirtual(_) => (0, 0),
+        Op::CallDelegate(count) => (count + 1, 1),
+        Op::ArrayLit(count) => (*count as u16, 1),
+        Op::LoadElem => (2, 1),
+        Op::StoreElem => (3, 0),
+        Op::ArrayLength => (1, 1),
         Op::JumpIfTrue(_) | Op::JumpIfFalse(_) | Op::JumpIfNull(_) | Op::Switch(_) => (1, 0),
-        Op::RetValue => (1, 0),
+        Op::RetValue | Op::AssertMsg | Op::Throw => (1, 0),
+        Op::CallHost(_) => (0, 0),
+        Op::MapGet | Op::MapContains | Op::MapRemove => (2, 1),
+        Op::MapSet => (3, 0),
+        Op::MapLength => (1, 1),
     }
 }

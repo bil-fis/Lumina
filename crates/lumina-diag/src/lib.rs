@@ -12,7 +12,7 @@ pub struct FileId(
 );
 
 /// A half-open byte range inside a source file.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Span {
     /// The file containing this range.
     pub file: FileId,

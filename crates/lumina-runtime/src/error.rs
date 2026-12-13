@@ -1,7 +1,9 @@
 use std::fmt;
 
+use crate::value::Value;
+
 /// Error produced while executing a LIR chunk.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum RuntimeError {
     /// The instruction tried to pop from an empty operand stack.
     StackUnderflow,
@@ -28,6 +30,83 @@ pub enum RuntimeError {
     DivisionByZero,
     /// The instruction is reserved for a future phase.
     Unimplemented(&'static str, usize),
+    /// The value is not an object instance.
+    NotAnObject {
+        /// Actual runtime type name.
+        got: &'static str,
+        /// Instruction position.
+        pc: usize,
+    },
+    /// A type index was invalid.
+    InvalidTypeIdx(u32),
+    /// A field index was invalid.
+    InvalidFieldIdx(u32),
+    /// A method index was invalid.
+    InvalidMethodIdx(u32),
+    /// Virtual dispatch is reserved for Phase 4b.
+    CallVirtualUnimplemented(usize),
+    /// A value could not be cast to the requested class.
+    InvalidCast {
+        /// Runtime type name of the value.
+        got: &'static str,
+        /// Requested LIR type index.
+        target_type_idx: u32,
+        /// Instruction position.
+        pc: usize,
+    },
+    /// An assertion failed.
+    AssertionFailed {
+        /// Assertion message.
+        message: String,
+        /// Instruction position.
+        pc: usize,
+    },
+    /// The value is not an array.
+    NotAnArray {
+        /// Actual runtime type name.
+        got: &'static str,
+        /// Instruction position.
+        pc: usize,
+    },
+    /// An array index was out of range.
+    IndexOutOfRange {
+        /// Requested index.
+        idx: i64,
+        /// Array length.
+        len: usize,
+        /// Instruction position.
+        pc: usize,
+    },
+    /// The value is not a map.
+    NotAMap {
+        /// Actual runtime type name.
+        got: &'static str,
+        /// Instruction position.
+        pc: usize,
+    },
+    /// A user-thrown exception value.
+    Exception(Value),
+    /// The value is not a delegate.
+    NotADelegate {
+        /// Actual runtime type name.
+        got: &'static str,
+        /// Instruction position.
+        pc: usize,
+    },
+    /// The verified chunk count does not match the program chunk count.
+    VerifyMismatch {
+        /// Number of chunks in the program.
+        program_chunks: usize,
+        /// Number of verified chunks supplied.
+        verified_chunks: usize,
+    },
+    /// The number of registered host functions does not match the program metadata.
+    HostFnsMismatch {
+        /// Number of host functions declared by the program.
+        expected: usize,
+        /// Number of host functions registered with the interpreter.
+        got: usize,
+    },
 }
 
 impl fmt::Display for RuntimeError {
@@ -47,6 +126,50 @@ impl fmt::Display for RuntimeError {
             RuntimeError::Unimplemented(op, pc) => {
                 write!(f, "instruction {op} is not implemented at pc {pc}")
             }
+            RuntimeError::NotAnObject { got, pc } => {
+                write!(f, "expected object at pc {pc}, got {got}")
+            }
+            RuntimeError::InvalidTypeIdx(index) => write!(f, "invalid type index {index}"),
+            RuntimeError::InvalidFieldIdx(index) => write!(f, "invalid field index {index}"),
+            RuntimeError::InvalidMethodIdx(index) => write!(f, "invalid method index {index}"),
+            RuntimeError::CallVirtualUnimplemented(pc) => {
+                write!(f, "virtual call is not implemented at pc {pc}")
+            }
+            RuntimeError::InvalidCast {
+                got,
+                target_type_idx,
+                pc,
+            } => write!(
+                f,
+                "invalid cast at pc {pc}: {got} cannot be cast to type {target_type_idx}"
+            ),
+            RuntimeError::AssertionFailed { message, pc } => {
+                write!(f, "assertion failed at pc {pc}: {message}")
+            }
+            RuntimeError::NotAnArray { got, pc } => {
+                write!(f, "expected array at pc {pc}, got {got}")
+            }
+            RuntimeError::IndexOutOfRange { idx, len, pc } => {
+                write!(f, "array index {idx} out of range at pc {pc} (len {len})")
+            }
+            RuntimeError::NotAMap { got, pc } => {
+                write!(f, "expected map at pc {pc}, got {got}")
+            }
+            RuntimeError::Exception(_) => write!(f, "uncaught exception"),
+            RuntimeError::NotADelegate { got, pc } => {
+                write!(f, "expected delegate at pc {pc}, got {got}")
+            }
+            RuntimeError::VerifyMismatch {
+                program_chunks,
+                verified_chunks,
+            } => write!(
+                f,
+                "verified chunk count {verified_chunks} does not match program chunk count {program_chunks}"
+            ),
+            RuntimeError::HostFnsMismatch { expected, got } => write!(
+                f,
+                "host function count mismatch: program expects {expected}, registered {got}"
+            ),
         }
     }
 }

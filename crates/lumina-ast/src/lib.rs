@@ -483,6 +483,8 @@ pub struct PropertyDecl {
     pub getter: Option<BlockStmt>,
     /// Setter, if present.
     pub setter: Option<SetterDecl>,
+    /// Whether the property is static.
+    pub is_static: bool,
     /// Initializer for an auto property.
     pub initializer: Option<Expr>,
     /// Source range of the declaration.
@@ -901,10 +903,19 @@ pub enum StringLitKind {
 /// An interpolated string literal.
 #[derive(Debug, Clone)]
 pub struct InterpolatedString {
-    /// Raw text between the `$"` and closing quote.
-    pub raw: String,
+    /// Literal and expression parts in source order.
+    pub parts: Vec<InterpolatedPart>,
     /// Source range of the literal.
     pub span: Span,
+}
+
+/// One part of an interpolated string literal.
+#[derive(Debug, Clone)]
+pub enum InterpolatedPart {
+    /// A literal text segment.
+    Literal(String),
+    /// An expression whose value is formatted as a string.
+    Expr(Box<Expr>),
 }
 
 /// An array literal such as `[1, 2, 3]`.

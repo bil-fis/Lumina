@@ -60,7 +60,7 @@ fn test_check_syntax_error() {
 
 #[test]
 fn test_check_unknown_subcommand() {
-    let output = lumina().arg("run").arg("a.lu").output().unwrap();
+    let output = lumina().arg("bogus").arg("a.lu").output().unwrap();
 
     assert_eq!(output.status.code(), Some(2));
     assert!(output_text(&output.stderr).contains("unknown subcommand"));

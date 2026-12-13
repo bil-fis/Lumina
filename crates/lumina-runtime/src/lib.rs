@@ -5,5 +5,5 @@ mod interp;
 mod value;
 
 pub use error::RuntimeError;
-pub use interp::Interpreter;
-pub use value::Value;
+pub use interp::{HostFn, Interpreter};
+pub use value::{value_eq, DelegateInstance, ObjectInstance, StopwatchState, Value};

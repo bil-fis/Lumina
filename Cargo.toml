@@ -9,5 +9,6 @@ members = [
     "crates/lumina-lir",
     "crates/lumina-runtime",
     "crates/lumina-lowering",
+    "crates/lumina-stdlib",
 ]
 resolver = "2"

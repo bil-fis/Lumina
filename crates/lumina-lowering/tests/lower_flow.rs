@@ -20,8 +20,17 @@ fn compile(src: &str) -> (Program, Vec<Diagnostic>) {
         .collect();
     assert!(parse_errors.is_empty(), "parse errors: {parse_errors:#?}");
 
-    let analyzed = analyze(&ast, &sm);
-    let (program, lower_diags) = lower_program(&ast, &analyzed.table);
+    let analyzed = analyze(&ast, &sm, None);
+    let (program, lower_diags) = lower_program(
+        &ast,
+        &analyzed.table,
+        analyzed.stdlib.as_ref(),
+        &analyzed.resolved_calls,
+        &analyzed.resolved_members,
+        &analyzed.resolved_consts,
+        &analyzed.expr_types,
+        &analyzed.resolved_method_refs,
+    );
     let mut diags = lex_diags;
     diags.extend(parse_diags);
     diags.extend(analyzed.diags);
@@ -42,6 +51,13 @@ fn run_chunk(
         .iter()
         .find(|chunk| chunk.name == chunk_name)
         .unwrap_or_else(|| panic!("missing chunk {chunk_name}"));
+    let args = if !chunk.is_static && args.len() == chunk.arg_count as usize {
+        let mut with_this = vec![Value::Null];
+        with_this.extend(args);
+        with_this
+    } else {
+        args
+    };
     Interpreter::new().execute(chunk, args)
 }
 
@@ -275,12 +291,12 @@ fn test_switch_nested_in_loop_continue() {
 }
 
 #[test]
-fn test_forin_unsupported() {
+fn test_forin_supported() {
     let src =
         in_class("fn F() -> int { var Array<int> a = []; for (var int x in a) { } return 0; }");
     let (program, diags) = compile(&src);
-    assert!(has_code(&diags, "LUM0700"));
-    assert!(program.chunks.is_empty());
+    assert!(!has_code(&diags, "LUM0700"));
+    assert!(program.chunks.iter().any(|chunk| chunk.name == "C.F"));
 }
 
 #[test]

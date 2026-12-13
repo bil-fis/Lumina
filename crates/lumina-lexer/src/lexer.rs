@@ -8,12 +8,28 @@ pub struct Lexer<'a> {
     text: &'a str,
     file: FileId,
     pos: usize,
+    start_offset: u32,
 }
 
 impl<'a> Lexer<'a> {
     /// Creates a lexer over `text`, attributing tokens to `file`.
     pub fn new(text: &'a str, file: FileId) -> Self {
-        Self { text, file, pos: 0 }
+        Self {
+            text,
+            file,
+            pos: 0,
+            start_offset: 0,
+        }
+    }
+
+    /// Creates a lexer whose token spans are shifted by `start_offset`.
+    pub fn new_with_offset(text: &'a str, file: FileId, start_offset: u32) -> Self {
+        Self {
+            text,
+            file,
+            pos: 0,
+            start_offset,
+        }
     }
 
     /// Returns all tokens, including the final [`TokenKind::Eof`], and diagnostics.
@@ -119,8 +135,8 @@ impl<'a> Lexer<'a> {
             kind,
             span: Span {
                 file: self.file,
-                start: start as u32,
-                end: end as u32,
+                start: self.start_offset + start as u32,
+                end: self.start_offset + end as u32,
             },
             value,
         }
@@ -136,8 +152,8 @@ impl<'a> Lexer<'a> {
     ) {
         let span = Span {
             file: self.file,
-            start: start as u32,
-            end: end as u32,
+            start: self.start_offset + start as u32,
+            end: self.start_offset + end as u32,
         };
         diagnostics.push(Diagnostic {
             code,

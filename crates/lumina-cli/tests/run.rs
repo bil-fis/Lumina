@@ -1,0 +1,240 @@
+use std::fs;
+use std::path::PathBuf;
+use std::process::Command;
+
+fn lumina() -> Command {
+    Command::new(env!("CARGO_BIN_EXE_lumina"))
+}
+
+fn repo_path(name: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .join(name)
+}
+
+fn temp_path(name: &str) -> PathBuf {
+    std::env::temp_dir().join(format!("lumina_run_{name}_{}.lu", std::process::id()))
+}
+
+fn output_text(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).into_owned()
+}
+
+#[test]
+fn test_run_hello() {
+    let output = lumina().arg("run").arg(repo_path("hello.lu")).output().unwrap();
+    assert_eq!(output.status.code(), Some(0));
+    let stdout = output_text(&output.stdout);
+    assert!(stdout.contains("Hello, Lumina!"), "stdout: {stdout}");
+    assert!(stdout.contains("42"), "stdout: {stdout}");
+}
+
+#[test]
+fn test_hello_with_string_ops() {
+    let path = temp_path("string_ops");
+    fs::write(
+        &path,
+        "class P { static fn Main() -> int { var string s = \"hi\"; Console.WriteLine(s.ToUpper()); return 0; } }",
+    )
+    .unwrap();
+    let output = lumina().arg("run").arg(&path).output().unwrap();
+    let _ = fs::remove_file(&path);
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(output_text(&output.stdout).trim(), "HI");
+}
+
+#[test]
+fn test_run_string_ops_acceptance() {
+    let path = temp_path("acceptance");
+    fs::write(
+        &path,
+        "public class Program { public static fn Main() -> int { var string s = \"hello\"; Console.WriteLine(s.ToUpper()); Console.WriteLine(s.Length); return 0; } }",
+    )
+    .unwrap();
+    let output = lumina().arg("run").arg(&path).output().unwrap();
+    let _ = fs::remove_file(&path);
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(output_text(&output.stdout).trim(), "HELLO\n5");
+}
+
+#[test]
+fn test_run_list_program() {
+    let path = temp_path("list");
+    fs::write(
+        &path,
+        "import Lumina.Generic; public class Program { public static fn Main() -> int { var List<int> l = new List<int>(); l.Add(10); l.Add(20); l.Add(30); Console.WriteLine(l.Count); Console.WriteLine(l[1]); return 0; } }",
+    )
+    .unwrap();
+    let output = lumina().arg("run").arg(&path).output().unwrap();
+    let _ = fs::remove_file(&path);
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(output_text(&output.stdout).trim(), "3\n20");
+}
+
+#[test]
+fn test_run_map_program() {
+    let path = temp_path("map");
+    fs::write(
+        &path,
+        "import Lumina.Generic; public class Program { public static fn Main() -> int { var Map<string, int> m = new Map<string, int>(); m[\"a\"] = 1; m[\"b\"] = 2; Console.WriteLine(m[\"a\"]); Console.WriteLine(m.Count); return 0; } }",
+    )
+    .unwrap();
+    let output = lumina().arg("run").arg(&path).output().unwrap();
+    let _ = fs::remove_file(&path);
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(output_text(&output.stdout).trim(), "1\n2");
+}
+
+#[test]
+fn test_run_set_queue_stack() {
+    let path = temp_path("sqs");
+    fs::write(
+        &path,
+        "import Lumina.Generic; public class Program { public static fn Main() -> int { var Set<int> s = new Set<int>(); s.Add(1); s.Add(1); Console.WriteLine(s.Count); var Queue<int> q = new Queue<int>(); q.Enqueue(5); Console.WriteLine(q.Dequeue()); var Stack<int> st = new Stack<int>(); st.Push(7); Console.WriteLine(st.Pop()); return 0; } }",
+    )
+    .unwrap();
+    let output = lumina().arg("run").arg(&path).output().unwrap();
+    let _ = fs::remove_file(&path);
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(output_text(&output.stdout).trim(), "1\n5\n7");
+}
+
+#[test]
+fn test_run_datetime() {
+    let path = temp_path("datetime");
+    fs::write(
+        &path,
+        "import Time; class Program { static fn Main() -> int { var DateTime t = DateTime.Now; Console.WriteLine(t.ToString()); return 0; } }",
+    )
+    .unwrap();
+    let output = lumina().arg("run").arg(&path).output().unwrap();
+    let _ = fs::remove_file(&path);
+    assert_eq!(output.status.code(), Some(0));
+    assert!(output_text(&output.stdout).trim().starts_with("<DateTime:"));
+}
+
+#[test]
+fn test_run_text() {
+    let path = temp_path("text");
+    fs::write(
+        &path,
+        "import Text; class Program { static fn Main() -> int { Console.WriteLine(Text.Upper(\"hi\")); return 0; } }",
+    )
+    .unwrap();
+    let output = lumina().arg("run").arg(&path).output().unwrap();
+    let _ = fs::remove_file(&path);
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(output_text(&output.stdout).trim(), "HI");
+}
+
+#[test]
+fn test_run_io() {
+    let path = temp_path("io");
+    let file = std::env::temp_dir().join(format!("lumina_run_io_data_{}.txt", std::process::id()));
+    let src = format!(
+        "import IO; class Program {{ static fn Main() -> int {{ IO.File.WriteAllText(\"{}\", \"ok\"); Console.WriteLine(IO.File.ReadAllText(\"{}\")); return 0; }} }}",
+        file.to_string_lossy().replace('\\', "/"),
+        file.to_string_lossy().replace('\\', "/")
+    );
+    fs::write(&path, &src).unwrap();
+    let output = lumina().arg("run").arg(&path).output().unwrap();
+    let _ = fs::remove_file(&path);
+    let _ = fs::remove_file(&file);
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(output_text(&output.stdout).trim(), "ok");
+}
+
+#[test]
+fn test_run_time_sleep() {
+    let path = temp_path("sleep");
+    fs::write(
+        &path,
+        "import Time; class Program { static fn Main() -> int { Time.Sleep(1); return 0; } }",
+    )
+    .unwrap();
+    let output = lumina().arg("run").arg(&path).output().unwrap();
+    let _ = fs::remove_file(&path);
+    assert_eq!(output.status.code(), Some(0));
+}
+
+#[test]
+fn test_example_lu_stdlib_no_lum0501() {
+    let output = lumina()
+        .arg("check")
+        .arg(repo_path("example.lu"))
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(0));
+    assert!(
+        !output_text(&output.stderr).contains("LUM0501"),
+        "unexpected LUM0501: {}",
+        output_text(&output.stderr)
+    );
+}
+
+#[test]
+fn test_example_lu_check_exit_0() {
+    let output = lumina()
+        .arg("check")
+        .arg(repo_path("example.lu"))
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(0));
+}
+
+#[test]
+fn test_run_semantic_error() {
+    let path = temp_path("semantic");
+    fs::write(&path, "class C {} class C {}").unwrap();
+    let output = lumina().arg("run").arg(&path).output().unwrap();
+    let _ = fs::remove_file(&path);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output_text(&output.stderr).contains("LUM0503"));
+}
+
+#[test]
+fn test_run_missing_main() {
+    let path = temp_path("no_main");
+    fs::write(&path, "class C { static fn F() -> int { return 0; } }").unwrap();
+    let output = lumina().arg("run").arg(&path).output().unwrap();
+    let _ = fs::remove_file(&path);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output_text(&output.stderr).contains("LUM0702"));
+}
+
+#[test]
+fn test_run_jit_unsupported() {
+    let output = lumina()
+        .arg("run")
+        .arg(repo_path("hello.lu"))
+        .arg("--tier")
+        .arg("jit")
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    assert!(output_text(&output.stderr).contains("JIT"));
+}
+
+#[test]
+fn test_check_example_lu_still_ok() {
+    let output = lumina()
+        .arg("check")
+        .arg(repo_path("example.lu"))
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(0));
+}
+
+#[test]
+fn test_check_example_lu_deny_warnings_passes() {
+    let output = lumina()
+        .arg("check")
+        .arg(repo_path("example.lu"))
+        .arg("--deny-warnings")
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(0));
+}

@@ -17,7 +17,7 @@ impl Parser<'_> {
 
         loop {
             match (self.peek_kind(), self.peek_nth(1).kind.clone()) {
-                (KwStatic, KwVar | KwFn | KwExtern | KwAsync) => {
+                (KwStatic, KwVar | KwFn | KwExtern | KwAsync | KwProp) => {
                     self.advance();
                     is_static = true;
                 }
@@ -63,6 +63,7 @@ impl Parser<'_> {
                 doc,
                 annotations,
                 visibility,
+                is_static,
             )?));
         }
 
@@ -249,6 +250,7 @@ impl Parser<'_> {
         doc: Option<DocComment>,
         annotations: Vec<Annotation>,
         visibility: Visibility,
+        is_static: bool,
     ) -> Result<PropertyDecl, Diagnostic> {
         let keyword = self.advance().span;
         let name = self.expect_ident()?;
@@ -301,6 +303,7 @@ impl Parser<'_> {
             ty,
             getter,
             setter,
+            is_static,
             initializer,
             span: join(keyword, self.previous_span()),
         })

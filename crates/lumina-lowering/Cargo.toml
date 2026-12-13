@@ -13,3 +13,4 @@ lumina-diag = { path = "../lumina-diag" }
 lumina-lexer = { path = "../lumina-lexer" }
 lumina-parser = { path = "../lumina-parser" }
 lumina-runtime = { path = "../lumina-runtime" }
+lumina-stdlib = { path = "../lumina-stdlib" }
