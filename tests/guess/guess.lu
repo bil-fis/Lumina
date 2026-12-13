@@ -1,12 +1,13 @@
 import Text;
 
+namespace LinWanwanLe;
 // 猜数字游戏（真正交互版）
 // 用户输入范围上限，系统用随机数选目标，用户循环输入猜测。
 public class Program {
     public static fn Main() -> int {
         Console.WriteLine("=== 猜数字游戏 ===");
         Console.WriteLine("欢迎来到猜数字游戏！");
-        Console.WriteLine("请选择数字范围上限（例如 100 表示 1~100）：");
+        Console.Write("请选择数字范围上限（例如 100 表示 1~100）：");
 
         var string rangeText = Console.ReadLine();
         var int max = Text.ParseInt(rangeText);
