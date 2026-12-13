@@ -42,3 +42,5 @@ pub const STOPWATCH: u32 = 18;
 pub const ENVIRONMENT: u32 = 19;
 /// Type identifier offset of `System.Type`.
 pub const TYPE: u32 = 20;
+/// Type identifier offset of `System.Random`.
+pub const RANDOM: u32 = 21;

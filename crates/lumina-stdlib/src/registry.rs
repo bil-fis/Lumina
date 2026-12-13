@@ -11,7 +11,7 @@ use lumina_sema::{
 
 use crate::types::{
     CONSOLE, DATETIME, ENVIRONMENT, INTPTR, IO_DIR, IO_FILE, IO_PATH, LIST, MAP, MATH, OBJECT,
-    QUEUE, RECTANGLE, SET, STACK, STOPWATCH, STRING, TEXT, TIME, TIMESPAN, TYPE,
+    QUEUE, RANDOM, RECTANGLE, SET, STACK, STOPWATCH, STRING, TEXT, TIME, TIMESPAN, TYPE,
 };
 
 fn span() -> Span {
@@ -410,7 +410,42 @@ pub fn inject_builtins(
         112,
     );
 
+    // Console.ReadKey: wait for a key press (line-buffered), return one char.
+    add_method(
+        types,
+        flat_methods,
+        console,
+        "ReadKey",
+        true,
+        Vec::new(),
+        SemTy::String,
+        113,
+    );
+
     register_s3_types(types, name_to_ty, flat_methods, base, console, math);
+
+    // System.Random: pseudo-random integers (registered after S3 types so the
+    // type table has grown to include the reserved RANDOM slot).
+    let random = add_named_type(
+        types,
+        name_to_ty,
+        base + RANDOM,
+        "Random",
+        "System.Random",
+        TypeKind::Class,
+        &["System"],
+        &["Random"],
+    );
+    add_method(
+        types,
+        flat_methods,
+        random,
+        "Next",
+        true,
+        vec![("min", SemTy::Int), ("max", SemTy::Int)],
+        SemTy::Int,
+        114,
+    );
 }
 
 #[allow(clippy::too_many_arguments)]

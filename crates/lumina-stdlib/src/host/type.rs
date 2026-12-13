@@ -90,11 +90,14 @@ pub fn host_object_get_type(
 /// Parses a string as a 32-bit integer, returning 0 on failure.
 pub fn host_text_parse_int(args: &[Value], _: &mut Interpreter) -> Result<Value, RuntimeError> {
     let text = arg(args, 0)?.as_string()?;
-    Ok(Value::Int(text.trim().parse::<i32>().unwrap_or(0)))
+    // Strip a UTF-8 BOM that some terminals/pipes prepend to the first line.
+    let text = text.trim().trim_start_matches('\u{feff}').trim();
+    Ok(Value::Int(text.parse::<i32>().unwrap_or(0)))
 }
 
 /// Parses a string as a 64-bit float, returning 0 on failure.
 pub fn host_text_parse_float(args: &[Value], _: &mut Interpreter) -> Result<Value, RuntimeError> {
     let text = arg(args, 0)?.as_string()?;
-    Ok(Value::Double(text.trim().parse::<f64>().unwrap_or(0.0)))
+    let text = text.trim().trim_start_matches('\u{feff}').trim();
+    Ok(Value::Double(text.parse::<f64>().unwrap_or(0.0)))
 }

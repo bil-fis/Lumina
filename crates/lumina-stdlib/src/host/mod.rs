@@ -6,6 +6,7 @@ mod datetime;
 mod environment;
 mod io;
 mod math;
+mod random;
 mod string;
 mod text;
 mod time;
@@ -153,5 +154,9 @@ pub fn host_fns() -> Vec<HostFn> {
         type_::host_text_parse_float as HostFn,
         // Object.GetType
         type_::host_object_get_type as HostFn,
+        // Console.ReadKey (line-buffered key press)
+        console::host_console_readkey as HostFn,
+        // Random.Next(min, max)
+        random::host_random_next as HostFn,
     ]
 }

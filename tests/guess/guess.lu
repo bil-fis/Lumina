@@ -1,27 +1,30 @@
 import Text;
 
-// 猜数字游戏：目标数字是 42，通过命令行参数依次猜测。
-// 用法：lumina run tests/guess.lu 10 50 42
-// 打包后：GuessNumber.exe 20 30 42
+// 猜数字游戏（真正交互版）
+// 用户输入范围上限，系统用随机数选目标，用户循环输入猜测。
 public class Program {
     public static fn Main() -> int {
-        var Array<string> args = Environment.Args;
         Console.WriteLine("=== 猜数字游戏 ===");
-        Console.WriteLine("目标数字在 1 到 100 之间，我已经想好了。");
+        Console.WriteLine("欢迎来到猜数字游戏！");
+        Console.WriteLine("请选择数字范围上限（例如 100 表示 1~100）：");
 
-        var int target = 42;
-        var int tries = 0;
-        var int won = 0;
-
-        if (args.Length < 2) {
-            Console.WriteLine("请通过命令行参数输入你的猜测，例如：GuessNumber.exe 50 25 42");
+        var string rangeText = Console.ReadLine();
+        var int max = Text.ParseInt(rangeText);
+        if (max <= 1) {
+            Console.WriteLine("范围无效，必须使用大于 1 的数字。");
             return 1;
         }
 
-        for (var int i = 1; i < args.Length; i = i + 1) {
-            var int guess = Text.ParseInt(args[i]);
-            tries = tries + 1;
-            Console.WriteLine("第 " + tries + " 次猜测：" + guess);
+        // 目标数字在 [1, max) 区间内
+        var int target = Random.Next(1, max + 1);
+        Console.WriteLine("好了！我已经想好了一个 1 到 " + max + " 之间的数字。");
+        Console.WriteLine("请输入你的猜测，然后按回车。");
+
+        for (var int tries = 1; tries <= 100; tries = tries + 1) {
+            Console.Write("第 " + tries + " 次猜测：");
+            var string input = Console.ReadLine();
+            var int guess = Text.ParseInt(input);
+
             if (guess < target) {
                 Console.WriteLine("  太小了！再大一点。");
             } else {
@@ -29,15 +32,16 @@ public class Program {
                     Console.WriteLine("  太大了！再小一点。");
                 } else {
                     Console.WriteLine("  恭喜你，猜中了！答案是 " + target + "。");
-                    won = 1;
+                    Console.WriteLine("你一共猜了 " + tries + " 次。");
+                    Console.WriteLine("按回车键退出……");
+                    Console.ReadKey();
                     return 0;
                 }
             }
         }
 
-        if (won == 0) {
-            Console.WriteLine("很遗憾，这次没猜中。答案是 " + target + "。再试一次吧！");
-        }
+        Console.WriteLine("次数用完了！答案是 " + target + "。再挑战一次吧！");
+        Console.ReadKey();
         return 0;
     }
 }

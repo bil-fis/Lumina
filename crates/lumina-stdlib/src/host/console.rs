@@ -102,3 +102,17 @@ pub fn host_console_readline(_: &[Value], _: &mut Interpreter) -> Result<Value, 
     }
     Ok(Value::String(Rc::from(line.as_str())))
 }
+
+/// Waits for a key press (line-buffered: reads one character followed by Enter)
+/// and returns it as a one-character string.
+pub fn host_console_readkey(_: &[Value], _: &mut Interpreter) -> Result<Value, RuntimeError> {
+    use std::io::Write;
+    let _ = std::io::stdout().flush();
+    let mut line = String::new();
+    std::io::stdin()
+        .lock()
+        .read_line(&mut line)
+        .map_err(|_| RuntimeError::Unimplemented("Console.ReadKey", 0))?;
+    let ch = line.chars().next().unwrap_or('\0');
+    Ok(Value::String(Rc::from(ch.to_string().as_str())))
+}
