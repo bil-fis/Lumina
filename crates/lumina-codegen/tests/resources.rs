@@ -91,6 +91,14 @@ fn test_version_info_strings() {
     }
 }
 
+#[test]
+fn test_version_info_compiler_strings() {
+    let data = build_resource_section(&manifest([1, 2, 3, 4])).unwrap();
+    for text in ["CompilerName", "Lumina", "CompilerVersion", "TargetFramework", "Lumina.Runtime/0.1"] {
+        assert!(utf16_contains(&data, text), "missing compiler string: {text}");
+    }
+}
+
 fn template_exe() -> Vec<u8> {
     let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .parent().unwrap().parent().unwrap()

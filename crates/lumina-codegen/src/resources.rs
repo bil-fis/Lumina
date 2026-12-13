@@ -347,6 +347,9 @@ fn build_string_file_info(manifest: &ExecutableManifest) -> Vec<u8> {
         build_string("FileVersion", &version_text),
         build_string("ProductName", &manifest.product),
         build_string("LegalCopyright", &manifest.copyright),
+        build_string("CompilerName", "Lumina"),
+        build_string("CompilerVersion", env!("CARGO_PKG_VERSION")),
+        build_string("TargetFramework", "Lumina.Runtime/0.1"),
     ]);
     let key = utf16_with_null("StringFileInfo");
     let header = 6 + key.len();

@@ -209,7 +209,9 @@ mod windows_impl {
             let mut length = 0usize;
             while length < 511 {
                 let unit = *ARGS_WIDE[index].add(length);
-                if unit == 0 {
+                // Command-line tokens are space-separated but not NUL-terminated
+                // in place; treat a space as the end of this argument.
+                if unit == 0 || unit == 0x20 {
                     break;
                 }
                 ARGS_UTF8[index][length] = if unit < 128 {

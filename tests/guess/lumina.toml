@@ -1,0 +1,15 @@
+[package]
+name = "GuessNumber"
+version = "1.0.0"
+
+[assembly]
+name = "GuessNumber"
+version = "1.0.0.0"
+informational_version = "1.0.0.0+lumina-0.1.0"
+
+[executable]
+version = "1.0.0.0"
+company = "Lumina"
+product = "GuessNumber"
+description = "猜数字游戏"
+copyright = "Copyright 2026"
