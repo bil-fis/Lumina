@@ -59,13 +59,27 @@ mod windows_impl {
     pub fn run() {
         unsafe {
             let mut exe_path = [0u16; 512];
-            let n = GetModuleFileNameW(std::ptr::null_mut(), exe_path.as_mut_ptr(), 512);
-            if n == 0 {
-                ExitProcess(1);
+            let n = GetModuleFileNameW(std::ptr::null_mut(), exe_path.as_mut_ptr(), 512) as usize;
+            if n == 0 || n >= exe_path.len() {
+                ExitProcess(9);
             }
 
+            // Derive app.dll path from app.exe (replace trailing ".exe").
+            let mut app_dll_path = exe_path;
+            let dot = exe_path[..n]
+                .iter()
+                .rposition(|unit| *unit == b'.' as u16)
+                .unwrap_or(n);
+            if dot + 4 > n {
+                ExitProcess(2);
+            }
+            for (index, byte) in b"dll".iter().enumerate() {
+                app_dll_path[dot + 1 + index] = *byte as u16;
+            }
+            app_dll_path[dot + 4] = 0;
+
             let file = CreateFileW(
-                exe_path.as_ptr(),
+                app_dll_path.as_ptr(),
                 0x8000_0000, // GENERIC_READ
                 1,           // FILE_SHARE_READ
                 std::ptr::null_mut(),
@@ -74,7 +88,7 @@ mod windows_impl {
                 std::ptr::null_mut(),
             );
             if file == INVALID_HANDLE || file.is_null() {
-                ExitProcess(1);
+                ExitProcess(5); // app.dll missing
             }
 
             let mut buf = vec![0u8; 64 * 1024 * 1024];
@@ -88,17 +102,18 @@ mod windows_impl {
             );
             CloseHandle(file);
             if ok == 0 {
-                ExitProcess(1);
+                ExitProcess(7);
             }
 
             let bytes = &buf[..read as usize];
-            let (blob_ptr, blob_len) = match find_appended_blob(bytes) {
+            let (blob_ptr, blob_len) = match find_lumina_section(bytes) {
                 Some(value) => value,
-                None => ExitProcess(2),
+                None => ExitProcess(6), // app.dll has no .lumina section
             };
 
+            // Derive lumina.dll path (same directory as the EXE).
             let mut dll_path = exe_path;
-            let slash = exe_path[..n as usize]
+            let slash = exe_path[..n]
                 .iter()
                 .rposition(|unit| *unit == b'\\' as u16 || *unit == b'/' as u16)
                 .unwrap_or(0);
@@ -128,25 +143,45 @@ mod windows_impl {
         }
     }
 
-    /// Finds `[LUMI magic][u64 length][blob]` appended at the end of the file.
-    unsafe fn find_appended_blob(pe: &[u8]) -> Option<(*const u8, usize)> {
-        if pe.len() < 12 {
+    /// Reads a little-endian u16 from a PE image.
+    fn u16le(bytes: &[u8], at: usize) -> Option<u16> {
+        Some(u16::from_le_bytes(bytes.get(at..at + 2)?.try_into().ok()?))
+    }
+
+    /// Reads a little-endian u32 from a PE image.
+    fn u32le(bytes: &[u8], at: usize) -> Option<u32> {
+        Some(u32::from_le_bytes(bytes.get(at..at + 4)?.try_into().ok()?))
+    }
+
+    /// Finds the `.lumina` section in a PE image, returning its data and length.
+    fn find_lumina_section(pe: &[u8]) -> Option<(*const u8, usize)> {
+        if pe.get(..2)? != b"MZ" {
             return None;
         }
-        let mut index = pe.len() - 12;
-        loop {
-            if &pe[index..index + 4] == b"LUMI" {
-                let length =
-                    u64::from_le_bytes(pe[index + 4..index + 12].try_into().unwrap()) as usize;
-                if index + 12 + length == pe.len() {
-                    return Some((pe.as_ptr().add(index + 12), length));
-                }
-            }
-            if index == 0 {
-                return None;
-            }
-            index -= 1;
+        let pe_offset = u32le(pe, 0x3c)? as usize;
+        if pe.get(pe_offset..pe_offset + 4)? != b"PE\0\0" {
+            return None;
         }
+        let count = u16le(pe, pe_offset + 6)? as usize;
+        let optional_size = u16le(pe, pe_offset + 20)? as usize;
+        let sections = pe_offset + 24 + optional_size;
+        for index in 0..count {
+            let header = sections + index * 40;
+            let name = pe.get(header..header + 8)?;
+            let name_len = name.iter().position(|byte| *byte == 0).unwrap_or(8);
+            if &name[..name_len] != b".lumina" {
+                continue;
+            }
+            // VirtualSize is the exact blob length; SizeOfRawData is padded to
+            // FileAlignment and its trailing zeros break the blob checksum.
+            let size = u32le(pe, header + 8)? as usize;
+            let raw_size = u32le(pe, header + 16)? as usize;
+            let offset = u32le(pe, header + 20)? as usize;
+            let size = if size == 0 { raw_size } else { size.min(raw_size) };
+            let data = pe.get(offset..offset.checked_add(size)?)?;
+            return Some((data.as_ptr(), size));
+        }
+        None
     }
 
     /// Parses a UTF-16 command line into NUL-terminated UTF-8 pointers.

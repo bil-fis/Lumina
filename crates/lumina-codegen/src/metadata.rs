@@ -52,13 +52,57 @@ fn method_short_name(name: &str) -> &str {
     name.rsplit('.').next().unwrap_or(name)
 }
 
+/// Identity metadata for the generated .NET assembly.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AssemblyInfo {
+    /// Assembly simple name (also used as the Module name).
+    pub name: String,
+    /// Four-part assembly version.
+    pub version: [u16; 4],
+}
+
+impl Default for AssemblyInfo {
+    fn default() -> Self {
+        Self {
+            name: "app".to_owned(),
+            version: [0, 0, 0, 0],
+        }
+    }
+}
+
+/// Patches the single Assembly row's version fields in a BSJB metadata stream.
+///
+/// `windows-metadata` writes one Assembly row with `HashAlgId = 0x00008004`
+/// (a unique byte pattern in the stream) and version `0xFFFF`. The four u16
+/// version fields live at `hash_offset + 4`.
+fn patch_assembly_version(metadata: &mut [u8], version: [u16; 4]) -> Result<(), CodegenError> {
+    const HASH_ALG_ID: [u8; 4] = [0x04, 0x80, 0x00, 0x00];
+    let offset = metadata
+        .windows(4)
+        .position(|window| window == HASH_ALG_ID)
+        .ok_or_else(|| CodegenError::Container("Assembly row not found in metadata".to_owned()))?;
+    for (index, part) in version.iter().enumerate() {
+        let at = offset + 4 + index * 2;
+        if at + 2 > metadata.len() {
+            return Err(CodegenError::Container(
+                "Assembly version field out of bounds".to_owned(),
+            ));
+        }
+        metadata[at..at + 2].copy_from_slice(&part.to_le_bytes());
+    }
+    Ok(())
+}
+
 /// Generates the `.text` section bytes (CLI header + metadata streams) for `program`.
 ///
 /// `windows-metadata` emits a complete PE; this extracts its single `.text`
 /// section, which contains the COR20 header followed immediately by the BSJB
 /// metadata root.
-pub fn build_managed_text(program: &Program) -> Result<Vec<u8>, CodegenError> {
-    let mut file = writer::File::new("app");
+pub fn build_managed_text(
+    program: &Program,
+    asm: &AssemblyInfo,
+) -> Result<Vec<u8>, CodegenError> {
+    let mut file = writer::File::new(&asm.name);
     let object_ref = file.TypeRef("System", "Object");
 
     // `writer::File::new` already emitted `<Module>` as TypeDef row 1.
@@ -111,8 +155,13 @@ pub fn build_managed_text(program: &Program) -> Result<Vec<u8>, CodegenError> {
     let text = parsed
         .section_by_name(".text")
         .ok_or_else(|| CodegenError::Container("generated PE has no .text section".to_owned()))?;
-    Ok(text
+    let mut managed = text
         .data()
         .map_err(|e| CodegenError::Container(format!("read .text data: {e}")))?
-        .to_vec())
+        .to_vec();
+    // CLI header is 72 bytes; metadata root follows immediately.
+    if managed.len() > 72 {
+        patch_assembly_version(&mut managed[72..], asm.version)?;
+    }
+    Ok(managed)
 }

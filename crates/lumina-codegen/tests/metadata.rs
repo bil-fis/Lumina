@@ -148,7 +148,7 @@ fn method_def_fields(metadata: &[u8]) -> Vec<(u32, u16)> {
 
 #[test]
 fn test_methoddef_rva_zero() {
-    let text = build_managed_text(&sample_program()).unwrap();
+    let text = build_managed_text(&sample_program(), &Default::default()).unwrap();
     let fields = method_def_fields(&text[72..]);
     // MethodDef rows are RVA=0 in windows-metadata writer; verify the pattern
     // [RVA=0, ImplFlags=Runtime] appears for every declared method.
@@ -169,14 +169,14 @@ fn test_methoddef_implflags_runtime() {
 
 #[test]
 fn test_build_managed_text_bsjb() {
-    let text = build_managed_text(&sample_program()).expect("managed text");
+    let text = build_managed_text(&sample_program(), &Default::default()).expect("managed text");
     assert_eq!(u32::from_le_bytes(text[0..4].try_into().unwrap()), 72, "COR20 cb");
     assert_eq!(&text[72..76], b"BSJB", "metadata BSJB magic");
 }
 
 #[test]
 fn test_metadata_has_typedef() {
-    let text = build_managed_text(&sample_program()).unwrap();
+    let text = build_managed_text(&sample_program(), &Default::default()).unwrap();
     let metadata = &text[72..];
     // 3 program types + <Module> row emitted by writer::File::new.
     assert_eq!(table_rows(metadata, 2), 4);
@@ -184,19 +184,19 @@ fn test_metadata_has_typedef() {
 
 #[test]
 fn test_metadata_has_methoddef() {
-    let text = build_managed_text(&sample_program()).unwrap();
+    let text = build_managed_text(&sample_program(), &Default::default()).unwrap();
     assert_eq!(table_rows(&text[72..], 6), 3);
 }
 
 #[test]
 fn test_metadata_has_field() {
-    let text = build_managed_text(&sample_program()).unwrap();
+    let text = build_managed_text(&sample_program(), &Default::default()).unwrap();
     assert_eq!(table_rows(&text[72..], 4), 3);
 }
 
 #[test]
 fn test_cli_header_present() {
-    let pe = PeImageBuilder::build(&sample_program()).expect("build PE");
+    let pe = PeImageBuilder::build(&sample_program(), &Default::default()).expect("build PE");
     let file = object::File::parse(&pe[..]).expect("parse PE");
     assert_eq!(file.format(), object::BinaryFormat::Pe);
     let metadata = pe_metadata(&pe);
@@ -206,7 +206,7 @@ fn test_cli_header_present() {
 #[test]
 fn test_lumina_section_preserved() {
     let program = sample_program();
-    let pe = PeImageBuilder::build(&program).expect("build PE");
+    let pe = PeImageBuilder::build(&program, &Default::default()).expect("build PE");
     let file = object::File::parse(&pe[..]).expect("parse PE");
     let section = file.section_by_name(".lumina").expect(".lumina exists");
     let expected = lumina_lir::serialize_program(&program).unwrap();
@@ -216,7 +216,7 @@ fn test_lumina_section_preserved() {
 #[test]
 fn test_pe_ilspy_openable() {
     let program = sample_program();
-    let pe = PeImageBuilder::build(&program).expect("build PE");
+    let pe = PeImageBuilder::build(&program, &Default::default()).expect("build PE");
     let metadata = pe_metadata(&pe);
 
     assert_eq!(&metadata[..4], b"BSJB");

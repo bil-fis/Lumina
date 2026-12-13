@@ -18,6 +18,36 @@ fn has_errors(diags: &[Diagnostic]) -> bool {
     diags.iter().any(|diagnostic| diagnostic.severity == Severity::Error)
 }
 
+/// Computes the assembly name by priority: `[assembly]` name, `[package]` name,
+/// last segment of the top-level namespace, then the source file stem.
+fn compute_assembly_name(file: &Path, config: &lumina_codegen::AssemblyConfig) -> String {
+    if let Some(name) = &config.name {
+        return name.clone();
+    }
+    if let Some(name) = &config.package_name {
+        return name.clone();
+    }
+    // Re-parse the source purely to inspect its namespace declaration.
+    if let Ok(source) = fs::read_to_string(file) {
+        if let Ok(pre) = Preprocessor::run(&source, &[]) {
+            let mut sm = SourceMap::new();
+            let fid = sm.add(file.display().to_string(), pre.text.clone());
+            let mut lexer = Lexer::new(&pre.text, fid);
+            let (tokens, _) = lexer.tokenize();
+            let (ast, _) = parse_source_file(tokens, fid, &sm);
+            if let Some(namespace) = ast.namespaces.last() {
+                if let Some(segment) = namespace.path.last() {
+                    return segment.name.clone();
+                }
+            }
+        }
+    }
+    file.file_stem()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned()
+}
+
 /// Compiles `file` into a LIR program, reusing the `run` pipeline.
 fn compile_file(file: &Path) -> Result<lumina_lir::Program, i32> {
     let src = match fs::read_to_string(file) {
@@ -132,34 +162,49 @@ pub fn build_file(file: &Path, output: Option<&Path>) -> i32 {
         Ok(program) => program,
         Err(code) => return code,
     };
-    let blob = match lumina_lir::serialize_program(&program) {
-        Ok(blob) => blob,
+    let toml_path = find_project_toml(file);
+    let manifest = match lumina_codegen::parse_manifest(&toml_path) {
+        Ok(manifest) => manifest,
         Err(error) => {
-            eprintln!("error: cannot serialize program: {error}");
+            eprintln!("error: {error}");
             return 1;
         }
     };
+    let assembly_config = match lumina_codegen::parse_assembly_config(&toml_path) {
+        Ok(config) => config,
+        Err(error) => {
+            eprintln!("error: {error}");
+            return 1;
+        }
+    };
+    let assembly_name = compute_assembly_name(file, &assembly_config);
+    let asm = lumina_codegen::AssemblyInfo {
+        name: assembly_name.clone(),
+        version: assembly_config.version,
+    };
+
+    // app.dll: managed assembly with ECMA-335 metadata and .lumina section.
+    let app_dll = match lumina_codegen::PeImageBuilder::build(&program, &asm) {
+        Ok(bytes) => bytes,
+        Err(error) => {
+            eprintln!("error: cannot build app dll: {error}");
+            return 1;
+        }
+    };
+
+    // app.exe: bootstrap template with resources filled (no appended blob).
     let (template, runtime) = toolchain_paths();
-    let dll_bytes = match fs::read(&template) {
+    let template_bytes = match fs::read(&template) {
         Ok(bytes) => bytes,
         Err(error) => {
             eprintln!("error: cannot read bootstrap template '{:?}': {}", template, error);
             return 1;
         }
     };
-    let mut exe_bytes = match lumina_codegen::extract_base_exe(&dll_bytes) {
+    let mut exe_bytes = match lumina_codegen::extract_base_exe(&template_bytes) {
         Ok(bytes) => bytes,
         Err(error) => {
             eprintln!("error: cannot extract base executable: {error}");
-            return 1;
-        }
-    };
-    // Fill the reserved .rsrc section from lumina.toml's [executable] section.
-    let toml_path = find_project_toml(file);
-    let manifest = match lumina_codegen::parse_manifest(&toml_path) {
-        Ok(manifest) => manifest,
-        Err(error) => {
-            eprintln!("error: {error}");
             return 1;
         }
     };
@@ -176,37 +221,35 @@ pub fn build_file(file: &Path, output: Option<&Path>) -> i32 {
         }
     }
 
-    lumina_codegen::append_blob(&mut exe_bytes, &blob);
     let output_dir = output.map_or_else(|| PathBuf::from("target"), Path::to_path_buf);
     if let Err(error) = fs::create_dir_all(&output_dir) {
         eprintln!("error: cannot create output directory: {error}");
         return 1;
     }
-    let stem = file.file_stem().unwrap_or_default();
-    let mut exe_path = output_dir.join(stem);
-    exe_path.set_extension(if cfg!(windows) { "exe" } else { "bin" });
+    let exe_path = output_dir.join(format!("{assembly_name}.exe"));
+    let dll_path = output_dir.join(format!("{assembly_name}.dll"));
     if let Err(error) = fs::write(&exe_path, &exe_bytes) {
         eprintln!("error: cannot write '{}': {}", exe_path.display(), error);
         return 1;
     }
-    let mut runtime_path = output_dir.join(if cfg!(windows) { "lumina.dll" } else { "liblumina.so" });
+    if let Err(error) = fs::write(&dll_path, &app_dll) {
+        eprintln!("error: cannot write '{}': {}", dll_path.display(), error);
+        return 1;
+    }
+    let runtime_path = output_dir.join(if cfg!(windows) { "lumina.dll" } else { "liblumina.so" });
     if runtime.exists() {
         if let Err(error) = fs::copy(&runtime, &runtime_path) {
             eprintln!("error: cannot copy runtime DLL: {error}");
             return 1;
         }
     } else {
-        // Fall back to the workspace build output.
         let fallback = PathBuf::from("target/debug/lumina.dll");
         if fallback.exists() {
             let _ = fs::copy(&fallback, &runtime_path);
-        } else {
-            runtime_path = PathBuf::new();
         }
     }
     println!("built: {}", exe_path.display());
-    if !runtime_path.as_os_str().is_empty() {
-        println!("runtime: {}", runtime_path.display());
-    }
+    println!("built: {}", dll_path.display());
+    println!("runtime: {}", runtime_path.display());
     0
 }

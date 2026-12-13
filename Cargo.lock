@@ -146,6 +146,8 @@ dependencies = [
  "lumina-runtime",
  "lumina-sema",
  "lumina-stdlib",
+ "object",
+ "windows-metadata",
  "winresource",
 ]
 

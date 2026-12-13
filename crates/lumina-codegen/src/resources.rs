@@ -4,6 +4,55 @@ use std::path::Path;
 
 use crate::CodegenError;
 
+/// Assembly identity from `[assembly]` / `[package]` in `lumina.toml`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct AssemblyConfig {
+    /// `[assembly] name` override.
+    pub name: Option<String>,
+    /// `[package] name` fallback.
+    pub package_name: Option<String>,
+    /// `[assembly] version` (defaults to 0.0.0.0).
+    pub version: [u16; 4],
+    /// `[assembly] informational_version` (optional).
+    pub informational_version: Option<String>,
+}
+
+/// Parses assembly identity from a `lumina.toml` file.
+pub fn parse_assembly_config(toml_path: &Path) -> Result<AssemblyConfig, ManifestError> {
+    if !toml_path.exists() {
+        return Ok(AssemblyConfig::default());
+    }
+    let text = std::fs::read_to_string(toml_path).map_err(|e| ManifestError::Read(e.to_string()))?;
+    let value: toml::Value = toml::from_str(&text).map_err(|e| ManifestError::Parse(e.to_string()))?;
+    let assembly = value.get("assembly");
+    let package = value.get("package");
+    let name = assembly
+        .and_then(|section| section.get("name"))
+        .and_then(|value| value.as_str())
+        .map(str::to_owned);
+    let package_name = package
+        .and_then(|section| section.get("name"))
+        .and_then(|value| value.as_str())
+        .map(str::to_owned);
+    let version = match assembly
+        .and_then(|section| section.get("version"))
+        .and_then(|value| value.as_str())
+    {
+        Some(raw) => parse_version(raw)?,
+        None => [0, 0, 0, 0],
+    };
+    let informational_version = assembly
+        .and_then(|section| section.get("informational_version"))
+        .and_then(|value| value.as_str())
+        .map(str::to_owned);
+    Ok(AssemblyConfig {
+        name,
+        package_name,
+        version,
+        informational_version,
+    })
+}
+
 /// Errors produced while parsing a project manifest.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ManifestError {

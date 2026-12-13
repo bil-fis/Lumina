@@ -11,11 +11,11 @@ mod resources;
 
 pub use bootstrap_template::{append_blob, extract_base_exe, TemplateError, BLOB_MAGIC};
 pub use elf::ElfImageBuilder;
-pub use metadata::build_managed_text;
+pub use metadata::{build_managed_text, AssemblyInfo};
 pub use pe::PeImageBuilder;
 pub use resources::{
-    build_resource_section, fill_resource_section, parse_manifest, parse_version, ExecutableManifest,
-    ManifestError, ResourceError,
+    build_resource_section, fill_resource_section, parse_assembly_config, parse_manifest,
+    parse_version, AssemblyConfig, ExecutableManifest, ManifestError, ResourceError,
 };
 
 use lumina_lir::{serialize_program, Program, SerializeError};

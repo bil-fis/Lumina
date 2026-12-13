@@ -5,7 +5,7 @@ use object::pe;
 use object::write::pe::{NtHeaders, Writer};
 use object::LittleEndian as LE;
 
-use crate::{build_managed_text, program_blob, CodegenError, LUMINA_SECTION};
+use crate::{build_managed_text, program_blob, AssemblyInfo, CodegenError, LUMINA_SECTION};
 
 /// Builds PE images embedding a serialized Lumina program.
 pub struct PeImageBuilder;
@@ -23,9 +23,9 @@ fn section_name(bytes: &[u8]) -> [u8; 8] {
 
 impl PeImageBuilder {
     /// Builds a PE image for `program` with CLI metadata and the `.lumina` section.
-    pub fn build(program: &Program) -> Result<Vec<u8>, CodegenError> {
+    pub fn build(program: &Program, asm: &AssemblyInfo) -> Result<Vec<u8>, CodegenError> {
         let blob = program_blob(program)?;
-        let managed = build_managed_text(program)?;
+        let managed = build_managed_text(program, asm)?;
         let mut buffer: Vec<u8> = Vec::new();
         {
             let mut writer = Writer::new(true, SECTION_ALIGN, FILE_ALIGN, &mut buffer);

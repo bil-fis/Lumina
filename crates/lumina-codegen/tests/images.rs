@@ -15,14 +15,14 @@ fn empty_program() -> Program {
 
 #[test]
 fn test_build_pe_empty_program() {
-    let bytes = PeImageBuilder::build(&empty_program()).expect("PE build should succeed");
+    let bytes = PeImageBuilder::build(&empty_program(), &Default::default()).expect("PE build should succeed");
     assert!(bytes.len() > 64, "PE image should have headers");
     assert_eq!(&bytes[0..2], b"MZ", "PE should start with MZ signature");
 }
 
 #[test]
 fn test_build_pe_has_lumina_section() {
-    let bytes = PeImageBuilder::build(&empty_program()).expect("PE build should succeed");
+    let bytes = PeImageBuilder::build(&empty_program(), &Default::default()).expect("PE build should succeed");
     let file = object::File::parse(&bytes[..]).expect("generated PE should parse");
     let section = file
         .section_by_name(std::str::from_utf8(LUMINA_SECTION).unwrap())
@@ -46,7 +46,7 @@ fn test_build_elf_similar() {
 
 #[test]
 fn test_pe_is_valid_coff() {
-    let bytes = PeImageBuilder::build(&empty_program()).expect("PE build should succeed");
+    let bytes = PeImageBuilder::build(&empty_program(), &Default::default()).expect("PE build should succeed");
     let file = object::File::parse(&bytes[..]).expect("PE should be a valid object file");
     assert_eq!(file.format(), object::BinaryFormat::Pe);
     // L3c metadata requires an I386 PE for the CLR 2.0 metadata layout.
