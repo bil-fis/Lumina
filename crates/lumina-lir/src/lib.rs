@@ -1,15 +1,21 @@
 //! LIR intermediate representation for the Lumina compiler.
 
+use serde::{Deserialize, Serialize};
+
 mod op;
+mod serialize;
 mod stack_effect;
 mod verify;
 
 pub use op::Op;
+pub use serialize::{
+    deserialize_program, serialize_program, SerializeError, CURRENT_FORMAT_VERSION, MAGIC,
+};
 pub use stack_effect::stack_effect;
 pub use verify::{verify, VerifiedChunk};
 
 /// A complete LIR program.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Program {
     /// Code chunks in stable order.
     pub chunks: Vec<Chunk>,
@@ -26,7 +32,7 @@ pub struct Program {
 }
 
 /// Metadata for one host function implemented by the embedding runtime.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct HostFnMeta {
     /// Diagnostic name such as `Console.WriteLine`.
     pub name: String,
@@ -37,10 +43,12 @@ pub struct HostFnMeta {
 }
 
 /// Runtime metadata for one LIR type.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct LirTypeInfo {
     /// Fully qualified type name.
     pub name: String,
+    /// Short type name without namespace qualification.
+    pub short_name: String,
     /// Index of the parent type, when present.
     pub parent: Option<u32>,
     /// Fields declared directly by this type.
@@ -58,7 +66,7 @@ pub struct LirTypeInfo {
 }
 
 /// Runtime representation of an injected built-in collection type.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum BuiltinKind {
     /// Boxed value array (`List<T>`).
     List,
@@ -73,7 +81,7 @@ pub enum BuiltinKind {
 }
 
 /// Kind of a LIR type.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum LirTypeKind {
     /// Class type.
     Class,
@@ -86,7 +94,7 @@ pub enum LirTypeKind {
 }
 
 /// Flattened metadata for one field.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct LirField {
     /// Field name.
     pub name: String,
@@ -101,7 +109,7 @@ pub struct LirField {
 }
 
 /// Flattened metadata for one method.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct LirMethod {
     /// Diagnostic name such as `Rect.Area`.
     pub name: String,
@@ -128,7 +136,7 @@ pub struct LirMethod {
 }
 
 /// One executable chunk of LIR instructions.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Chunk {
     /// Stable chunk identifier.
     pub id: u32,
@@ -155,7 +163,7 @@ pub struct Chunk {
 }
 
 /// One catch handler entry in a chunk's exception table.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ExceptionEntry {
     /// First protected instruction, inclusive.
     pub try_start: u32,
@@ -168,7 +176,7 @@ pub struct ExceptionEntry {
 }
 
 /// Type matched by a catch handler.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CatchType {
     /// Matches any thrown value.
     Any,
@@ -179,7 +187,7 @@ pub enum CatchType {
 }
 
 /// One local variable slot.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LocalSlot {
     /// Source-level local name.
     pub name: String,
@@ -188,7 +196,7 @@ pub struct LocalSlot {
 }
 
 /// Role of a LIR chunk.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ChunkKind {
     /// Ordinary instance or static method.
     Method,
@@ -205,7 +213,7 @@ pub enum ChunkKind {
 }
 
 /// Whether a chunk returns a value.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ReturnKind {
     /// No return value.
     Void,
@@ -214,7 +222,7 @@ pub enum ReturnKind {
 }
 
 /// A constant stored in a chunk's constant pool.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum Constant {
     /// 32-bit integer.
     Int(i32),
@@ -233,7 +241,7 @@ pub enum Constant {
 }
 
 /// Coarse LIR type tag used by slots and verification.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ValueType {
     /// Boolean.
     Bool,

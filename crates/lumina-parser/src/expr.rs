@@ -409,7 +409,10 @@ impl Parser<'_> {
                 }
                 let start = segments[0].span;
                 let end = segments.last().map_or(start, |part| part.span);
-                if self.at(&LParen) && segments.len() > 1 {
+                if segments.len() > 1 {
+                    // Dotted identifiers are always represented as nested Member
+                    // chains so static properties, instance members and calls all
+                    // flow through the same lowering path.
                     let mut expr = Expr::Path(PathExpr {
                         path: Path::single(segments[0].clone()),
                         span: start,

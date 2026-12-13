@@ -287,6 +287,7 @@ fn make_program(
     if types.is_empty() && (!fields.is_empty() || !methods.is_empty()) {
         types.push(LirTypeInfo {
             name: "Test".to_owned(),
+            short_name: "Test".to_owned(),
             parent: None,
             local_fields: Vec::new(),
             total_field_count: 0,
@@ -315,6 +316,7 @@ fn run_program(program: &Program, entry: u32, args: Vec<Value>) -> Result<Value,
 fn object_type(name: &str, total_field_count: u32) -> LirTypeInfo {
     LirTypeInfo {
         name: name.to_owned(),
+        short_name: name.to_owned(),
         parent: None,
         local_fields: Vec::new(),
         total_field_count,
@@ -538,6 +540,7 @@ fn test_execute_invalid_method_idx() {
 fn named_type(name: &str, parent: Option<u32>) -> LirTypeInfo {
     LirTypeInfo {
         name: name.to_owned(),
+        short_name: name.to_owned(),
         parent,
         local_fields: Vec::new(),
         total_field_count: 0,

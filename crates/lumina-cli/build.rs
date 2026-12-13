@@ -34,7 +34,7 @@ fn windows_metadata() {
     res.set("ProductVersion",    &pkg_version);
     res.set("FileVersion",       &file_version);
     res.set("OriginalFilename",  "lumina.exe");   // 与 [[bin]] name 保持一致
-    res.set("InternalName",      "lumina");
+    res.set("InternalName",      "lumina.exe");
     res.set("CompanyName",       "CaraLiwa.");
     res.set("LegalCopyright",    "Copyright © 2026 Caraliwa.");
     if !authors.is_empty() {

@@ -25,8 +25,8 @@ fn has_errors(diags: &[Diagnostic]) -> bool {
         .any(|diagnostic| diagnostic.severity == Severity::Error)
 }
 
-/// Compiles and runs `file`, returning a process exit code.
-pub fn run_file(file: &Path, tier: Tier) -> i32 {
+/// Compiles and runs `file` with the given program arguments, returning an exit code.
+pub fn run_file(file: &Path, tier: Tier, program_args: &[String]) -> i32 {
     if tier == Tier::Jit {
         eprintln!("error: JIT is not implemented in this version");
         return 2;
@@ -100,6 +100,7 @@ pub fn run_file(file: &Path, tier: Tier) -> i32 {
 
     let mut interp = Interpreter::new();
     interp.register_host_fns(host_fns());
+    interp.set_program_args(program_args.to_vec());
     match interp.execute_program(&program, &verified, entry, Vec::new()) {
         Ok(Value::Int(code)) => code,
         Ok(_) => 0,
@@ -107,6 +108,7 @@ pub fn run_file(file: &Path, tier: Tier) -> i32 {
             eprintln!("error: uncaught exception: {value:?}");
             1
         }
+        Err(RuntimeError::ProcessExit(code)) => code,
         Err(error) => {
             eprintln!("error: runtime error: {error}");
             1

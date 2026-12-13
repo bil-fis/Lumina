@@ -16,6 +16,7 @@ lumina-lir = { path = "../lumina-lir" }
 lumina-lowering = { path = "../lumina-lowering" }
 lumina-runtime = { path = "../lumina-runtime" }
 lumina-stdlib = { path = "../lumina-stdlib" }
+lumina-codegen = { path = "../lumina-codegen" }
 
 [target.'cfg(windows)'.build-dependencies]
 winresource = "0.1"

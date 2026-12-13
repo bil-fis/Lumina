@@ -15,6 +15,11 @@ pub struct Cli {
     pub deny_warnings: bool,
     /// Execution tier selected for `run`.
     pub tier: Tier,
+    /// Arguments passed to the program after the script path (`run` only).
+    /// The first element is the script path itself.
+    pub program_args: Vec<String>,
+    /// Output directory for `build`.
+    pub output: Option<PathBuf>,
 }
 
 /// Execution tier for the `run` subcommand.
@@ -35,6 +40,8 @@ pub enum Command {
     Check,
     /// Compile and run a source file.
     Run,
+    /// Build a native executable from a source file.
+    Build,
     /// Print help text.
     Help,
     /// Print the compiler version.
@@ -52,6 +59,8 @@ pub fn parse_args(args: impl Iterator<Item = String>) -> Result<Cli, String> {
             dump_doc: false,
             deny_warnings: false,
             tier: Tier::Auto,
+            program_args: Vec::new(),
+            output: None,
         });
     };
 
@@ -63,6 +72,8 @@ pub fn parse_args(args: impl Iterator<Item = String>) -> Result<Cli, String> {
             dump_doc: false,
             deny_warnings: false,
             tier: Tier::Auto,
+            program_args: Vec::new(),
+            output: None,
         }),
         "--version" | "-V" => Ok(Cli {
             command: Command::Version,
@@ -71,6 +82,8 @@ pub fn parse_args(args: impl Iterator<Item = String>) -> Result<Cli, String> {
             dump_doc: false,
             deny_warnings: false,
             tier: Tier::Auto,
+            program_args: Vec::new(),
+            output: None,
         }),
         "check" => {
             let mut files = Vec::new();
@@ -98,10 +111,13 @@ pub fn parse_args(args: impl Iterator<Item = String>) -> Result<Cli, String> {
                 dump_doc,
                 deny_warnings,
                 tier: Tier::Auto,
+                program_args: Vec::new(),
+                output: None,
             })
         }
         "run" => {
-            let mut files = Vec::new();
+            let mut script: Option<PathBuf> = None;
+            let mut program_args: Vec<String> = Vec::new();
             let mut tier = Tier::Auto;
             while let Some(argument) = args.next() {
                 match argument.as_str() {
@@ -116,27 +132,62 @@ pub fn parse_args(args: impl Iterator<Item = String>) -> Result<Cli, String> {
                             other => return Err(format!("unknown tier '{other}'")),
                         };
                     }
-                    _ if argument.starts_with('-') => {
-                        return Err(format!("unknown flag '{argument}'"));
+                    _ if script.is_none() => {
+                        if argument.starts_with('-') {
+                            return Err(format!("unknown flag '{argument}'"));
+                        }
+                        script = Some(PathBuf::from(&argument));
+                        program_args.push(argument);
                     }
-                    _ => files.push(PathBuf::from(argument)),
+                    _ => program_args.push(argument),
                 }
             }
-            if files.len() != 1 {
-                return Err("run requires exactly one file".to_owned());
-            }
+            let Some(script) = script else {
+                return Err("run requires a file".to_owned());
+            };
             Ok(Cli {
                 command: Command::Run,
-                files,
+                files: vec![script],
                 dump_ast: false,
                 dump_doc: false,
                 deny_warnings: false,
                 tier,
+                program_args,
+                output: None,
+            })
+        }
+        "build" => {
+            let mut file: Option<PathBuf> = None;
+            let mut output = None;
+            while let Some(argument) = args.next() {
+                match argument.as_str() {
+                    "--output" => {
+                        let Some(value) = args.next() else {
+                            return Err("--output requires a value".to_owned());
+                        };
+                        output = Some(PathBuf::from(value));
+                    }
+                    _ if file.is_none() => file = Some(PathBuf::from(argument)),
+                    _ => return Err(format!("unexpected argument '{argument}'")),
+                }
+            }
+            let Some(file) = file else {
+                return Err("build requires a file".to_owned());
+            };
+            Ok(Cli {
+                command: Command::Build,
+                files: vec![file],
+                dump_ast: false,
+                dump_doc: false,
+                deny_warnings: false,
+                tier: Tier::Auto,
+                program_args: Vec::new(),
+                output,
             })
         }
         other if other.starts_with('-') => Err(format!("unknown flag '{other}'")),
         other => Err(format!(
-            "unknown subcommand '{other}'\nhint: available subcommands: check, run"
+            "unknown subcommand '{other}'\nhint: available subcommands: check, run, build"
         )),
     }
 }
@@ -152,7 +203,8 @@ pub fn help_text() -> String {
             "\n",
             "SUBCOMMANDS:\n",
             "    check     Type-check source files without generating output\n",
-            "    run       Compile and run a source file\n",
+            "    run       Compile and run a source file [args...]\n",
+            "    build     Build a native executable from a source file\n",
             "\n",
             "OPTIONS:\n",
             "    --tier TIER   Execution tier for run: interp|jit|auto (default auto)\n",
@@ -226,6 +278,7 @@ mod tests {
         assert_eq!(cli.command, Command::Run);
         assert_eq!(cli.files, vec![PathBuf::from("a.lu")]);
         assert_eq!(cli.tier, Tier::Auto);
+        assert_eq!(cli.program_args, vec!["a.lu"]);
     }
 
     #[test]
@@ -235,6 +288,37 @@ mod tests {
         let cli = parse(&["run", "--tier", "jit", "a.lu"]).unwrap();
         assert_eq!(cli.tier, Tier::Jit);
         assert!(parse(&["run", "a.lu", "--tier", "bogus"]).is_err());
+    }
+
+    #[test]
+    fn test_parse_run_with_args() {
+        let cli = parse(&["run", "app.lu", "a", "b"]).unwrap();
+        assert_eq!(cli.files, vec![PathBuf::from("app.lu")]);
+        assert_eq!(cli.program_args, vec!["app.lu", "a", "b"]);
+    }
+
+    #[test]
+    fn test_parse_run_no_args() {
+        let cli = parse(&["run", "app.lu"]).unwrap();
+        assert_eq!(cli.program_args, vec!["app.lu"]);
+    }
+
+    #[test]
+    fn test_parse_run_tier_before() {
+        let cli = parse(&["run", "--tier", "interp", "app.lu"]).unwrap();
+        assert_eq!(cli.tier, Tier::Interp);
+        assert_eq!(cli.program_args, vec!["app.lu"]);
+    }
+
+    #[test]
+    fn test_parse_run_flag_after_file() {
+        let cli = parse(&["run", "app.lu", "--foo"]).unwrap();
+        assert_eq!(cli.program_args, vec!["app.lu", "--foo"]);
+    }
+
+    #[test]
+    fn test_run_requires_file() {
+        assert!(parse(&["run"]).is_err());
     }
 
     #[test]
@@ -260,5 +344,24 @@ mod tests {
     #[test]
     fn test_parse_no_args() {
         assert_eq!(parse(&[]).unwrap().command, Command::Help);
+    }
+
+    #[test]
+    fn test_parse_build_defaults() {
+        let cli = parse(&["build", "app.lu"]).unwrap();
+        assert_eq!(cli.command, Command::Build);
+        assert_eq!(cli.files, vec![PathBuf::from("app.lu")]);
+        assert_eq!(cli.output, None);
+    }
+
+    #[test]
+    fn test_parse_build_output() {
+        let cli = parse(&["build", "app.lu", "--output", "dist"]).unwrap();
+        assert_eq!(cli.output, Some(PathBuf::from("dist")));
+    }
+
+    #[test]
+    fn test_build_requires_file() {
+        assert!(parse(&["build"]).is_err());
     }
 }

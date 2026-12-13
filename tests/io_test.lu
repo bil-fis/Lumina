@@ -1,0 +1,12 @@
+import IO;
+
+public class Program {
+    public static fn Main() -> int {
+        var string path = "test.txt";
+        IO.File.WriteAllText(path, "line1\nline2\nline3");
+        var string content = IO.File.ReadAllText(path);
+        Console.WriteLine(content);
+        Console.WriteLine(IO.File.Exists(path));
+        return 0;
+    }
+}

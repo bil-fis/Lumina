@@ -82,7 +82,8 @@ pub fn host_console_writeline_object(
         | Value::Delegate(_)
         | Value::DateTime(_)
         | Value::TimeSpan(_)
-        | Value::Stopwatch(_) => value.type_name().to_owned(),
+        | Value::Stopwatch(_)
+        | Value::Type(_) => value.type_name().to_owned(),
     };
     interp.write_stdout(&text);
     interp.write_stdout("\n");

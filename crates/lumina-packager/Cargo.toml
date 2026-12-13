@@ -1,0 +1,11 @@
+[package]
+name = "lumina-packager"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "luminapack"
+path = "src/main.rs"
+
+[dependencies]
+object = { version = "0.36", features = ["write", "read", "pe", "std"] }

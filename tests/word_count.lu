@@ -1,0 +1,26 @@
+import IO;
+import Text;
+
+public class Program {
+    public static fn Main() -> int {
+        var Array<string> args = Environment.Args;
+        if (args.Length < 2) {
+            Console.WriteLine("usage: lumina run wordcount.lu <file>");
+            return 1;
+        }
+        var string path = args[1];
+        if (!IO.File.Exists(path)) {
+            Console.WriteLine("file not found: " + path);
+            return 1;
+        }
+        var string content = IO.File.ReadAllText(path);
+        var Array<string> lines = Text.Split(content, "\n");
+        var string trimmed = Text.Trim(content);
+        var Array<string> words = Text.Split(trimmed, " ");
+        
+        Console.WriteLine("lines: " + lines.Length);
+        Console.WriteLine("words: " + words.Length);
+        Console.WriteLine("chars: " + content.Length);
+        return 0;
+    }
+}

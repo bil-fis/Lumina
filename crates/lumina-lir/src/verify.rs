@@ -269,6 +269,29 @@ fn check_basic(program: &Program, chunk: &Chunk, diags: &mut Vec<Diagnostic>) {
                     pc,
                 ));
             }
+            Op::LoadType(index) if *index as usize >= program.types.len() => {
+                diags.push(diagnostic(
+                    "LUM0616",
+                    format!("type index {} out of bounds", index),
+                    pc,
+                ));
+            }
+            Op::IsPrimitive(vt) if !matches!(
+                vt,
+                crate::ValueType::Bool
+                    | crate::ValueType::Int
+                    | crate::ValueType::Long
+                    | crate::ValueType::Float
+                    | crate::ValueType::Double
+                    | crate::ValueType::Char
+                    | crate::ValueType::String
+            ) => {
+                diags.push(diagnostic(
+                    "LUM0617",
+                    format!("IsPrimitive requires a primitive value type, got {vt:?}"),
+                    pc,
+                ));
+            }
             Op::NewObj(index)
             | Op::CastClass(index)
             | Op::IsInstance(index)

@@ -823,7 +823,11 @@ impl<'a> FnCtx<'a> {
             Expr::Lambda(value) => self.check_lambda(value),
             Expr::Typeof(value) => {
                 let _ = self.resolve_ty(&value.ty);
-                SemTy::Object
+                self.table
+                    .name_to_ty
+                    .get("Type")
+                    .cloned()
+                    .unwrap_or(SemTy::Object)
             }
             Expr::Sizeof(_) => SemTy::Int,
             Expr::Nameof(_) => SemTy::String,
@@ -984,15 +988,14 @@ impl<'a> FnCtx<'a> {
     }
 
     fn check_member(&mut self, obj: &Expr, name: &Ident, span: Span) -> SemTy {
-        if let Expr::Path(path) = obj {
-            if path.path.segments.len() == 1 {
-                let type_name = &path.path.segments[0].name;
-                if let Some(ty) = self.table.name_to_ty.get(type_name).cloned() {
-                    if let Some(id) = type_id_of(&ty) {
-                        return self.lookup_member(id, &name.name, span);
-                    }
-                }
-            }
+        // A dotted prefix such as `IO.Dir` names a type, not a value instance.
+        if let Some(id) = expr_as_ty_id(obj, self.table) {
+            let ty = self
+                .table
+                .types
+                .get(id.0 as usize)
+                .map_or(SemTy::Class(id), |info| sem_ty_of_kind(info.kind, id));
+            return self.check_member_expr_ty(ty, &name.name, span);
         }
         let obj_ty = self.check_expr(obj);
         self.check_member_expr_ty(obj_ty, &name.name, span)
@@ -1025,16 +1028,26 @@ impl<'a> FnCtx<'a> {
         let Some(info) = info else {
             return SemTy::Error;
         };
-        if info.members.fields.contains_key(name)
-            || info.members.properties.contains_key(name)
-            || info
-                .members
-                .methods
-                .values()
-                .flatten()
-                .any(|method| method_name_matches(method, name))
-        {
+        if info.members.fields.contains_key(name) || info.members.properties.contains_key(name) {
             return self.lookup_member(id, name, span);
+        }
+        // Method used as a value (e.g. `C.StaticAdd`): record a method reference
+        // instead of a member access. Dotted identifiers lower to Member chains.
+        if let Some(method) = info
+            .members
+            .methods
+            .values()
+            .flatten()
+            .find(|method| method_name_matches(method, name))
+            .cloned()
+        {
+            self.resolved_method_refs.insert(
+                span,
+                MethodHandle {
+                    flat_index: method.flat_index,
+                },
+            );
+            return method_signature(&method);
         }
         for parent in info
             .extends_resolved
@@ -1069,9 +1082,18 @@ impl<'a> FnCtx<'a> {
         }
         match value.op {
             BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul | BinaryOp::Div | BinaryOp::Rem => {
-                if matches!(value.op, BinaryOp::Add) && lhs == SemTy::String && rhs == SemTy::String
-                {
-                    return SemTy::String;
+                if matches!(value.op, BinaryOp::Add) {
+                    let lhs_str = lhs == SemTy::String;
+                    let rhs_str = rhs == SemTy::String;
+                    if lhs_str || rhs_str {
+                        if is_implicitly_convertible(&lhs, &SemTy::String, self.table)
+                            && is_implicitly_convertible(&rhs, &SemTy::String, self.table)
+                        {
+                            return SemTy::String;
+                        }
+                        self.error("LUM0304", "incompatible string operands", value.span);
+                        return SemTy::Error;
+                    }
                 }
                 if let Some(promoted) = numeric_promote(&lhs, &rhs) {
                     return promoted;
@@ -1231,6 +1253,34 @@ impl<'a> FnCtx<'a> {
             Expr::Path(path) if path.path.segments.len() == 1 => {
                 let name = &path.path.segments[0].name;
                 let Some(ty) = self.scopes.lookup(name).cloned() else {
+                    // Unqualified call within a class body may name one of its
+                    // own methods (e.g. `Convert(content)` in md2html.lu).
+                    if let Some(class_id) = self.class_id {
+                        let result = self.call_method(class_id, name, &args, value.span);
+                        if !result.is_error() {
+                            // Instance methods need `this`; reject bare calls from
+                            // static contexts before lowering emits a bogus LoadArg(0).
+                            if let Some(handle) = self.resolved_calls.get(&value.span) {
+                                let is_instance = self
+                                    .table
+                                    .types
+                                    .iter()
+                                    .flat_map(|ty| ty.members.methods.values().flatten())
+                                    .find(|method| method.flat_index == handle.flat_index)
+                                    .is_some_and(|method| !method.is_static);
+                                if is_instance && self.scopes.this_ty.is_none() {
+                                    self.resolved_calls.remove(&value.span);
+                                    self.error(
+                                        "LUM0302",
+                                        format!("cannot call instance method `{name}` from a static context"),
+                                        value.span,
+                                    );
+                                    return SemTy::Error;
+                                }
+                            }
+                            return result;
+                        }
+                    }
                     self.error("LUM0302", format!("`{name}` is not callable"), value.span);
                     return SemTy::Error;
                 };
@@ -1293,6 +1343,14 @@ impl<'a> FnCtx<'a> {
                 };
                 if let Some(id) = type_id_of(&obj_ty) {
                     self.call_method(id, &member.name.name, &args, value.span)
+                } else if obj_ty == SemTy::Object {
+                    // Methods on System.Object (e.g. GetType) are callable on any
+                    // Object-typed value.
+                    if let Some(SemTy::Class(object_id)) = self.table.name_to_ty.get("Object").cloned() {
+                        self.call_method(object_id, &member.name.name, &args, value.span)
+                    } else {
+                        SemTy::Error
+                    }
                 } else {
                     SemTy::Error
                 }
@@ -1317,7 +1375,13 @@ impl<'a> FnCtx<'a> {
     }
 
     fn call_method(&mut self, id: TypeId, name: &str, arg_tys: &[SemTy], span: Span) -> SemTy {
-        let candidates = collect_methods_by_name(self.table, id, name);
+        let mut candidates = collect_methods_by_name(self.table, id, name);
+        // `GetType` lives on System.Object and is inherited by all reference types.
+        if candidates.is_empty() && name == "GetType" {
+            if let Some(SemTy::Class(object_id)) = self.table.name_to_ty.get("Object").cloned() {
+                candidates = collect_methods_by_name(self.table, object_id, name);
+            }
+        }
         if candidates.is_empty() {
             self.error("LUM0302", format!("method `{name}` is not defined"), span);
             return SemTy::Error;

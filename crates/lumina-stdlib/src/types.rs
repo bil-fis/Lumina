@@ -38,3 +38,7 @@ pub const IO_PATH: u32 = 16;
 pub const TIME: u32 = 17;
 /// Type identifier offset of `Time.Stopwatch`.
 pub const STOPWATCH: u32 = 18;
+/// Type identifier offset of `System.Environment`.
+pub const ENVIRONMENT: u32 = 19;
+/// Type identifier offset of `System.Type`.
+pub const TYPE: u32 = 20;

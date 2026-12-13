@@ -76,6 +76,7 @@ pub fn build_program_metadata(
         local_methods.sort_unstable();
         program.types.push(LirTypeInfo {
             name: info.full_name.clone(),
+            short_name: info.name.name.clone(),
             parent,
             local_fields,
             total_field_count: 0,

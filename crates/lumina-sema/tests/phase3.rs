@@ -72,8 +72,9 @@ fn test_binary_add_string_concat() {
 
 #[test]
 fn test_binary_add_mixed_error() {
+    // With ToString sugar, `1 + "s"` yields string and mismatches an int return.
     let src = in_class("fn F() -> int { return 1 + \"s\"; }");
-    assert!(has_error(&body_errors(&src), "LUM0304"));
+    assert!(has_error(&body_errors(&src), "LUM0307"));
 }
 
 #[test]
@@ -102,8 +103,9 @@ fn test_ternary_type_ok() {
 
 #[test]
 fn test_ternary_type_mismatch() {
+    // Int converts to string, so the ternary yields string, not int.
     let src = in_class("fn F() -> int { return (true) ? 1 : \"s\"; }");
-    assert!(has_error(&body_errors(&src), "LUM0304"));
+    assert!(has_error(&body_errors(&src), "LUM0307"));
 }
 
 #[test]

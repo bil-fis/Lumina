@@ -1,6 +1,7 @@
 use std::cell::RefCell;
 use std::cmp::Ordering;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use lumina_lir::{CatchType, Constant, Op, Program, ReturnKind, ValueType, VerifiedChunk};
 
@@ -14,6 +15,8 @@ pub type HostFn = fn(&[Value], &mut Interpreter) -> Result<Value, RuntimeError>;
 pub struct Interpreter {
     statics: Vec<Option<Value>>,
     host_fns: Vec<HostFn>,
+    program_args: Vec<String>,
+    program: Option<Arc<Program>>,
 }
 
 impl Interpreter {
@@ -22,6 +25,8 @@ impl Interpreter {
         Self {
             statics: Vec::new(),
             host_fns: Vec::new(),
+            program_args: Vec::new(),
+            program: None,
         }
     }
 
@@ -33,6 +38,22 @@ impl Interpreter {
     /// Registers host functions in `host_fn_idx` order. Call before `execute_program`.
     pub fn register_host_fns(&mut self, fns: Vec<HostFn>) {
         self.host_fns = fns;
+    }
+
+    /// Sets the program arguments exposed to host functions (e.g. `Environment.Args`).
+    /// Call before `execute_program`.
+    pub fn set_program_args(&mut self, args: Vec<String>) {
+        self.program_args = args;
+    }
+
+    /// Returns the program arguments set by `set_program_args`.
+    pub fn program_args(&self) -> &[String] {
+        &self.program_args
+    }
+
+    /// Returns the current program, when executing via `execute_program`.
+    pub fn program(&self) -> Option<&Program> {
+        self.program.as_deref()
     }
 
     /// Writes text to standard output from a host function.
@@ -247,7 +268,9 @@ impl Interpreter {
                 | Op::MapSet
                 | Op::MapContains
                 | Op::MapRemove
-                | Op::MapLength => {
+                | Op::MapLength
+                | Op::LoadType(_)
+                | Op::IsPrimitive(_) => {
                     return Err(RuntimeError::Unimplemented(op.name(), pc));
                 }
             }
@@ -278,7 +301,11 @@ impl Interpreter {
         if self.statics.len() < program.fields.len() {
             self.statics.resize(program.fields.len(), None);
         }
-        self.run_chunk(program, verified, entry_chunk_idx, args)
+        self.program = Some(Arc::new(program.clone()));
+        match self.run_chunk(program, verified, entry_chunk_idx, args) {
+            Err(RuntimeError::ProcessExit(code)) => Ok(Value::Int(code)),
+            other => other,
+        }
     }
 
     fn run_chunk(
@@ -647,7 +674,30 @@ impl Interpreter {
                 }
                 Op::Convert { from, to } => {
                     let value = pop(&mut stack)?;
-                    push(&mut stack, convert_value(value, &from, &to, pc)?, capacity)?;
+                    // Unboxing from the erased `Object` type validates the runtime
+                    // variant and otherwise passes the tagged value through.
+                    if from == ValueType::Object {
+                        let ok = matches!(
+                            (to, &value),
+                            (ValueType::String, Value::String(_))
+                                | (ValueType::Int, Value::Int(_))
+                                | (ValueType::Long, Value::Long(_))
+                                | (ValueType::Float, Value::Float(_))
+                                | (ValueType::Double, Value::Double(_))
+                                | (ValueType::Bool, Value::Bool(_))
+                                | (ValueType::Char, Value::Char(_))
+                        );
+                        if !ok {
+                            return Err(RuntimeError::TypeMismatch {
+                                expected: "unbox",
+                                got: value.type_name(),
+                                pc,
+                            });
+                        }
+                        push(&mut stack, value, capacity)?;
+                    } else {
+                        push(&mut stack, convert_value(value, &from, &to, pc)?, capacity)?;
+                    }
                 }
                 Op::CastClass(type_idx) => {
                     let value = pop(&mut stack)?;
@@ -674,6 +724,32 @@ impl Interpreter {
                         _ => false,
                     };
                     push(&mut stack, Value::Bool(result), capacity)?;
+                }
+                Op::LoadType(type_idx) => {
+                    let info = program
+                        .types
+                        .get(type_idx as usize)
+                        .ok_or(RuntimeError::InvalidTypeIdx(type_idx))?;
+                    let handle = crate::TypeInstance {
+                        type_id: type_idx,
+                        name: info.short_name.clone(),
+                        full_name: info.name.clone(),
+                    };
+                    push(&mut stack, Value::Type(Rc::new(handle)), capacity)?;
+                }
+                Op::IsPrimitive(vt) => {
+                    let value = pop(&mut stack)?;
+                    let matches = matches!(
+                        (vt, &value),
+                        (ValueType::Bool, Value::Bool(_))
+                            | (ValueType::Int, Value::Int(_))
+                            | (ValueType::Long, Value::Long(_))
+                            | (ValueType::Float, Value::Float(_))
+                            | (ValueType::Double, Value::Double(_))
+                            | (ValueType::Char, Value::Char(_))
+                            | (ValueType::String, Value::String(_))
+                    );
+                    push(&mut stack, Value::Bool(matches), capacity)?;
                 }
                 Op::AsInstance(type_idx) => {
                     let value = pop(&mut stack)?;
@@ -1034,6 +1110,7 @@ fn runtime_to_string(value: &Value, program: &Program) -> Result<String, Runtime
         }
         Value::Delegate(_) => "<delegate>".to_owned(),
         Value::Array(_) => "<array>".to_owned(),
+        Value::Type(ty) => format!("<Type:{}>", ty.type_id),
     })
 }
 

@@ -1,6 +1,6 @@
 use lumina_ast::{
-    Annotation, AnnotationArg, ClassMember, ConstDecl, DocComment, FieldDecl, MethodDecl,
-    MethodName, OperatorKind, Param, Path, PropertyDecl, SetterDecl, Visibility,
+    Annotation, AnnotationArg, ClassMember, ConstDecl, DocComment, Expr, FieldDecl, MethodDecl,
+    MethodName, OperatorKind, Param, Path, PathExpr, PropertyDecl, SetterDecl, Visibility,
 };
 use lumina_diag::Diagnostic;
 use lumina_lexer::TokenKind::*;
@@ -334,7 +334,7 @@ impl Parser<'_> {
                         let value = self.parse_expr(0)?;
                         args.push(AnnotationArg::Named { name, value });
                     } else {
-                        args.push(AnnotationArg::Positional(self.parse_expr(0)?));
+                        args.push(AnnotationArg::Positional(self.parse_annotation_expr()?));
                     }
                     if self.eat(&Comma).is_some() {
                         continue;
@@ -350,5 +350,31 @@ impl Parser<'_> {
             args,
             span: join(at, end),
         })
+    }
+
+    /// Parses an annotation argument expression, preserving dotted symbol
+    /// paths (e.g. `Base._init`) as `Expr::Path` rather than member chains.
+    fn parse_annotation_expr(&mut self) -> Result<Expr, Diagnostic> {
+        if self.at(&Identifier) {
+            let saved = self.pos;
+            let mut segments = vec![self.expect_ident()?];
+            while self.at(&Dot) && self.peek_nth(1).kind == Identifier {
+                self.advance();
+                segments.push(self.expect_ident()?);
+            }
+            if !self.at(&LParen) && segments.len() > 1 {
+                let start = segments[0].span;
+                let end = segments.last().map_or(start, |part| part.span);
+                return Ok(Expr::Path(PathExpr {
+                    path: Path {
+                        segments,
+                        span: join(start, end),
+                    },
+                    span: join(start, end),
+                }));
+            }
+            self.pos = saved;
+        }
+        self.parse_expr(0)
     }
 }

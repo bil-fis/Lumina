@@ -5,3 +5,6 @@ edition = "2021"
 
 [dependencies]
 lumina-diag = { path = "../lumina-diag" }
+bincode = { version = "2", features = ["serde"] }
+serde = { version = "1", features = ["derive"] }
+crc32fast = "1"

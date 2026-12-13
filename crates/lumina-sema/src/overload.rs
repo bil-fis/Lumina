@@ -167,6 +167,16 @@ pub fn conversion_cost(src: &SemTy, dst: &SemTy, table: &SymbolTable) -> Option<
     if numeric_promote(src, dst).as_ref() == Some(dst) {
         return Some(1);
     }
+    // Unboxing from the erased `Object` type costs more than a reference
+    // conversion so exact overloads stay preferred (e.g. WriteLine(string)).
+    if matches!(src, SemTy::Object) && crate::convert::is_unbox_target(dst) {
+        return Some(3);
+    }
+    // ToString sugar costs more than a reference conversion so WriteLine(Object)
+    // is preferred over WriteLine(string) for non-string primitives.
+    if *dst == SemTy::String && crate::convert::is_to_string_source(src) {
+        return Some(3);
+    }
     if is_implicitly_convertible(src, dst, table) {
         return Some(2);
     }

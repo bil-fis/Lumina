@@ -10,5 +10,17 @@ members = [
     "crates/lumina-runtime",
     "crates/lumina-lowering",
     "crates/lumina-stdlib",
+    "crates/lumina-codegen",
+    "crates/lumina-runtime-dll",
+    "crates/lumina-bootstrap",
+    "crates/lumina-packager",
 ]
 resolver = "2"
+
+# The no_std bootstrap cdylib requires panic=abort in both dev and release.
+# It opts out of the test profile (`test = false`), so `cargo test` is unaffected.
+[profile.dev]
+panic = "abort"
+
+[profile.release]
+panic = "abort"

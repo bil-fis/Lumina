@@ -29,7 +29,9 @@ fn as_text(value: &Value) -> String {
         Value::Char(v) => v.to_string(),
         Value::String(v) => v.to_string(),
         Value::DateTime(_) | Value::TimeSpan(_) | Value::Object(_) | Value::Array(_)
-        | Value::Map(_) | Value::Delegate(_) | Value::Stopwatch(_) => value.type_name().to_owned(),
+        | Value::Map(_) | Value::Delegate(_) | Value::Stopwatch(_) | Value::Type(_) => {
+            value.type_name().to_owned()
+        }
     }
 }
 
@@ -53,6 +55,9 @@ pub fn host_text_trim(args: &[Value], _: &mut Interpreter) -> Result<Value, Runt
 }
 
 /// Splits a string by a separator into an array of strings.
+///
+/// Keeps a trailing empty segment (C# `String.Split` semantics). Use
+/// `Text.SplitLines` when trailing empty lines should be dropped.
 pub fn host_text_split(args: &[Value], _: &mut Interpreter) -> Result<Value, RuntimeError> {
     let text = string_arg(args, 0)?;
     let sep = string_arg(args, 1)?;
@@ -61,6 +66,22 @@ pub fn host_text_split(args: &[Value], _: &mut Interpreter) -> Result<Value, Run
         .map(|part| str_value(part.to_owned()))
         .collect();
     Ok(Value::Array(std::rc::Rc::new(std::cell::RefCell::new(parts))))
+}
+
+/// Splits text into lines, dropping one trailing empty line (Python splitlines semantics).
+pub fn host_text_split_lines(args: &[Value], _: &mut Interpreter) -> Result<Value, RuntimeError> {
+    let text = string_arg(args, 0)?;
+    if text.is_empty() {
+        return Ok(Value::Array(std::rc::Rc::new(std::cell::RefCell::new(Vec::new()))));
+    }
+    let mut lines: Vec<Value> = Vec::new();
+    for line in text.split('\n') {
+        lines.push(str_value(line.trim_end_matches('\r').to_owned()));
+    }
+    if text.ends_with('\n') {
+        lines.pop();
+    }
+    Ok(Value::Array(std::rc::Rc::new(std::cell::RefCell::new(lines))))
 }
 
 /// Joins an array of values with a separator.

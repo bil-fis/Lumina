@@ -181,6 +181,51 @@ fn test_io_dir_current() {
 }
 
 #[test]
+fn test_text_split_lines_basic() {
+    let src = "import Text; class P { static fn F() -> int { var Array<string> lines = Text.SplitLines(\"a\\nb\\nc\"); return lines.Length; } }";
+    let (program, diags) = compile(src);
+    assert_no_errors(&diags);
+    let chunks = verify_program(&program);
+    assert_eq!(run(&program, &chunks, "P.F"), Value::Int(3));
+}
+
+#[test]
+fn test_text_split_lines_trailing_newline() {
+    let src = "import Text; class P { static fn F() -> int { var Array<string> lines = Text.SplitLines(\"a\\nb\\nc\\n\"); return lines.Length; } }";
+    let (program, diags) = compile(src);
+    assert_no_errors(&diags);
+    let chunks = verify_program(&program);
+    assert_eq!(run(&program, &chunks, "P.F"), Value::Int(3));
+}
+
+#[test]
+fn test_text_split_lines_empty_string() {
+    let src = "import Text; class P { static fn F() -> int { var Array<string> lines = Text.SplitLines(\"\"); return lines.Length; } }";
+    let (program, diags) = compile(src);
+    assert_no_errors(&diags);
+    let chunks = verify_program(&program);
+    assert_eq!(run(&program, &chunks, "P.F"), Value::Int(0));
+}
+
+#[test]
+fn test_text_split_lines_crlf() {
+    let src = "import Text; class P { static fn F() -> int { var Array<string> lines = Text.SplitLines(\"a\\r\\nb\\r\\nc\"); return lines.Length; } }";
+    let (program, diags) = compile(src);
+    assert_no_errors(&diags);
+    let chunks = verify_program(&program);
+    assert_eq!(run(&program, &chunks, "P.F"), Value::Int(3));
+}
+
+#[test]
+fn test_text_split_still_retains_trailing() {
+    let src = "import Text; class P { static fn F() -> int { var Array<string> parts = Text.Split(\"a\\nb\\n\", \"\\n\"); return parts.Length; } }";
+    let (program, diags) = compile(src);
+    assert_no_errors(&diags);
+    let chunks = verify_program(&program);
+    assert_eq!(run(&program, &chunks, "P.F"), Value::Int(3));
+}
+
+#[test]
 fn test_time_sleep_and_stopwatch() {
     let src = "import Time; class P { static fn F() -> TimeSpan { Time.Sleep(1); var Stopwatch sw = Stopwatch.StartNew(); sw.Reset(); return sw.Elapsed(); } }";
     let (program, diags) = compile(src);

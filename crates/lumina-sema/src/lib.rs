@@ -217,6 +217,17 @@ pub fn collect_imports(file: &SourceFile, table: &mut SymbolTable) {
                 expose(table, "Time", "Time");
                 expose(table, "Stopwatch", "Time.Stopwatch");
             }
+            [short] => {
+                // Ergonomic single-name imports: `import List;` etc. map to the
+                // injected collection under its Lumina.Generic full name.
+                match *short {
+                    "List" | "Map" | "Set" | "Queue" | "Stack" => {
+                        expose(table, short, &format!("Lumina.Generic.{short}"));
+                    }
+                    "Dictionary" => expose(table, "Dictionary", "Lumina.Generic.Map"),
+                    _ => {}
+                }
+            }
             _ => {}
         }
     }

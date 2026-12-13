@@ -1,0 +1,21 @@
+[package]
+name = "lumina-runtime-dll"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "lumina"
+crate-type = ["cdylib"]
+doc = false
+
+[dependencies]
+lumina-runtime = { path = "../lumina-runtime" }
+lumina-stdlib = { path = "../lumina-stdlib" }
+lumina-lir = { path = "../lumina-lir" }
+lumina-diag = { path = "../lumina-diag" }
+
+[dev-dependencies]
+object = { version = "0.36", features = ["read", "pe", "elf", "std"] }
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"

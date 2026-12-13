@@ -69,6 +69,10 @@ pub struct PendingLambda {
 struct SwitchSetup {
     match_jumps: Vec<usize>,
     fail_jumps: Vec<usize>,
+    /// Local slot for a type-pattern binding, when present.
+    bind_slot: Option<u16>,
+    /// Name of the type-pattern binding.
+    bind_name: Option<String>,
 }
 
 /// Lowers one method body into a LIR chunk.
@@ -195,10 +199,14 @@ impl<'a> MethodLowerer<'a> {
             MethodName::Named(name) if name.name == class_name => ChunkKind::StaticCtor,
             _ => ChunkKind::Method,
         };
-        self.chunk.return_kind = if method.return_type.is_some() {
-            ReturnKind::Value
-        } else {
+        let returns_void = method
+            .return_type
+            .as_ref()
+            .is_some_and(|ty| matches!(ty.kind, lumina_ast::TypeRefKind::Void));
+        self.chunk.return_kind = if returns_void || method.return_type.is_none() {
             ReturnKind::Void
+        } else {
+            ReturnKind::Value
         };
         self.chunk.arg_count = method.params.len() as u16;
         self.chunk.is_static = method.is_static;
@@ -243,7 +251,9 @@ impl<'a> MethodLowerer<'a> {
         }
 
         if let Some(return_type) = &method.return_type {
-            let _ = self.resolve_value_type(return_type);
+            if !matches!(return_type.kind, lumina_ast::TypeRefKind::Void) {
+                let _ = self.resolve_value_type(return_type);
+            }
         }
 
         self.push_scope();
@@ -744,15 +754,28 @@ impl<'a> MethodLowerer<'a> {
     }
 
     fn declare_local(&mut self, name: &str, ty: ValueType) -> u16 {
+        let index = self.alloc_local(name, ty);
+        if let Some(scope) = self.scopes.last_mut() {
+            scope.insert(name.to_owned(), index);
+        }
+        index
+    }
+
+    /// Allocates a local slot without binding it into the current scope.
+    fn alloc_local(&mut self, name: &str, ty: ValueType) -> u16 {
         let index = self.chunk.locals.len() as u16;
         self.chunk.locals.push(lumina_lir::LocalSlot {
             name: name.to_owned(),
             ty,
         });
-        if let Some(scope) = self.scopes.last_mut() {
-            scope.insert(name.to_owned(), index);
-        }
         index
+    }
+
+    /// Binds an existing slot to a name in the current scope.
+    fn bind_local(&mut self, name: &str, slot: u16) {
+        if let Some(scope) = self.scopes.last_mut() {
+            scope.insert(name.to_owned(), slot);
+        }
     }
 
     fn lookup_local(&self, name: &str) -> Option<u16> {
@@ -1236,6 +1259,8 @@ impl<'a> MethodLowerer<'a> {
             let mut setup = SwitchSetup {
                 match_jumps: Vec::new(),
                 fail_jumps: Vec::new(),
+                bind_slot: None,
+                bind_name: None,
             };
             for pattern in &case.patterns {
                 match pattern {
@@ -1245,13 +1270,22 @@ impl<'a> MethodLowerer<'a> {
                         self.emit(Op::Eq);
                         setup.match_jumps.push(self.emit_jump(JumpOp::JumpIfTrue));
                     }
-                    Pattern::Type { .. } => {
-                        self.unsupported(
-                            pattern_span(pattern, value.span),
-                            "type pattern in switch",
-                        );
-                        self.control_stack.pop();
-                        return;
+                    Pattern::Type { ty, bind } => {
+                        let Some(op) = self.type_pattern_op(ty) else {
+                            self.unsupported(
+                                pattern_span(pattern, value.span),
+                                "unsupported type pattern",
+                            );
+                            self.control_stack.pop();
+                            return;
+                        };
+                        self.emit(Op::Dup);
+                        self.emit(op);
+                        setup.match_jumps.push(self.emit_jump(JumpOp::JumpIfTrue));
+                        if let Some(name) = bind {
+                            setup.bind_slot = Some(self.alloc_local(&name.name, ValueType::Object));
+                            setup.bind_name = Some(name.name.clone());
+                        }
                     }
                     Pattern::Or(patterns) => {
                         for item in patterns {
@@ -1277,14 +1311,38 @@ impl<'a> MethodLowerer<'a> {
             }
             setup.fail_jumps.push(self.emit_jump(JumpOp::Jump));
 
+            // Pattern matched: materialize a type-pattern binding (if any) before
+            // the guard/body. The switch value is still on the stack at this point.
+            let match_pc = self.chunk.ops.len();
+            if let Some(slot) = setup.bind_slot {
+                // Keep a copy on the stack: if the guard fails, the next case
+                // expects the switch value to still be present.
+                self.emit(Op::Dup);
+                self.emit(Op::StoreLocal(slot));
+            }
+
             if let Some(guard) = &case.guard {
-                let guard_pc = self.chunk.ops.len();
                 for jump in setup.match_jumps.drain(..) {
-                    self.patch_to(jump, guard_pc);
+                    self.patch_to(jump, match_pc);
+                }
+                let guard_scope = setup.bind_name.is_some() && setup.bind_slot.is_some();
+                if guard_scope {
+                    self.push_scope();
+                    self.bind_local(setup.bind_name.as_ref().unwrap(), setup.bind_slot.unwrap());
                 }
                 self.lower_expr(guard);
+                if guard_scope {
+                    self.pop_scope();
+                }
                 let guard_fail = self.emit_jump(JumpOp::JumpIfFalse);
                 setup.fail_jumps.push(guard_fail);
+                setup.match_jumps.push(self.emit_jump(JumpOp::Jump));
+            } else {
+                // No guard: route the match through the binding code above and
+                // jump to the case body (patched later).
+                for jump in setup.match_jumps.drain(..) {
+                    self.patch_to(jump, match_pc);
+                }
                 setup.match_jumps.push(self.emit_jump(JumpOp::Jump));
             }
             pending_fail_jumps.extend(setup.fail_jumps.iter().copied());
@@ -1301,11 +1359,19 @@ impl<'a> MethodLowerer<'a> {
         let mut body_end_jumps = Vec::new();
         for (setup, case) in setups.iter_mut().zip(value.cases.iter()) {
             let body_start = self.chunk.ops.len();
-            for jump in &setup.match_jumps {
-                self.patch_to(*jump, body_start);
+            for jump in setup.match_jumps.drain(..) {
+                self.patch_to(jump, body_start);
             }
+            // Discard the switch value retained for guard-failure paths.
             self.emit(Op::Pop);
-            self.lower_stmts(&case.body);
+            if let (Some(name), Some(slot)) = (setup.bind_name.take(), setup.bind_slot) {
+                self.push_scope();
+                self.bind_local(&name, slot);
+                self.lower_stmts(&case.body);
+                self.pop_scope();
+            } else {
+                self.lower_stmts(&case.body);
+            }
             if !self.failed {
                 body_end_jumps.push(self.emit_jump(JumpOp::Jump));
             }
@@ -1530,9 +1596,52 @@ impl<'a> MethodLowerer<'a> {
             Expr::As(value) => self.lower_as(value),
             Expr::Range(_) => self.unsupported(expr.span(), "range expression"),
             Expr::Lambda(value) => self.lower_lambda(value),
-            Expr::Typeof(_) => self.unsupported(expr.span(), "typeof expression"),
+            Expr::Typeof(value) => {
+                let ctx = ResolveCtx {
+                    current_ns: &self.ns,
+                    current_generics: &self.generics,
+                };
+                let sem = lumina_sema::resolve_type_ref(&value.ty, &ctx, self.table, self.diags);
+                let type_id = match &sem {
+                    SemTy::String => self.table.name_to_ty.get("String").and_then(|ty| match ty {
+                        SemTy::Class(id) => Some(id.0),
+                        _ => None,
+                    }),
+                    SemTy::Class(id) | SemTy::Struct(id) | SemTy::Enum(id) | SemTy::Interface(id) => {
+                        Some(id.0)
+                    }
+                    _ => None,
+                };
+                match type_id {
+                    Some(id) => self.emit(Op::LoadType(id)),
+                    None => self.unsupported(expr.span(), "typeof unresolvable type"),
+                }
+            }
             Expr::Sizeof(value) => self.lower_sizeof(value),
             Expr::Nameof(value) => self.lower_nameof(value),
+        }
+    }
+
+    /// Returns the type-check opcode for a `Pattern::Type` type reference.
+    fn type_pattern_op(&self, ty: &TypeRef) -> Option<Op> {
+        let ctx = ResolveCtx {
+            current_ns: &self.ns,
+            current_generics: &self.generics,
+        };
+        let mut ignored = Vec::new();
+        let sem = lumina_sema::resolve_type_ref(ty, &ctx, self.table, &mut ignored);
+        match sem {
+            SemTy::Bool => Some(Op::IsPrimitive(ValueType::Bool)),
+            SemTy::Int => Some(Op::IsPrimitive(ValueType::Int)),
+            SemTy::Long => Some(Op::IsPrimitive(ValueType::Long)),
+            SemTy::Float => Some(Op::IsPrimitive(ValueType::Float)),
+            SemTy::Double => Some(Op::IsPrimitive(ValueType::Double)),
+            SemTy::Char => Some(Op::IsPrimitive(ValueType::Char)),
+            SemTy::String => Some(Op::IsPrimitive(ValueType::String)),
+            SemTy::Class(id) | SemTy::Struct(id) | SemTy::Enum(id) | SemTy::Interface(id) => {
+                Some(Op::IsInstance(id.0))
+            }
+            _ => None,
         }
     }
 
@@ -1614,6 +1723,31 @@ impl<'a> MethodLowerer<'a> {
                     self.emit(Op::CallDelegate(value.args.len() as u16));
                     return;
                 }
+                // Unqualified call to a method of the enclosing class.
+                if let Some(handle) = self.resolved_calls.get(&value.span).copied() {
+                    let method = self.program_methods.get(handle.flat_index as usize);
+                    if let Some(method) = method {
+                        if !method.is_static && self.chunk.is_static {
+                            self.unsupported(value.span, "instance call from static");
+                            return;
+                        }
+                        let host_idx = method.host_fn_idx;
+                        if !method.is_static {
+                            self.emit(Op::LoadArg(0));
+                        }
+                        for arg in &value.args {
+                            self.lower_expr(arg);
+                        }
+                        if let Some(host_idx) = host_idx {
+                            self.emit(Op::CallHost(host_idx));
+                        } else if method.is_static {
+                            self.emit(Op::Call(handle.flat_index));
+                        } else {
+                            self.emit(Op::CallVirtual(handle.flat_index));
+                        }
+                        return;
+                    }
+                }
             }
         }
 
@@ -1669,6 +1803,17 @@ impl<'a> MethodLowerer<'a> {
         if let Some(constant) = self.const_value(value.span) {
             self.emit_const_value(&constant);
             return;
+        }
+        if let Some(handle) = self.resolved_method_refs.get(&value.span).copied() {
+            let chunk_idx = self
+                .program
+                .methods
+                .get(handle.flat_index as usize)
+                .map(|method| method.chunk_idx);
+            if let Some(chunk_idx) = chunk_idx {
+                self.emit(Op::NewDelegate(chunk_idx));
+                return;
+            }
         }
         if value.name.name == "Length"
             && matches!(self.expr_type(value.obj.span()), Some(SemTy::Array(_)))
@@ -1759,6 +1904,25 @@ impl<'a> MethodLowerer<'a> {
     }
 
     fn lower_binary(&mut self, value: &BinaryExpr) {
+        // String concatenation with implicit ToString on non-string operands.
+        if matches!(value.op, BinaryOp::Add)
+            && matches!(self.expr_type(value.span), Some(SemTy::String))
+        {
+            let lhs_is_str = matches!(self.expr_type(value.lhs.span()), Some(SemTy::String));
+            let rhs_is_str = matches!(self.expr_type(value.rhs.span()), Some(SemTy::String));
+            if !lhs_is_str || !rhs_is_str {
+                self.lower_expr(&value.lhs);
+                if !lhs_is_str {
+                    self.emit(Op::ToString);
+                }
+                self.lower_expr(&value.rhs);
+                if !rhs_is_str {
+                    self.emit(Op::ToString);
+                }
+                self.emit(Op::Add);
+                return;
+            }
+        }
         if let Some(op) = map_binary_op(&value.op) {
             self.lower_expr(&value.lhs);
             self.lower_expr(&value.rhs);

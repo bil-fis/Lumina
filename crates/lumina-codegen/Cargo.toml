@@ -1,0 +1,12 @@
+[package]
+name = "lumina-codegen"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+lumina-lir = { path = "../lumina-lir" }
+lumina-diag = { path = "../lumina-diag" }
+object = { version = "0.36", features = ["write", "read", "pe", "elf", "std"] }
+windows-metadata = { version = "0.102", default-features = false, features = ["writer"] }
+toml = "0.8"
+ico = "0.3"

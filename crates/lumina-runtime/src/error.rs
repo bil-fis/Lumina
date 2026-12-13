@@ -86,6 +86,8 @@ pub enum RuntimeError {
     },
     /// A user-thrown exception value.
     Exception(Value),
+    /// The program requested termination with an exit code.
+    ProcessExit(i32),
     /// The value is not a delegate.
     NotADelegate {
         /// Actual runtime type name.
@@ -156,6 +158,7 @@ impl fmt::Display for RuntimeError {
                 write!(f, "expected map at pc {pc}, got {got}")
             }
             RuntimeError::Exception(_) => write!(f, "uncaught exception"),
+            RuntimeError::ProcessExit(code) => write!(f, "process exit with code {code}"),
             RuntimeError::NotADelegate { got, pc } => {
                 write!(f, "expected delegate at pc {pc}, got {got}")
             }

@@ -10,8 +10,8 @@ use lumina_sema::{
 };
 
 use crate::types::{
-    CONSOLE, DATETIME, INTPTR, IO_DIR, IO_FILE, IO_PATH, LIST, MAP, MATH, OBJECT, QUEUE,
-    RECTANGLE, SET, STACK, STOPWATCH, STRING, TEXT, TIME, TIMESPAN,
+    CONSOLE, DATETIME, ENVIRONMENT, INTPTR, IO_DIR, IO_FILE, IO_PATH, LIST, MAP, MATH, OBJECT,
+    QUEUE, RECTANGLE, SET, STACK, STOPWATCH, STRING, TEXT, TIME, TIMESPAN, TYPE,
 };
 
 fn span() -> Span {
@@ -398,6 +398,18 @@ pub fn inject_builtins(
         52,
     );
 
+    // System.Object.GetType (fallback for all reference types).
+    add_method(
+        types,
+        flat_methods,
+        object,
+        "GetType",
+        false,
+        Vec::new(),
+        SemTy::Class(TypeId(base + TYPE)),
+        112,
+    );
+
     register_s3_types(types, name_to_ty, flat_methods, base, console, math);
 }
 
@@ -459,7 +471,8 @@ fn register_s3_types(
     add_method(types, flat_methods, text, "Upper", true, vec![("s", s.clone())], s.clone(), 61);
     add_method(types, flat_methods, text, "Lower", true, vec![("s", s.clone())], s.clone(), 62);
     add_method(types, flat_methods, text, "Trim", true, vec![("s", s.clone())], s.clone(), 63);
-    add_method(types, flat_methods, text, "Split", true, vec![("s", s.clone()), ("sep", s.clone())], obj_arr.clone(), 64);
+    let str_arr = SemTy::Array(Box::new(SemTy::String));
+    add_method(types, flat_methods, text, "Split", true, vec![("s", s.clone()), ("sep", s.clone())], str_arr.clone(), 64);
     add_method(types, flat_methods, text, "Join", true, vec![("parts", obj_arr.clone()), ("sep", s.clone())], s.clone(), 65);
     add_method(types, flat_methods, text, "Replace", true, vec![("s", s.clone()), ("old", s.clone()), ("new", s.clone())], s.clone(), 66);
     add_method(types, flat_methods, text, "Contains", true, vec![("s", s.clone()), ("needle", s.clone())], SemTy::Bool, 67);
@@ -469,6 +482,7 @@ fn register_s3_types(
     add_method(types, flat_methods, text, "Format", true, vec![("fmt", s.clone()), ("args", obj_arr.clone())], s.clone(), 71);
     add_method(types, flat_methods, text, "IsEmpty", true, vec![("s", s.clone())], SemTy::Bool, 72);
     add_method(types, flat_methods, text, "IsWhitespace", true, vec![("s", s.clone())], SemTy::Bool, 73);
+    add_method(types, flat_methods, text, "SplitLines", true, vec![("s", s.clone())], str_arr.clone(), 106);
 
     // IO.File / IO.Dir / IO.Path
     let file = add_named_type(types, name_to_ty, base + IO_FILE, "File", "IO.File", TypeKind::Class, &["IO"], &[]);
@@ -483,7 +497,7 @@ fn register_s3_types(
     add_method(types, flat_methods, dir, "Create", true, vec![("path", s.clone())], SemTy::Void, 80);
     add_method(types, flat_methods, dir, "Delete", true, vec![("path", s.clone())], SemTy::Void, 81);
     add_method(types, flat_methods, dir, "Exists", true, vec![("path", s.clone())], SemTy::Bool, 82);
-    add_method(types, flat_methods, dir, "List", true, vec![("path", s.clone())], obj_arr.clone(), 83);
+    add_method(types, flat_methods, dir, "List", true, vec![("path", s.clone())], str_arr.clone(), 83);
     let dir_current = add_method(types, flat_methods, dir, "get_Current", true, Vec::new(), s.clone(), 84);
     add_property(types, dir, "Current", s.clone(), Some(dir_current), None, true);
 
@@ -529,6 +543,122 @@ fn register_s3_types(
         vec![("x", SemTy::Float)],
         SemTy::Float,
         96,
+    );
+
+    // System.Environment (static class)
+    let environment = add_named_type(
+        types,
+        name_to_ty,
+        base + ENVIRONMENT,
+        "Environment",
+        "System.Environment",
+        TypeKind::Class,
+        &system,
+        &["Environment"],
+    );
+    let args_ty = SemTy::Array(Box::new(SemTy::String));
+    let args_getter = add_method(
+        types,
+        flat_methods,
+        environment,
+        "get_Args",
+        true,
+        Vec::new(),
+        args_ty.clone(),
+        97,
+    );
+    add_property(
+        types,
+        environment,
+        "Args",
+        args_ty,
+        Some(args_getter),
+        None,
+        true,
+    );
+    add_method(
+        types,
+        flat_methods,
+        environment,
+        "Exit",
+        true,
+        vec![("code", SemTy::Int)],
+        SemTy::Void,
+        98,
+    );
+    add_method(
+        types,
+        flat_methods,
+        environment,
+        "GetEnv",
+        true,
+        vec![("name", SemTy::String)],
+        SemTy::String,
+        99,
+    );
+    add_method(
+        types,
+        flat_methods,
+        environment,
+        "SetEnv",
+        true,
+        vec![("name", SemTy::String), ("value", SemTy::String)],
+        SemTy::Void,
+        100,
+    );
+    for (name, ty, idx) in [
+        ("CurrentDir", SemTy::String, 101u32),
+        ("IsWindows", SemTy::Bool, 102),
+        ("IsLinux", SemTy::Bool, 103),
+        ("IsMac", SemTy::Bool, 104),
+        ("PlatformName", SemTy::String, 105),
+    ] {
+        let getter_name = format!("get_{name}");
+        let getter = add_method(
+            types,
+            flat_methods,
+            environment,
+            &getter_name,
+            true,
+            Vec::new(),
+            ty.clone(),
+            idx,
+        );
+        add_property(types, environment, name, ty, Some(getter), None, true);
+    }
+
+    // System.Type
+    let ty_type = add_named_type(
+        types,
+        name_to_ty,
+        base + TYPE,
+        "Type",
+        "System.Type",
+        TypeKind::Class,
+        &system,
+        &["Type"],
+    );
+    let name_getter = add_method(
+        types, flat_methods, ty_type, "get_Name", false, Vec::new(), SemTy::String, 107,
+    );
+    add_property(types, ty_type, "Name", SemTy::String, Some(name_getter), None, false);
+    let full_getter = add_method(
+        types, flat_methods, ty_type, "get_FullName", false, Vec::new(), SemTy::String, 108,
+    );
+    add_property(types, ty_type, "FullName", SemTy::String, Some(full_getter), None, false);
+    add_method(
+        types, flat_methods, ty_type, "IsInstanceOfType", false,
+        vec![("o", SemTy::Object)], SemTy::Bool, 109,
+    );
+
+    // Text numeric parsing helpers
+    add_method(
+        types, flat_methods, text, "ParseInt", true,
+        vec![("s", SemTy::String)], SemTy::Int, 110,
+    );
+    add_method(
+        types, flat_methods, text, "ParseFloat", true,
+        vec![("s", SemTy::String)], SemTy::Double, 111,
     );
 }
 

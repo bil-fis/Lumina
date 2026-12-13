@@ -3,11 +3,14 @@
 mod collections;
 mod console;
 mod datetime;
+mod environment;
 mod io;
 mod math;
 mod string;
 mod text;
 mod time;
+#[path = "type.rs"]
+mod type_;
 
 use lumina_runtime::HostFn;
 
@@ -129,5 +132,26 @@ pub fn host_fns() -> Vec<HostFn> {
         time::host_stopwatch_reset as HostFn,
         // Math float overload (appended to preserve existing indices)
         math::host_math_sqrt_float as HostFn,
+        // Environment
+        environment::host_environment_args as HostFn,
+        environment::host_environment_exit as HostFn,
+        environment::host_environment_get_env as HostFn,
+        environment::host_environment_set_env as HostFn,
+        environment::host_environment_current_dir as HostFn,
+        environment::host_environment_is_windows as HostFn,
+        environment::host_environment_is_linux as HostFn,
+        environment::host_environment_is_mac as HostFn,
+        environment::host_environment_platform_name as HostFn,
+        // Text.SplitLines (appended to preserve existing indices)
+        text::host_text_split_lines as HostFn,
+        // System.Type
+        type_::host_type_name as HostFn,
+        type_::host_type_full_name as HostFn,
+        type_::host_type_is_instance_of as HostFn,
+        // Text.ParseInt / ParseFloat
+        type_::host_text_parse_int as HostFn,
+        type_::host_text_parse_float as HostFn,
+        // Object.GetType
+        type_::host_object_get_type as HostFn,
     ]
 }

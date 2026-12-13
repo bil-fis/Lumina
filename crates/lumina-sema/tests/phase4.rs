@@ -57,7 +57,8 @@ fn test_overload_wrong_arg_count() {
 
 #[test]
 fn test_overload_no_match_type() {
-    let src = "class C { fn F(a: string); fn G() { this.F(1); } }";
+    // Int converts to string via ToString sugar; an object argument does not.
+    let src = "class C { fn F(a: string); fn G() { this.F(new C()); } }";
     assert!(has_error(&errors(src), "LUM0304"));
 }
 

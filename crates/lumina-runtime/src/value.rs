@@ -17,6 +17,17 @@ pub struct DelegateInstance {
     pub chunk_idx: u32,
 }
 
+/// A runtime type handle produced by `typeof` / `GetType`.
+#[derive(Debug, PartialEq, Eq)]
+pub struct TypeInstance {
+    /// Index of the described type in `Program.types`.
+    pub type_id: u32,
+    /// Short type name such as `Rect`.
+    pub name: String,
+    /// Fully qualified type name such as `Lumina.Example.Me.Rect`.
+    pub full_name: String,
+}
+
 /// A heap-allocated runtime object.
 #[derive(Debug)]
 pub struct ObjectInstance {
@@ -65,6 +76,8 @@ pub enum Value {
     TimeSpan(i64),
     /// Stopwatch with mutable running state.
     Stopwatch(Rc<RefCell<StopwatchState>>),
+    /// Runtime type handle.
+    Type(Rc<TypeInstance>),
 }
 
 impl Value {
@@ -86,6 +99,7 @@ impl Value {
             Value::DateTime(_) => "DateTime",
             Value::TimeSpan(_) => "TimeSpan",
             Value::Stopwatch(_) => "Stopwatch",
+            Value::Type(_) => "Type",
         }
     }
 
@@ -196,6 +210,7 @@ pub fn value_eq(a: &Value, b: &Value) -> bool {
         (Value::DateTime(x), Value::DateTime(y)) => x == y,
         (Value::TimeSpan(x), Value::TimeSpan(y)) => x == y,
         (Value::Stopwatch(x), Value::Stopwatch(y)) => Rc::ptr_eq(x, y),
+        (Value::Type(x), Value::Type(y)) => Rc::ptr_eq(x, y),
         _ => false,
     }
 }

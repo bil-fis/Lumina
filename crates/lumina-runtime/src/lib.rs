@@ -6,4 +6,4 @@ mod value;
 
 pub use error::RuntimeError;
 pub use interp::{HostFn, Interpreter};
-pub use value::{value_eq, DelegateInstance, ObjectInstance, StopwatchState, Value};
+pub use value::{value_eq, DelegateInstance, ObjectInstance, StopwatchState, TypeInstance, Value};

@@ -300,13 +300,17 @@ fn test_forin_supported() {
 }
 
 #[test]
-fn test_switch_type_pattern_unsupported() {
+fn test_switch_type_pattern_supported() {
+    // S4a: primitive type patterns lower to IsPrimitive; chunks are generated.
     let src = in_class(
         "fn F(o: object) -> int { switch (o) { case int n: return 1; default: return 0; } }",
     );
     let (program, diags) = compile(&src);
-    assert!(has_code(&diags, "LUM0700"));
-    assert!(program.chunks.is_empty());
+    assert!(
+        !has_code(&diags, "LUM0700"),
+        "unexpected LUM0700: {diags:#?}"
+    );
+    assert!(!program.chunks.is_empty());
 }
 
 #[test]

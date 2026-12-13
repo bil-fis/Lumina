@@ -46,18 +46,21 @@ pub fn is_implicitly_convertible(src: &SemTy, dst: &SemTy, table: &SymbolTable) 
 
     // Boxing-erasure unboxing: collection elements are typed `Object` in sema
     // but carry their concrete runtime `Value`. Allow assigning them back to
-    // primitive locals (the interpreter does not need a real conversion).
+    // primitive/string locals (the interpreter does not need a real conversion).
     if matches!(src, SemTy::Object)
-        && matches!(
-            dst,
-            SemTy::Int | SemTy::Long | SemTy::Float | SemTy::Double | SemTy::Bool | SemTy::Char | SemTy::String
-        )
+        && (is_unbox_target(dst) || matches!(dst, SemTy::Array(_)))
     {
         return true;
     }
 
-    if let (SemTy::Array(src_elem), SemTy::Array(dst_elem)) = (src, dst) {
-        return src_elem == dst_elem;
+    // Array element types are erased at runtime; allow any Array<T> -> Array<U>.
+    if matches!(src, SemTy::Array(_)) && matches!(dst, SemTy::Array(_)) {
+        return true;
+    }
+
+    // ToString sugar: any primitive converts to string implicitly.
+    if matches!(dst, SemTy::String) && is_to_string_source(src) {
+        return true;
     }
 
     false
@@ -83,6 +86,33 @@ pub fn numeric_promote(a: &SemTy, b: &SemTy) -> Option<SemTy> {
         2 => SemTy::Float,
         _ => SemTy::Double,
     })
+}
+
+/// Whether an `Object`-typed value can be unboxed to `dst`.
+pub fn is_unbox_target(dst: &SemTy) -> bool {
+    matches!(
+        dst,
+        SemTy::Bool
+            | SemTy::Int
+            | SemTy::Long
+            | SemTy::Float
+            | SemTy::Double
+            | SemTy::Char
+            | SemTy::String
+    )
+}
+
+/// Whether `src` has a lossless `ToString` conversion to `string`.
+pub fn is_to_string_source(src: &SemTy) -> bool {
+    matches!(
+        src,
+        SemTy::Bool
+            | SemTy::Int
+            | SemTy::Long
+            | SemTy::Float
+            | SemTy::Double
+            | SemTy::Char
+    )
 }
 
 fn type_id_of(ty: &SemTy) -> Option<TypeId> {

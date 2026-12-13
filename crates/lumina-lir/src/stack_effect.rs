@@ -61,5 +61,7 @@ pub fn stack_effect(op: &Op) -> (u16, u16) {
         Op::MapGet | Op::MapContains | Op::MapRemove => (2, 1),
         Op::MapSet => (3, 0),
         Op::MapLength => (1, 1),
+        Op::LoadType(_) => (0, 1),
+        Op::IsPrimitive(_) => (1, 1),
     }
 }

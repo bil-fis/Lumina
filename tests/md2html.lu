@@ -1,0 +1,39 @@
+import IO;
+import Text;
+
+public class Program {
+    public static fn Main() -> int {
+        var Array<string> args = Environment.Args;
+        if (args.Length < 2) {
+            Console.WriteLine("usage: lumina run md2html.lu <input.md>");
+            return 1;
+        }
+        var string content = IO.File.ReadAllText(args[1]);
+        var string html = Convert(content);
+        Console.WriteLine(html);
+        return 0;
+    }
+    
+    private static fn Convert(md: string) -> string {
+        var Array<string> lines = Text.Split(md, "\n");
+        var string result = "";
+        for (var int i = 0; i < lines.Length; i = i + 1) {
+            var string line = lines[i];
+            if (Text.StartsWith(line, "# ")) {
+                var string title = Text.Substring(line, 2, line.Length - 2);
+                result = result + "<h1>" + title + "</h1>\n";
+            } else if (Text.StartsWith(line, "## ")) {
+                var string title = Text.Substring(line, 3, line.Length - 3);
+                result = result + "<h2>" + title + "</h2>\n";
+            } else if (Text.StartsWith(line, "- ")) {
+                var string item = Text.Substring(line, 2, line.Length - 2);
+                result = result + "<li>" + item + "</li>\n";
+            } else if (line.Length == 0) {
+                result = result + "\n";
+            } else {
+                result = result + "<p>" + line + "</p>\n";
+            }
+        }
+        return result;
+    }
+}

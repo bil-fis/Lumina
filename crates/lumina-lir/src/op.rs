@@ -1,7 +1,9 @@
+use serde::{Deserialize, Serialize};
+
 use crate::ValueType;
 
 /// One LIR instruction.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Op {
     /// Push a 32-bit integer constant.
     PushInt(i32),
@@ -165,6 +167,10 @@ pub enum Op {
     MapRemove,
     /// Pop a map and push its entry count.
     MapLength,
+    /// Push a runtime type handle for `program.types[idx]`.
+    LoadType(u32),
+    /// Pop a value and push whether its variant matches a primitive value type.
+    IsPrimitive(crate::ValueType),
 }
 
 impl Op {
@@ -243,6 +249,8 @@ impl Op {
             Op::MapContains => "MapContains",
             Op::MapRemove => "MapRemove",
             Op::MapLength => "MapLength",
+            Op::LoadType(_) => "LoadType",
+            Op::IsPrimitive(_) => "IsPrimitive",
         }
     }
 }

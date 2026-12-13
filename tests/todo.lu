@@ -1,0 +1,57 @@
+import IO;
+import Text;
+import List;
+
+public class Program {
+    public static fn Main() -> int {
+        var Array<string> args = Environment.Args;
+        if (args.Length < 2) {
+            Console.WriteLine("usage: lumina run todo.lu <add|list|done> [arg]");
+            return 1;
+        }
+        var string path = "todo.txt";
+        var List<string> items = LoadItems(path);
+        var string cmd = args[1];
+        
+        if (cmd == "add") {
+            if (args.Length < 3) {
+                Console.WriteLine("usage: todo add <text>");
+                return 1;
+            }
+            items.Add(args[2]);
+            SaveItems(path, items);
+            Console.WriteLine("added: " + args[2]);
+        } else if (cmd == "list") {
+            for (var int i = 0; i < items.Count; i = i + 1) {
+                Console.WriteLine("" + (i + 1) + ". " + items[i]);
+            }
+        } else if (cmd == "done") {
+            // parseInt 不存在，先跳过
+            Console.WriteLine("done: not implemented (no parseInt)");
+        }
+        
+        return 0;
+    }
+    
+    private static fn LoadItems(path: string) -> List<string> {
+        var List<string> items = new List<string>();
+        if (!IO.File.Exists(path)) { return items; }
+        var string content = IO.File.ReadAllText(path);
+        var Array<string> lines = Text.Split(content, "\n");
+        for (var int i = 0; i < lines.Length; i = i + 1) {
+            if (lines[i].Length > 0) {
+                items.Add(lines[i]);
+            }
+        }
+        return items;
+    }
+    
+    private static fn SaveItems(path: string, items: List<string>) -> void {
+        var string content = "";
+        for (var int i = 0; i < items.Count; i = i + 1) {
+            if (i > 0) { content = content + "\n"; }
+            content = content + items[i];
+        }
+        IO.File.WriteAllText(path, content);
+    }
+}

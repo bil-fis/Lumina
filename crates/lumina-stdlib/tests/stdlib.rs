@@ -53,7 +53,7 @@ fn test_inject_registers_types() {
 #[test]
 fn test_inject_registers_methods() {
     let result = analyze_source("class P {}");
-    assert_eq!(result.table.flat_methods.len(), 97);
+    assert_eq!(result.table.flat_methods.len(), 113);
     let console = find_type(&result, "System.Console");
     assert_eq!(
         console
@@ -69,7 +69,7 @@ fn test_inject_registers_methods() {
         .table
         .flat_methods
         .iter()
-        .all(|method| method.declaring_ty.0 < 19));
+        .all(|method| method.declaring_ty.0 < 21));
 }
 
 #[test]

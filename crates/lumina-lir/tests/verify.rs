@@ -135,6 +135,7 @@ fn test_max_stack_computed() {
 fn type_info(name: &str, parent: Option<u32>, total_field_count: u32) -> LirTypeInfo {
     LirTypeInfo {
         name: name.to_owned(),
+        short_name: name.to_owned(),
         parent,
         local_fields: Vec::new(),
         total_field_count,
@@ -349,4 +350,27 @@ fn test_lirmethod_host_consistency() {
     target.methods.push(method);
     let diags = verify(&target).unwrap_err();
     assert!(has_code(&diags, "LUM0614"));
+}
+
+#[test]
+fn test_verify_loadtype_idx() {
+    let diags = verify(&program(vec![Op::LoadType(5), Op::RetVoid])).unwrap_err();
+    assert!(has_code(&diags, "LUM0616"));
+}
+
+#[test]
+fn test_verify_isprimitive_object() {
+    let diags = verify(&program(vec![
+        Op::PushNull,
+        Op::IsPrimitive(ValueType::Object),
+        Op::RetVoid,
+    ]))
+    .unwrap_err();
+    assert!(has_code(&diags, "LUM0617"));
+}
+
+#[test]
+fn test_verify_isprimitive_int_ok() {
+    let target = program(vec![Op::PushInt(1), Op::IsPrimitive(ValueType::Int), Op::RetVoid]);
+    assert!(verify(&target).is_ok());
 }

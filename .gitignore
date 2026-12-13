@@ -1,1 +1,7 @@
 /target/
+/build_out/
+*.exe
+*.dll
+*.pdb
+*.lib
+*.exp
