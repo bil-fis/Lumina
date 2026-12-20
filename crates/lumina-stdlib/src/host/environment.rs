@@ -48,10 +48,11 @@ pub fn host_environment_set_env(args: &[Value], _: &mut Interpreter) -> Result<V
 /// Returns the current working directory as a string.
 pub fn host_environment_current_dir(
     _: &[Value],
-    _: &mut Interpreter,
+    interp: &mut Interpreter,
 ) -> Result<Value, RuntimeError> {
-    let dir = std::env::current_dir().map_err(|e| {
-        RuntimeError::Exception(str_value(format!("io error: {e}")))
+    let dir = std::env::current_dir().map_err(|e| RuntimeError::Exception {
+        value: str_value(format!("io error: {e}")),
+        trace: interp.call_stack_trace(),
     })?;
     Ok(str_value(dir.to_string_lossy().into_owned()))
 }

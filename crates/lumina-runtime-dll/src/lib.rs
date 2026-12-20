@@ -92,8 +92,11 @@ pub unsafe extern "C" fn LuminaRuntimeStart(
     match interp.execute_program(&program, &verified, entry, Vec::new()) {
         Ok(Value::Int(code)) => code,
         Ok(_) => 0,
-        Err(RuntimeError::Exception(exc)) => {
-            eprintln!("uncaught exception: {exc:?}");
+        Err(RuntimeError::Exception { value, trace }) => {
+            eprintln!("uncaught exception: {value:?}");
+            for frame in trace.iter().rev() {
+                eprintln!("  at {}", frame.method_name);
+            }
             1
         }
         Err(error) => {

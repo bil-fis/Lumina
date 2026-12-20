@@ -42,11 +42,46 @@ fn execute(program: &Program, chunks: &[VerifiedChunk], name: &str) -> Result<Va
     Interpreter::new().execute_program(program, chunks, index as u32, vec![])
 }
 
+fn run_entry(src: &str, entry: &str) -> Result<Value, RuntimeError> {
+    let (program, _) = compile(src);
+    let chunks = verify(&program).unwrap_or_else(|diags| panic!("verify failed: {diags:#?}"));
+    execute(&program, &chunks, entry)
+}
+
+fn trace_names(error: &RuntimeError) -> Vec<String> {
+    match error {
+        RuntimeError::Exception { trace, .. } => {
+            trace.iter().map(|frame| frame.method_name.clone()).collect()
+        }
+        other => panic!("expected exception, got {other:?}"),
+    }
+}
+
+#[test]
+fn test_exception_trace_depth_1() {
+    let error = run_entry("class P { static fn F() { throw \"x\"; } }", "P.F")
+        .expect_err("should throw");
+    assert_eq!(trace_names(&error), vec!["P.F"]);
+}
+
+#[test]
+fn test_exception_trace_depth_4() {
+    let src = "class P { static fn F() { A(); } static fn A() { B(); } static fn B() { C(); } static fn C() { throw \"x\"; } }";
+    let error = run_entry(src, "P.F").expect_err("should throw");
+    assert_eq!(trace_names(&error), vec!["P.F", "P.A", "P.B", "P.C"]);
+}
+
+#[test]
+fn test_exception_trace_caught_drops_trace() {
+    let src = "class P { static fn A() { throw \"x\"; } static fn F() -> int { try { A(); } catch (e: string) { return 1; } return 0; } }";
+    assert_eq!(run_entry(src, "P.F").unwrap(), Value::Int(1));
+}
+
 #[test]
 fn test_lower_throw_string() {
     assert!(matches!(
         run_source("class C { static fn F() { throw \"boom\"; } }"),
-        Err(RuntimeError::Exception(Value::String(message))) if message.as_ref() == "boom"
+        Err(RuntimeError::Exception { value: Value::String(message), .. }) if message.as_ref() == "boom"
     ));
 }
 
@@ -67,7 +102,7 @@ fn test_lower_try_catch_no_match() {
     let src = "class E { } class F2 { } class C { static fn F() -> int { try { throw new E(); } catch (e: F2) { return 1; } return 0; } }";
     assert!(matches!(
         run_source(src),
-        Err(RuntimeError::Exception(Value::Object(_)))
+        Err(RuntimeError::Exception { value: Value::Object(_), .. })
     ));
 }
 

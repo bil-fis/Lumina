@@ -413,3 +413,24 @@ fn test_check_example_lu_deny_warnings_passes() {
         .unwrap();
     assert_eq!(output.status.code(), Some(0));
 }
+
+#[test]
+fn test_cli_exception_trace_output() {
+    let path = temp_path("trace");
+    fs::write(
+        &path,
+        "public class P { public static fn Main() -> int { B(); return 0; } static fn B() -> int { throw \"boom\"; } }",
+    )
+    .unwrap();
+    let output = lumina().arg("run").arg(&path).output().unwrap();
+    let _ = fs::remove_file(&path);
+    assert_eq!(output.status.code(), Some(1));
+    let stderr = output_text(&output.stderr);
+    assert!(stderr.contains("uncaught exception: boom"), "stderr: {stderr}");
+    assert!(stderr.contains("  at P.B"), "stderr: {stderr}");
+    assert!(stderr.contains("  at P.Main"), "stderr: {stderr}");
+    // Innermost frame printed first.
+    let b = stderr.find("  at P.B").unwrap();
+    let main = stderr.find("  at P.Main").unwrap();
+    assert!(b < main, "stderr: {stderr}");
+}

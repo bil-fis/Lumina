@@ -684,7 +684,7 @@ fn test_execute_assertmsg() {
     let program = make_program(vec![chunk], Vec::new(), Vec::new(), Vec::new());
     assert!(matches!(
         run_program(&program, 0, vec![]),
-        Err(RuntimeError::Exception(Value::String(message))) if message.as_ref() == "fail"
+        Err(RuntimeError::Exception { value: Value::String(message), .. }) if message.as_ref() == "fail"
     ));
 }
 

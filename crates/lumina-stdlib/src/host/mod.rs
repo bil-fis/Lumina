@@ -5,6 +5,7 @@ mod console;
 mod datetime;
 mod environment;
 mod io;
+mod json;
 mod math;
 mod random;
 mod string;
@@ -158,5 +159,16 @@ pub fn host_fns() -> Vec<HostFn> {
         console::host_console_readkey as HostFn,
         // Random.Next(min, max)
         random::host_random_next as HostFn,
+        // Json (must match registry.rs host indices 115..=124)
+        json::host_json_parse as HostFn,
+        json::host_json_serialize as HostFn,
+        json::host_json_get_string as HostFn,
+        json::host_json_get_int as HostFn,
+        json::host_json_get_double as HostFn,
+        json::host_json_get_bool as HostFn,
+        json::host_json_get as HostFn,
+        json::host_json_get_array as HostFn,
+        json::host_json_set as HostFn,
+        json::host_json_type_of as HostFn,
     ]
 }

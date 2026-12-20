@@ -10,8 +10,8 @@ use lumina_sema::{
 };
 
 use crate::types::{
-    CONSOLE, DATETIME, ENVIRONMENT, INTPTR, IO_DIR, IO_FILE, IO_PATH, LIST, MAP, MATH, OBJECT,
-    QUEUE, RANDOM, RECTANGLE, SET, STACK, STOPWATCH, STRING, TEXT, TIME, TIMESPAN, TYPE,
+    CONSOLE, DATETIME, ENVIRONMENT, INTPTR, IO_DIR, IO_FILE, IO_PATH, JSON, LIST, MAP, MATH,
+    OBJECT, QUEUE, RANDOM, RECTANGLE, SET, STACK, STOPWATCH, STRING, TEXT, TIME, TIMESPAN, TYPE,
 };
 
 fn span() -> Span {
@@ -446,6 +446,49 @@ pub fn inject_builtins(
         SemTy::Int,
         114,
     );
+
+    // Json: top-level static class, visible without `import`.
+    let json = add_named_type(
+        types,
+        name_to_ty,
+        base + JSON,
+        "Json",
+        "Json",
+        TypeKind::Class,
+        &[],
+        &["Json"],
+    );
+    // Top-level type: make it visible in the root namespace so `Json.Parse`
+    // is recognised as a type-qualified static call.
+    root_ns.types.push(TypeId(json));
+    // `Object` in source maps to the primitive SemTy::Object, not System.Object.
+    let object = SemTy::Object;
+    let obj_array = SemTy::Array(Box::new(object.clone()));
+    type JsonMethodSpec = (&'static str, Vec<(&'static str, SemTy)>, SemTy, u32);
+    let json_methods: &[JsonMethodSpec] = &[
+        ("Parse", vec![("s", SemTy::String)], object.clone(), 115),
+        ("Serialize", vec![("o", object.clone())], SemTy::String, 116),
+        ("GetString", vec![("o", object.clone()), ("key", SemTy::String)], SemTy::String, 117),
+        ("GetInt", vec![("o", object.clone()), ("key", SemTy::String)], SemTy::Int, 118),
+        ("GetDouble", vec![("o", object.clone()), ("key", SemTy::String)], SemTy::Double, 119),
+        ("GetBool", vec![("o", object.clone()), ("key", SemTy::String)], SemTy::Bool, 120),
+        ("Get", vec![("o", object.clone()), ("key", SemTy::String)], object.clone(), 121),
+        ("GetArray", vec![("o", object.clone()), ("key", SemTy::String)], obj_array, 122),
+        ("Set", vec![("o", object.clone()), ("key", SemTy::String), ("value", object.clone())], SemTy::Void, 123),
+        ("TypeOf", vec![("o", object.clone())], SemTy::String, 124),
+    ];
+    for (name, params, ret, host_idx) in json_methods {
+        add_method(
+            types,
+            flat_methods,
+            json,
+            name,
+            true,
+            params.clone(),
+            ret.clone(),
+            *host_idx,
+        );
+    }
 }
 
 #[allow(clippy::too_many_arguments)]

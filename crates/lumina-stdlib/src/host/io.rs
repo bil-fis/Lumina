@@ -15,7 +15,10 @@ fn string_arg(args: &[Value], index: usize) -> Result<&str, RuntimeError> {
 }
 
 fn io_error(message: String) -> RuntimeError {
-    RuntimeError::Exception(Value::String(Rc::from(message.as_str())))
+    RuntimeError::Exception {
+        value: Value::String(Rc::from(message.as_str())),
+        trace: Vec::new(),
+    }
 }
 
 fn str_value(text: String) -> Value {

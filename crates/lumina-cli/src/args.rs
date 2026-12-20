@@ -34,7 +34,7 @@ pub enum Tier {
 }
 
 /// Top-level subcommand.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Command {
     /// Syntax-check source files.
     Check,
@@ -42,6 +42,11 @@ pub enum Command {
     Run,
     /// Build a native executable from a source file.
     Build,
+    /// Show the explanation for a diagnostic code.
+    Explain {
+        /// Diagnostic code, e.g. `LUM0304`.
+        code: String,
+    },
     /// Print help text.
     Help,
     /// Print the compiler version.
@@ -65,6 +70,21 @@ pub fn parse_args(args: impl Iterator<Item = String>) -> Result<Cli, String> {
     };
 
     match first.as_str() {
+        "--explain" | "-e" | "explain" => {
+            let code = args
+                .next()
+                .ok_or("--explain requires a code (e.g. LUM0304)")?;
+            Ok(Cli {
+                command: Command::Explain { code },
+                files: Vec::new(),
+                dump_ast: false,
+                dump_doc: false,
+                deny_warnings: false,
+                tier: Tier::Auto,
+                program_args: Vec::new(),
+                output: None,
+            })
+        }
         "help" | "--help" | "-h" => Ok(Cli {
             command: Command::Help,
             files: Vec::new(),
@@ -205,6 +225,7 @@ pub fn help_text() -> String {
             "    check     Type-check source files without generating output\n",
             "    run       Compile and run a source file [args...]\n",
             "    build     Build a native executable from a source file\n",
+            "    explain   Show details for a diagnostic code (e.g. `lumina --explain LUM0304`)\n",
             "\n",
             "OPTIONS:\n",
             "    --tier TIER   Execution tier for run: interp|jit|auto (default auto)\n",
@@ -344,6 +365,29 @@ mod tests {
     #[test]
     fn test_parse_no_args() {
         assert_eq!(parse(&[]).unwrap().command, Command::Help);
+    }
+
+    #[test]
+    fn test_parse_explain_long() {
+        let cli = parse(&["--explain", "LUM0304"]).unwrap();
+        assert_eq!(cli.command, Command::Explain { code: "LUM0304".to_owned() });
+    }
+
+    #[test]
+    fn test_parse_explain_short() {
+        let cli = parse(&["-e", "LUM0304"]).unwrap();
+        assert_eq!(cli.command, Command::Explain { code: "LUM0304".to_owned() });
+    }
+
+    #[test]
+    fn test_parse_explain_no_dash() {
+        let cli = parse(&["explain", "LUM0304"]).unwrap();
+        assert_eq!(cli.command, Command::Explain { code: "LUM0304".to_owned() });
+    }
+
+    #[test]
+    fn test_parse_explain_missing_code() {
+        assert!(parse(&["--explain"]).is_err());
     }
 
     #[test]

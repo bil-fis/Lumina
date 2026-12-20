@@ -36,6 +36,19 @@ fn main() {
         Command::Check => run_check(&cli.files, cli.dump_ast, cli.dump_doc, cli.deny_warnings),
         Command::Run => run_file(&cli.files[0], cli.tier, &cli.program_args),
         Command::Build => build_file(&cli.files[0], cli.output.as_deref()),
+        Command::Explain { code } => match lumina_diag::explain::lookup(&code) {
+            Some(description) => {
+                println!("{code}");
+                println!();
+                print!("{description}");
+                0
+            }
+            None => {
+                eprintln!("unknown error code: {code}");
+                eprintln!("hint: error codes have the form LUMxxxx (e.g. LUM0304)");
+                2
+            }
+        },
     };
 
     std::process::exit(exit_code);

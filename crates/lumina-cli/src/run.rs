@@ -25,6 +25,16 @@ fn has_errors(diags: &[Diagnostic]) -> bool {
         .any(|diagnostic| diagnostic.severity == Severity::Error)
 }
 
+/// Formats a thrown value for the uncaught-exception diagnostic.
+fn format_exception_value(value: &Value) -> String {
+    match value {
+        Value::String(text) => text.to_string(),
+        Value::Int(number) => number.to_string(),
+        Value::Null => "null".to_owned(),
+        other => format!("{other:?}"),
+    }
+}
+
 /// Compiles and runs `file` with the given program arguments, returning an exit code.
 pub fn run_file(file: &Path, tier: Tier, program_args: &[String]) -> i32 {
     if tier == Tier::Jit {
@@ -104,8 +114,11 @@ pub fn run_file(file: &Path, tier: Tier, program_args: &[String]) -> i32 {
     match interp.execute_program(&program, &verified, entry, Vec::new()) {
         Ok(Value::Int(code)) => code,
         Ok(_) => 0,
-        Err(RuntimeError::Exception(value)) => {
-            eprintln!("error: uncaught exception: {value:?}");
+        Err(RuntimeError::Exception { value, trace }) => {
+            eprintln!("error: uncaught exception: {}", format_exception_value(&value));
+            for frame in trace.iter().rev() {
+                eprintln!("  at {}", frame.method_name);
+            }
             1
         }
         Err(RuntimeError::ProcessExit(code)) => code,

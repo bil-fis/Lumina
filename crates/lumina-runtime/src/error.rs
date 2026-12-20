@@ -2,6 +2,13 @@ use std::fmt;
 
 use crate::value::Value;
 
+/// One frame of a user exception's call stack (method-level, no line numbers).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TraceEntry {
+    /// Name of the method/frame, taken from the LIR chunk name.
+    pub method_name: String,
+}
+
 /// Error produced while executing a LIR chunk.
 #[derive(Debug, Clone, PartialEq)]
 pub enum RuntimeError {
@@ -84,8 +91,14 @@ pub enum RuntimeError {
         /// Instruction position.
         pc: usize,
     },
-    /// A user-thrown exception value.
-    Exception(Value),
+    /// A user-thrown exception value, with its method-level call stack.
+    /// The trace is ordered from the outermost frame to the innermost.
+    Exception {
+        /// The thrown value.
+        value: Value,
+        /// Call-stack frames captured at the throw site.
+        trace: Vec<TraceEntry>,
+    },
     /// The program requested termination with an exit code.
     ProcessExit(i32),
     /// The value is not a delegate.
@@ -157,7 +170,11 @@ impl fmt::Display for RuntimeError {
             RuntimeError::NotAMap { got, pc } => {
                 write!(f, "expected map at pc {pc}, got {got}")
             }
-            RuntimeError::Exception(_) => write!(f, "uncaught exception"),
+            RuntimeError::Exception { value, .. } => match value {
+                Value::String(text) => write!(f, "{text}"),
+                Value::Int(number) => write!(f, "{number}"),
+                other => write!(f, "{other:?}"),
+            },
             RuntimeError::ProcessExit(code) => write!(f, "process exit with code {code}"),
             RuntimeError::NotADelegate { got, pc } => {
                 write!(f, "expected delegate at pc {pc}, got {got}")

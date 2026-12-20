@@ -202,7 +202,7 @@ fn test_lower_assert_if_pass() {
 fn test_lower_assert_if_fail() {
     assert!(matches!(
         run_source("assert if (1 == 1), \"fail\"; return 1;"),
-        Err(RuntimeError::Exception(Value::String(message))) if message.as_ref() == "fail"
+        Err(RuntimeError::Exception { value: Value::String(message), .. }) if message.as_ref() == "fail"
     ));
 }
 
@@ -210,7 +210,7 @@ fn test_lower_assert_if_fail() {
 fn test_lower_assert_msg() {
     assert!(matches!(
         run_source("assert \"boom\"; return 1;"),
-        Err(RuntimeError::Exception(Value::String(message))) if message.as_ref() == "boom"
+        Err(RuntimeError::Exception { value: Value::String(message), .. }) if message.as_ref() == "boom"
     ));
 }
 

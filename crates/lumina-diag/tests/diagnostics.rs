@@ -100,6 +100,7 @@ fn render_full_diagnostic_matches_expected_text() {
         "   = 建议: 插入 ')'\n",
         "   | - fn Foo(\n",
         "   | + fn Foo()\n",
+        "   = hint: run `lumina --explain LUM0001` for details\n",
     );
 
     assert_eq!(render(&diagnostic, &sm), expected);
@@ -147,6 +148,7 @@ fn render_places_two_labels_on_the_same_line_on_separate_rows() {
         "1 | let x = 1;\n",
         "  | ^ first\n",
         "  |         ^ second\n",
+        "   = hint: run `lumina --explain LUM0002` for details\n",
     );
 
     assert_eq!(render(&diagnostic, &sm), expected);
@@ -184,7 +186,28 @@ fn render_marks_every_line_covered_by_a_multiline_span() {
         "  | ^^^\n",
         "3 | ghi\n",
         "  | ^^\n",
+        "   = hint: run `lumina --explain LUM0003` for details\n",
     );
 
     assert_eq!(render(&diagnostic, &sm), expected);
+}
+
+#[test]
+fn test_render_has_hint() {
+    let mut sm = SourceMap::new();
+    let file = sm.add("t.lu", "var int x = 1;");
+    let diagnostic = Diagnostic {
+        code: "LUM0304",
+        severity: Severity::Error,
+        message: "type mismatch".to_owned(),
+        span: Span { file, start: 0, end: 1 },
+        labels: Vec::new(),
+        notes: Vec::new(),
+        suggestions: Vec::new(),
+    };
+    let rendered = render(&diagnostic, &sm);
+    assert!(
+        rendered.contains("= hint: run `lumina --explain LUM0304` for details"),
+        "rendered: {rendered}"
+    );
 }

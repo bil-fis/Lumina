@@ -1,6 +1,8 @@
 //! Structured diagnostics, source positions and plain-text rendering shared by
 //! every stage of the Lumina compiler.
 
+pub mod explain;
+
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
@@ -356,6 +358,13 @@ pub fn render(diagnostic: &Diagnostic, sm: &SourceMap) -> String {
             let replacement = replacement.strip_suffix('\r').unwrap_or(replacement);
             out.push_str(&format!("{}| + {}\n", pad, replacement));
         }
+    }
+
+    if explain::lookup(diagnostic.code).is_some() {
+        out.push_str(&format!(
+            "   = hint: run `lumina --explain {}` for details\n",
+            diagnostic.code
+        ));
     }
 
     out

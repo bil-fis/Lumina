@@ -44,3 +44,5 @@ pub const ENVIRONMENT: u32 = 19;
 pub const TYPE: u32 = 20;
 /// Type identifier offset of `System.Random`.
 pub const RANDOM: u32 = 21;
+/// Type identifier offset of the top-level `Json` static class.
+pub const JSON: u32 = 22;

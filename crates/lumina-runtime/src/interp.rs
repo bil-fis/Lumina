@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use lumina_lir::{CatchType, Constant, Op, Program, ReturnKind, ValueType, VerifiedChunk};
 
-use crate::error::RuntimeError;
+use crate::error::{RuntimeError, TraceEntry};
 use crate::value::{DelegateInstance, ObjectInstance, Value};
 
 /// A native function implemented by the embedding runtime.
@@ -17,6 +17,8 @@ pub struct Interpreter {
     host_fns: Vec<HostFn>,
     program_args: Vec<String>,
     program: Option<Arc<Program>>,
+    /// Method names of active chunks, outermost first.
+    call_stack: Vec<String>,
 }
 
 impl Interpreter {
@@ -27,6 +29,7 @@ impl Interpreter {
             host_fns: Vec::new(),
             program_args: Vec::new(),
             program: None,
+            call_stack: Vec::new(),
         }
     }
 
@@ -54,6 +57,16 @@ impl Interpreter {
     /// Returns the current program, when executing via `execute_program`.
     pub fn program(&self) -> Option<&Program> {
         self.program.as_deref()
+    }
+
+    /// Returns the current method-level call stack as trace entries.
+    pub fn call_stack_trace(&self) -> Vec<TraceEntry> {
+        self.call_stack
+            .iter()
+            .map(|name| TraceEntry {
+                method_name: name.clone(),
+            })
+            .collect()
     }
 
     /// Writes text to standard output from a host function.
@@ -308,7 +321,25 @@ impl Interpreter {
         }
     }
 
+    /// Runs a chunk, maintaining the method-level call stack for exception traces.
     fn run_chunk(
+        &mut self,
+        program: &Program,
+        verified: &[VerifiedChunk],
+        chunk_idx: u32,
+        args: Vec<Value>,
+    ) -> Result<Value, RuntimeError> {
+        let name = verified
+            .get(chunk_idx as usize)
+            .map(|chunk| chunk.name.clone())
+            .unwrap_or_default();
+        self.call_stack.push(name);
+        let result = self.run_chunk_inner(program, verified, chunk_idx, args);
+        self.call_stack.pop();
+        result
+    }
+
+    fn run_chunk_inner(
         &mut self,
         program: &Program,
         verified: &[VerifiedChunk],
@@ -772,9 +803,10 @@ impl Interpreter {
                             pc,
                         });
                     };
-                    return Err(RuntimeError::Exception(Value::String(Rc::<str>::from(
-                        message.as_ref(),
-                    ))));
+                    return Err(RuntimeError::Exception {
+                        value: Value::String(Rc::<str>::from(message.as_ref())),
+                        trace: self.call_stack_trace(),
+                    });
                 }
                 Op::NewDelegate(chunk_idx) => {
                     push(
@@ -979,7 +1011,10 @@ impl Interpreter {
                         pc = handler;
                         continue;
                     }
-                    return Err(RuntimeError::Exception(value));
+                    return Err(RuntimeError::Exception {
+                        value,
+                        trace: self.call_stack_trace(),
+                    });
                 }
                 Op::CallHost(index) => {
                     let meta = program
@@ -1042,13 +1077,14 @@ impl Interpreter {
                     .is_some_and(|chunk| chunk.return_kind == ReturnKind::Value);
                 Ok(CallOutcome::Return(returns_value.then_some(value)))
             }
-            Err(RuntimeError::Exception(exception)) => {
-                if let Some(handler) = find_handler(caller, pc, &exception, program) {
+            Err(RuntimeError::Exception { value, trace }) => {
+                if let Some(handler) = find_handler(caller, pc, &value, program) {
+                    // A catch starts a new execution path; the old trace is dropped.
                     stack.clear();
-                    stack.push(exception);
+                    stack.push(value);
                     Ok(CallOutcome::Handled(handler))
                 } else {
-                    Err(RuntimeError::Exception(exception))
+                    Err(RuntimeError::Exception { value, trace })
                 }
             }
             Err(error) => Err(error),
