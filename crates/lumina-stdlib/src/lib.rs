@@ -7,5 +7,5 @@ mod host;
 mod registry;
 mod types;
 
-pub use host::host_fns;
+pub use host::{host_fn_by_name, host_fn_table, host_fns};
 pub use registry::inject_builtins;
