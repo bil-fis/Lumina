@@ -1,0 +1,39 @@
+{
+  "name": "lumina",
+  "displayName": "Lumina",
+  "description": "Syntax highlighting for the Lumina programming language",
+  "version": "0.1.0",
+  "publisher": "lumina-lang",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/bil-fis/Lumina"
+  },
+  "engines": {
+    "vscode": "^1.75.0"
+  },
+  "categories": ["Programming Languages"],
+  "contributes": {
+    "languages": [
+      {
+        "id": "lumina",
+        "aliases": ["Lumina", "lumina"],
+        "extensions": [".lu"],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "lumina",
+        "scopeName": "source.lumina",
+        "path": "./syntaxes/lumina.tmLanguage.json"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "lumina",
+        "path": "./snippets/lumina.json"
+      }
+    ]
+  }
+}

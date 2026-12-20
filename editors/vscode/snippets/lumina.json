@@ -1,0 +1,181 @@
+{
+  "Function": {
+    "prefix": "fn",
+    "body": [
+      "${1:public} fn ${2:Name}(${3:param}: ${4:int}) -> ${5:int} {",
+      "\t$0",
+      "}"
+    ],
+    "description": "Function declaration"
+  },
+  "Class": {
+    "prefix": "class",
+    "body": [
+      "${1:public} class ${2:Name} {",
+      "\tprivate var ${3:field}: ${4:int};",
+      "",
+      "\tfn _init() {",
+      "\t\t$0",
+      "\t}",
+      "}"
+    ],
+    "description": "Class declaration"
+  },
+  "Interface": {
+    "prefix": "interface",
+    "body": [
+      "${1:public} class ${2:IName}: Interface {",
+      "\tfn ${3:Method}() -> ${4:void};",
+      "\t$0",
+      "}"
+    ],
+    "description": "Interface declaration"
+  },
+  "Struct": {
+    "prefix": "struct",
+    "body": [
+      "${1:public} struct ${2:Name} {",
+      "\t${3:var} ${4:x}: ${5:int};",
+      "\t$0",
+      "}"
+    ],
+    "description": "Struct declaration"
+  },
+  "Enum": {
+    "prefix": "enum",
+    "body": [
+      "${1:public} enum ${2:Name} {",
+      "\t${3:A}, ${4:B}, ${5:C}",
+      "}"
+    ],
+    "description": "Enum declaration"
+  },
+  "Property": {
+    "prefix": "prop",
+    "body": [
+      "${1:public} prop ${2:Name}: ${3:int} {",
+      "\tget { return this._${4:name}; }",
+      "\tset(v) { this._${4:name} = v; }",
+      "}"
+    ],
+    "description": "Property with getter/setter"
+  },
+  "Constructor": {
+    "prefix": "ctor",
+    "body": [
+      "fn _init(${1:param}: ${2:int}) {",
+      "\t$0",
+      "}"
+    ],
+    "description": "Constructor"
+  },
+  "if": {
+    "prefix": "if",
+    "body": [
+      "if (${1:cond}) {",
+      "\t$0",
+      "}"
+    ],
+    "description": "If statement"
+  },
+  "ifelse": {
+    "prefix": "ifelse",
+    "body": [
+      "if (${1:cond}) {",
+      "\t$2",
+      "} else {",
+      "\t$0",
+      "}"
+    ],
+    "description": "If-else statement"
+  },
+  "for": {
+    "prefix": "for",
+    "body": [
+      "for (var int ${1:i} = 0; ${1:i} < ${2:n}; ${1:i} = ${1:i} + 1) {",
+      "\t$0",
+      "}"
+    ],
+    "description": "C-style for loop"
+  },
+  "forin": {
+    "prefix": "forin",
+    "body": [
+      "for (var ${1:int} ${2:item} in ${3:items}) {",
+      "\t$0",
+      "}"
+    ],
+    "description": "For-in loop"
+  },
+  "while": {
+    "prefix": "while",
+    "body": [
+      "while (${1:cond}) {",
+      "\t$0",
+      "}"
+    ],
+    "description": "While statement"
+  },
+  "switch": {
+    "prefix": "switch",
+    "body": [
+      "switch (${1:value}) {",
+      "\tcase ${2:0}:",
+      "\t\treturn ${3:\"zero\"};",
+      "\tdefault:",
+      "\t\treturn ${4:\"unknown\"};",
+      "}"
+    ],
+    "description": "Switch statement"
+  },
+  "try": {
+    "prefix": "try",
+    "body": [
+      "try {",
+      "\t$1",
+      "} catch (e: Exception) {",
+      "\t$2",
+      "} finally {",
+      "\t$0",
+      "}"
+    ],
+    "description": "Try-catch-finally"
+  },
+  "doc": {
+    "prefix": "doc",
+    "body": [
+      "/// *docs",
+      "/// ${1:Description}",
+      "/// param[${2:name}]: ${3:description}",
+      "/// return: ${4:description}",
+      "/// docs*"
+    ],
+    "description": "Documentation comment block"
+  },
+  "main": {
+    "prefix": "main",
+    "body": [
+      "public class Program {",
+      "\tpublic static fn Main() -> int {",
+      "\t\t$0",
+      "\t\treturn 0;",
+      "\t}",
+      "}"
+    ],
+    "description": "Program entry point"
+  },
+  "namespace": {
+    "prefix": "namespace",
+    "body": [
+      "namespace ${1:Lumina}.${2:Example};"
+    ],
+    "description": "Namespace declaration"
+  },
+  "import": {
+    "prefix": "import",
+    "body": [
+      "import ${1:System.IO};"
+    ],
+    "description": "Import statement"
+  }
+}
