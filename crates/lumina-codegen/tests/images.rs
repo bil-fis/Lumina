@@ -10,6 +10,7 @@ fn empty_program() -> Program {
         fields: Vec::new(),
         methods: Vec::new(),
         host_functions: Vec::new(),
+        type_init_chunks: Vec::new(),
     }
 }
 

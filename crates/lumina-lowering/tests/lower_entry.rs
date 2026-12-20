@@ -33,6 +33,7 @@ fn program(methods: Vec<LirMethod>) -> Program {
         fields: Vec::new(),
         methods,
         host_functions: Vec::new(),
+        type_init_chunks: Vec::new(),
     }
 }
 

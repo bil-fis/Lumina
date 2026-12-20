@@ -378,7 +378,16 @@ fn register_type(
     };
     insert_namespace_type(&mut table.root, current_ns, id);
     table.types.push(info);
-    table.name_to_ty.insert(full, decl.sem_ty(id));
+    let sem_ty = decl.sem_ty(id);
+    // Register both the fully qualified name and the short name. Code inside
+    // a namespace refers to sibling types by short name (`P.counter`), so the
+    // short alias must resolve for `expr_as_ty_id` / `check_path_expr`.
+    // Never overwrite an existing binding (e.g. a built-in or another type).
+    table
+        .name_to_ty
+        .entry(decl.name().name.clone())
+        .or_insert_with(|| sem_ty.clone());
+    table.name_to_ty.insert(full, sem_ty);
 }
 
 fn insert_namespace_type(root: &mut NamespaceNode, ns: &[Ident], id: TypeId) {
@@ -545,6 +554,20 @@ fn collect_decl_members(
                     name: method_flat_name(&method.name),
                     index_in_type,
                 });
+                // `@implicit static fn FromX(v: X) -> Target` registers a
+                // user-defined conversion from X to Target.
+                if method.annotations.iter().any(|annotation| {
+                    annotation
+                        .name
+                        .segments
+                        .first()
+                        .is_some_and(|segment| segment.name == "implicit")
+                }) && param_types.len() == 1 && !has_error && !ret.is_error()
+                {
+                    table
+                        .implicit_conversions
+                        .insert((param_types[0].clone(), ret.clone()), flat_index);
+                }
                 bucket.push(crate::table::MethodInfo {
                     declaring_ty: id,
                     flat_index,

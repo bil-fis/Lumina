@@ -161,6 +161,7 @@ mod tests {
                     returns_value: false,
                 })
                 .collect(),
+            type_init_chunks: Vec::new(),
         }
     }
 

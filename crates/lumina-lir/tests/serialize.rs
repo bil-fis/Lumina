@@ -23,6 +23,7 @@ fn program(ops: Vec<Op>) -> Program {
         fields: Vec::new(),
         methods: Vec::new(),
         host_functions: Vec::new(),
+        type_init_chunks: Vec::new(),
     }
 }
 
@@ -35,6 +36,7 @@ fn test_serialize_empty_program() {
         fields: Vec::new(),
         methods: Vec::new(),
         host_functions: Vec::new(),
+        type_init_chunks: Vec::new(),
     };
     let blob = serialize_program(&empty).expect("serialize should succeed");
     assert_eq!(&blob[0..4], &MAGIC);
@@ -79,6 +81,30 @@ fn test_deserialize_bad_version() {
     assert!(matches!(
         error,
         SerializeError::UnsupportedVersion { got: 99, .. }
+    ));
+}
+
+#[test]
+fn test_serialize_version_2() {
+    assert_eq!(CURRENT_FORMAT_VERSION, 2);
+    let blob = serialize_program(&program(vec![Op::RetVoid])).unwrap();
+    assert_eq!(
+        u32::from_le_bytes(blob[4..8].try_into().unwrap()),
+        2
+    );
+}
+
+#[test]
+fn test_deserialize_v1_rejected() {
+    let mut blob = serialize_program(&program(vec![Op::RetVoid])).unwrap();
+    blob[4..8].copy_from_slice(&1u32.to_le_bytes());
+    let split = blob.len() - 4;
+    let checksum = crc32fast::hash(&blob[..split]);
+    blob[split..].copy_from_slice(&checksum.to_le_bytes());
+    let error = deserialize_program(&blob).unwrap_err();
+    assert!(matches!(
+        error,
+        SerializeError::UnsupportedVersion { got: 1, max: 2 }
     ));
 }
 

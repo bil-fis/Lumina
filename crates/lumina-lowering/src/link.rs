@@ -42,6 +42,7 @@ pub fn build_program_metadata(
         fields: Vec::new(),
         methods: Vec::new(),
         host_functions,
+        type_init_chunks: Vec::new(),
     };
 
     for (index, info) in table.types.iter().enumerate() {

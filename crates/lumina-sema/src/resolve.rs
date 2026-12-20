@@ -65,7 +65,7 @@ fn resolve_named(
     let name = &name.name;
 
     if ctx.current_generics.iter().any(|param| param.name == *name) {
-        return SemTy::Error;
+        return SemTy::GenericParam(name.to_owned());
     }
 
     if let Some(builtin) = SymbolTable::builtin(name) {
@@ -85,6 +85,17 @@ fn resolve_named(
 
     if let Some((id, full_name)) = full_name {
         let _ = full_name;
+        let is_injected_collection = table
+            .types
+            .get(id.0 as usize)
+            .is_some_and(|info| info.full_name.starts_with("Lumina.Generic."));
+        if !generic_args.is_empty() && !is_injected_collection {
+            let args = generic_args
+                .iter()
+                .map(|arg| resolve_type_ref(arg, ctx, table, diags))
+                .collect();
+            return SemTy::GenericInstance(id, args);
+        }
         return sem_ty_of(id, table);
     }
 

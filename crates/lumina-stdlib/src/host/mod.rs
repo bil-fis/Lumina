@@ -3,7 +3,9 @@
 mod collections;
 mod console;
 mod datetime;
+mod compare;
 mod environment;
+mod exception;
 mod io;
 mod json;
 mod math;
@@ -170,5 +172,17 @@ pub fn host_fns() -> Vec<HostFn> {
         json::host_json_get_array as HostFn,
         json::host_json_set as HostFn,
         json::host_json_type_of as HostFn,
+        // Exception types
+        exception::host_exception_init_default as HostFn,
+        exception::host_exception_init_string as HostFn,
+        exception::host_exception_get_message as HostFn,
+        // Primitive CompareTo (host indices 128..=134)
+        compare::host_int32_compareto as HostFn,
+        compare::host_int64_compareto as HostFn,
+        compare::host_float32_compareto as HostFn,
+        compare::host_float64_compareto as HostFn,
+        compare::host_bool_compareto as HostFn,
+        compare::host_char_compareto as HostFn,
+        compare::host_string_compareto as HostFn,
     ]
 }

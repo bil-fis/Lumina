@@ -15,13 +15,19 @@ pub fn sem_ty_to_value_type(ty: &SemTy, span: Span) -> Result<ValueType, Diagnos
         SemTy::Double => ValueType::Double,
         SemTy::Char => ValueType::Char,
         SemTy::String => ValueType::String,
+        // A range value is represented as a 3-element array at runtime.
+        SemTy::Range => ValueType::Object,
+        // Until monomorphization, an instantiated generic type maps to its
+        // base type so `new Box<int>(..)` can construct the generic class.
+        SemTy::GenericInstance(id, _) => ValueType::Type(id.0),
+        SemTy::GenericParam(_) => ValueType::Object,
         SemTy::Object => ValueType::Object,
         SemTy::Nullable(inner) => return sem_ty_to_value_type(inner, span),
         SemTy::Class(id) | SemTy::Struct(id) | SemTy::Enum(id) | SemTy::Interface(id) => {
             ValueType::Type(id.0)
         }
         SemTy::Array(_) | SemTy::Function { .. } | SemTy::Tuple(_) => ValueType::Object,
-        SemTy::Void | SemTy::Null | SemTy::Range | SemTy::Error => {
+        SemTy::Void | SemTy::Null | SemTy::Error => {
             return Err(mapping_error(span, ty));
         }
     };

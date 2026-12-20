@@ -46,3 +46,20 @@ pub const TYPE: u32 = 20;
 pub const RANDOM: u32 = 21;
 /// Type identifier offset of the top-level `Json` static class.
 pub const JSON: u32 = 22;
+/// Type identifier offset of `System.Exception`.
+pub const EXCEPTION: u32 = 23;
+/// Type identifier offset of `System.DivideByZeroException`.
+pub const DIVIDE_BY_ZERO_EXCEPTION: u32 = 24;
+/// Type identifier offset of `System.NullReferenceException`.
+pub const NULL_REFERENCE_EXCEPTION: u32 = 25;
+/// Type identifier offset of `System.LuminaException`.
+pub const LUMINA_EXCEPTION: u32 = 26;
+/// Type identifier offset of `System.AssertionError`.
+pub const ASSERTION_ERROR: u32 = 27;
+/// Type identifier offsets of primitive wrapper types (for virtual methods such as `CompareTo`).
+pub const INT32: u32 = 28;
+pub const INT64: u32 = 29;
+pub const FLOAT32: u32 = 30;
+pub const FLOAT64: u32 = 31;
+pub const BOOL_TYPE: u32 = 32;
+pub const CHAR_TYPE: u32 = 33;

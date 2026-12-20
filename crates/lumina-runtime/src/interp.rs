@@ -1,4 +1,5 @@
 use std::cell::RefCell;
+use std::collections::HashSet;
 use std::cmp::Ordering;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -19,6 +20,32 @@ pub struct Interpreter {
     program: Option<Arc<Program>>,
     /// Method names of active chunks, outermost first.
     call_stack: Vec<String>,
+    /// Types whose static initializer has already run.
+    initialized_types: HashSet<u32>,
+}
+
+/// Ensures a type's static initializer has run, at most once per type.
+/// The type is marked initialized *before* running its chunk to avoid
+/// infinite recursion when two types' initializers reference each other.
+fn ensure_type_initialized(
+    interp: &mut Interpreter,
+    program: &Program,
+    verified: &[VerifiedChunk],
+    type_idx: u32,
+) -> Result<(), RuntimeError> {
+    if interp.initialized_types.contains(&type_idx) {
+        return Ok(());
+    }
+    interp.initialized_types.insert(type_idx);
+    if let Some(init_chunk) = program
+        .type_init_chunks
+        .get(type_idx as usize)
+        .copied()
+        .flatten()
+    {
+        interp.run_chunk(program, verified, init_chunk, Vec::new())?;
+    }
+    Ok(())
 }
 
 impl Interpreter {
@@ -30,6 +57,7 @@ impl Interpreter {
             program_args: Vec::new(),
             program: None,
             call_stack: Vec::new(),
+            initialized_types: HashSet::new(),
         }
     }
 
@@ -415,6 +443,7 @@ impl Interpreter {
                     *slot = value;
                 }
                 Op::NewObj(type_idx) => {
+                    ensure_type_initialized(self, program, verified, type_idx)?;
                     let type_info = program
                         .types
                         .get(type_idx as usize)
@@ -477,6 +506,7 @@ impl Interpreter {
                     if !field.is_static {
                         return Err(RuntimeError::InvalidFieldIdx(field_idx));
                     }
+                    ensure_type_initialized(self, program, verified, field.declaring_type)?;
                     let value = self
                         .statics
                         .get(field_idx as usize)
@@ -493,6 +523,7 @@ impl Interpreter {
                     if !field.is_static {
                         return Err(RuntimeError::InvalidFieldIdx(field_idx));
                     }
+                    ensure_type_initialized(self, program, verified, field.declaring_type)?;
                     if self.statics.len() <= field_idx as usize {
                         self.statics.resize(field_idx as usize + 1, None);
                     }
@@ -503,6 +534,9 @@ impl Interpreter {
                         .methods
                         .get(method_idx as usize)
                         .ok_or(RuntimeError::InvalidMethodIdx(method_idx))?;
+                    if method.is_static {
+                        ensure_type_initialized(self, program, verified, method.declaring_type)?;
+                    }
                     let pop_count = method.arg_count as usize + usize::from(!method.is_static);
                     if stack.len() < pop_count {
                         return Err(RuntimeError::StackUnderflow);

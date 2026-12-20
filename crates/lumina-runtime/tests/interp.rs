@@ -38,6 +38,7 @@ fn run(
         fields: Vec::new(),
         methods: Vec::new(),
         host_functions: Vec::new(),
+        type_init_chunks: Vec::new(),
     };
     let verified = verify(&program).expect("chunk should verify");
     Interpreter::new().execute(&verified[0], args)
@@ -304,6 +305,7 @@ fn make_program(
         fields,
         methods,
         host_functions: Vec::new(),
+        type_init_chunks: Vec::new(),
     }
 }
 

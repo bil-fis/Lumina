@@ -22,6 +22,7 @@ fn sample_program() -> Program {
         fields: Vec::new(),
         methods: Vec::new(),
         host_functions: Vec::new(),
+        type_init_chunks: Vec::new(),
     };
     for index in 0..3 {
         program.types.push(LirTypeInfo {

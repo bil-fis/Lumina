@@ -16,6 +16,8 @@ pub struct SymbolTable {
     pub name_to_ty: HashMap<String, SemTy>,
     /// Flat list of all collected methods in declaration order.
     pub flat_methods: Vec<FlatMethod>,
+    /// User-defined `@implicit` conversions: (source type, target type) -> flat method index.
+    pub implicit_conversions: HashMap<(SemTy, SemTy), u32>,
 }
 
 /// Stable handle to one collected method.
@@ -76,6 +78,7 @@ impl SymbolTable {
             root: NamespaceNode::new(String::new()),
             name_to_ty: HashMap::new(),
             flat_methods: Vec::new(),
+            implicit_conversions: HashMap::new(),
         };
         for (name, ty) in builtin_aliases() {
             table.name_to_ty.insert(name.to_owned(), ty);
@@ -129,6 +132,8 @@ fn builtin_aliases() -> Vec<(&'static str, SemTy)> {
         ("void", SemTy::Void),
         ("Array", SemTy::Array(Box::new(SemTy::Error))),
         ("array", SemTy::Array(Box::new(SemTy::Error))),
+        ("Range", SemTy::Range),
+        ("range", SemTy::Range),
     ]
 }
 

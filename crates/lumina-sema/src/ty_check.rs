@@ -200,6 +200,23 @@ fn check_type_members(
                     resolved_method_refs,
                 );
             }
+            ClassMember::Field(field) => {
+                if let Some(initializer) = &field.initializer {
+                    check_field_initializer(
+                        field,
+                        initializer,
+                        id,
+                        &info,
+                        table,
+                        diags,
+                        resolved_calls,
+                        resolved_members,
+                        resolved_consts,
+                        expr_types,
+                        resolved_method_refs,
+                    );
+                }
+            }
             ClassMember::Property(property) => {
                 check_property_body(
                     property,
@@ -216,6 +233,57 @@ fn check_type_members(
             }
             _ => {}
         }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn check_field_initializer(
+    field: &FieldDecl,
+    initializer: &Expr,
+    id: TypeId,
+    info: &TypeInfo,
+    table: &SymbolTable,
+    diags: &mut Vec<Diagnostic>,
+    resolved_calls: &mut HashMap<Span, MethodHandle>,
+    resolved_members: &mut HashMap<Span, MemberHandle>,
+    resolved_consts: &mut HashMap<Span, ConstValue>,
+    expr_types: &mut HashMap<Span, SemTy>,
+    resolved_method_refs: &mut HashMap<Span, MethodHandle>,
+) {
+    let ctx = ResolveCtx {
+        current_ns: &info.parent_ns,
+        current_generics: &info.generics,
+    };
+    let declared_ty = resolve_type_ref(&field.ty, &ctx, table, diags);
+    // Field initializers run in a static context (no `this`). Using a method
+    // context with `this_ty = None` lets `TypeName.field` resolve and records
+    // member handles into `resolved_members` for lowering.
+    let mut fn_ctx = new_fn_ctx(
+        declared_ty.clone(),
+        None,
+        info,
+        id,
+        table,
+        diags,
+        resolved_calls,
+        resolved_members,
+        resolved_consts,
+        expr_types,
+        resolved_method_refs,
+    );
+    let init_ty = fn_ctx.check_expr(initializer);
+    if !init_ty.is_error()
+        && !declared_ty.is_error()
+        && !is_implicitly_convertible(&init_ty, &declared_ty, table)
+    {
+        fn_ctx.error(
+            "LUM0304",
+            format!(
+                "field initializer type mismatch: expected {:?}, got {:?}",
+                declared_ty, init_ty
+            ),
+            initializer.span(),
+        );
     }
 }
 
@@ -676,9 +744,10 @@ impl<'a> FnCtx<'a> {
                 match value.op {
                     UnaryOp::Neg if operand.is_numeric() || operand.is_error() => operand,
                     UnaryOp::Neg => {
-                        if let Some(ret) =
+                        if let Some((ret, handle)) =
                             operator_return(self.table, &operand, OperatorKind::UnaryMinus, 1)
                         {
+                            self.resolved_calls.insert(value.span, handle);
                             ret
                         } else if type_id_of(&operand).is_some() {
                             operand
@@ -1099,7 +1168,8 @@ impl<'a> FnCtx<'a> {
                     return promoted;
                 }
                 if let Some(kind) = binary_operator_kind(&value.op) {
-                    if let Some(ret) = operator_return(self.table, &lhs, kind, 2) {
+                    if let Some((ret, handle)) = operator_return(self.table, &lhs, kind, 2) {
+                        self.resolved_calls.insert(value.span, handle);
                         return ret;
                     }
                     if type_id_of(&lhs).is_some() || type_id_of(&rhs).is_some() {
@@ -1115,6 +1185,16 @@ impl<'a> FnCtx<'a> {
             | BinaryOp::Gt
             | BinaryOp::Le
             | BinaryOp::Ge => {
+                if let Some(kind) = binary_operator_kind(&value.op) {
+                    for operand in [&lhs, &rhs] {
+                        if let Some((ret, handle)) =
+                            operator_return(self.table, operand, kind.clone(), 2)
+                        {
+                            self.resolved_calls.insert(value.span, handle);
+                            return ret;
+                        }
+                    }
+                }
                 if type_id_of(&lhs).is_some() || type_id_of(&rhs).is_some() {
                     return SemTy::Bool;
                 }
@@ -1330,17 +1410,9 @@ impl<'a> FnCtx<'a> {
                         return SemTy::Int;
                     }
                 }
-                // Built-in `string` resolves to the injected System.String class,
-                // so its registered instance methods (ToUpper/ToLower/Substring) can dispatch.
-                let obj_ty = if obj_ty == SemTy::String {
-                    self.table
-                        .name_to_ty
-                        .get("String")
-                        .cloned()
-                        .unwrap_or(obj_ty)
-                } else {
-                    obj_ty
-                };
+                // Primitive types resolve to injected wrapper TypeInfos so their
+                // registered virtual methods (e.g. CompareTo) can dispatch.
+                let obj_ty = primitive_wrapper_ty(&obj_ty, self.table).unwrap_or(obj_ty);
                 if let Some(id) = type_id_of(&obj_ty) {
                     self.call_method(id, &member.name.name, &args, value.span)
                 } else if obj_ty == SemTy::Object {
@@ -1412,7 +1484,11 @@ impl<'a> FnCtx<'a> {
         if ty.is_error() {
             return SemTy::Error;
         }
-        if let Some(id) = type_id_of(&ty) {
+        let ctor_type_id = type_id_of(&ty).or(match &ty {
+            SemTy::GenericInstance(id, _) => Some(*id),
+            _ => None,
+        });
+        if let Some(id) = ctor_type_id {
             let constructors = collect_methods_by_name(self.table, id, "Constructor");
             if constructors.is_empty() {
                 if !arg_tys.is_empty() {
@@ -1552,8 +1628,29 @@ fn expr_as_ty_id(expr: &Expr, table: &SymbolTable) -> Option<TypeId> {
     type_id_of(table.name_to_ty.get(short)?)
 }
 
+/// Maps a primitive semantic type to its injected wrapper class so virtual
+/// methods such as `CompareTo` can be resolved on literal receivers.
+fn primitive_wrapper_ty(ty: &SemTy, table: &SymbolTable) -> Option<SemTy> {
+    let key = match ty {
+        SemTy::Int => "System.Int32",
+        SemTy::Long => "System.Int64",
+        SemTy::Float => "System.Float32",
+        SemTy::Double => "System.Float64",
+        SemTy::Bool => "System.Boolean",
+        SemTy::Char => "System.Char",
+        SemTy::String => "String",
+        _ => return None,
+    };
+    table.name_to_ty.get(key).cloned()
+}
+
 /// Returns the element/value type produced by indexing an injected collection.
 fn collection_index_ty(table: &crate::table::SymbolTable, ty: &SemTy) -> Option<SemTy> {
+    // A generic parameter may be instantiated to a collection; defer the
+    // element type until monomorphization instead of rejecting the index.
+    if matches!(ty, SemTy::GenericParam(_) | SemTy::GenericInstance(_, _)) {
+        return Some(SemTy::Object);
+    }
     let id = type_id_of(ty)?;
     let info = table.types.get(id.0 as usize)?;
     match info.full_name.as_str() {
@@ -1602,7 +1699,7 @@ fn operator_return(
     ty: &SemTy,
     kind: OperatorKind,
     arity: usize,
-) -> Option<SemTy> {
+) -> Option<(SemTy, MethodHandle)> {
     let id = type_id_of(ty)?;
     let methods = collect_class_methods(table, id);
     methods
@@ -1611,7 +1708,14 @@ fn operator_return(
             matches!(&method.name, MethodName::Operator(actual) if format!("{actual:?}") == format!("{kind:?}"))
                 && method.params.len() == arity
         })
-        .map(|method| method.ret.clone())
+        .map(|method| {
+            (
+                method.ret.clone(),
+                MethodHandle {
+                    flat_index: method.flat_index,
+                },
+            )
+        })
 }
 
 fn is_assignable(src: &SemTy, dst: &SemTy, table: &SymbolTable) -> bool {

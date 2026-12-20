@@ -25,6 +25,7 @@ fn program(ops: Vec<Op>, metas: Vec<HostFnMeta>, return_kind: ReturnKind) -> Pro
         fields: Vec::new(),
         methods: Vec::new(),
         host_functions: metas,
+        type_init_chunks: Vec::new(),
     }
 }
 

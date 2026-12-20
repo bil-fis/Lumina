@@ -26,7 +26,11 @@ pub fn check_generic_constraints(table: &SymbolTable, diags: &mut Vec<Diagnostic
 
 fn is_invalid_constraint(ty: &SemTy) -> bool {
     match ty {
-        SemTy::Error | SemTy::Object | SemTy::Interface(_) => false,
+        SemTy::Error
+        | SemTy::Object
+        | SemTy::Interface(_)
+        | SemTy::GenericParam(_)
+        | SemTy::GenericInstance(_, _) => false,
         SemTy::Class(_)
         | SemTy::Struct(_)
         | SemTy::Enum(_)

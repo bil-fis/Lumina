@@ -98,7 +98,9 @@ pub fn lower_program(
     let file_ns = ns_path.clone();
     let mut pending_lambdas: Vec<PendingLambda> = Vec::new();
     let mut lambda_counter = 0u32;
+    let mut pending_delegates: Vec<(u32, u32, u32)> = Vec::new();
     lower_items(
+        &mut pending_delegates,
         &file.items,
         &mut ns_path,
         &file_ns,
@@ -155,6 +157,78 @@ pub fn lower_program(
         }
     }
 
+    // Generate per-type static initializer chunks from field initializers.
+    // These run on first use of each type (see `ensure_type_initialized`).
+    let mut static_types = collect_static_field_initializers(
+        &file.items,
+        &mut ns_path.clone(),
+        &file_ns,
+        table,
+    );
+    let mut type_init_chunks = vec![None; program.types.len()];
+    for (type_id, inits) in static_types.drain(..) {
+        if type_id.0 as usize >= type_init_chunks.len() {
+            continue;
+        }
+        let chunk_idx = program.chunks.len() as u32;
+        let type_name = program.types[type_id.0 as usize].name.clone();
+        // A static constructor (`static fn C()`) is emitted as a StaticCtor
+        // method during method lowering. Call it from this type's init chunk
+        // after field initializers, preserving C#-style .cctor semantics.
+        let ctor_method = program
+            .methods
+            .iter()
+            .position(|method| {
+                method.name == type_name
+                    && method.is_static
+                    && method.declaring_type == type_id.0
+            })
+            .map(|index| index as u32);
+        let chunk = {
+            let mut lowerer = MethodLowerer::new(
+                table,
+                &mut diags,
+                &mut program,
+                resolved_calls,
+                resolved_members,
+                resolved_consts,
+                expr_types,
+                resolved_method_refs,
+                &mut pending_lambdas,
+                &mut lambda_counter,
+                &types_snapshot,
+                &fields_snapshot,
+                &methods_snapshot,
+            );
+            if lowerer.lower_static_init(&type_name, &inits, ctor_method) {
+                Some(lowerer.chunk)
+            } else {
+                None
+            }
+        };
+        if let Some(chunk) = chunk {
+            program.chunks.push(chunk);
+            type_init_chunks[type_id.0 as usize] = Some(chunk_idx);
+        }
+    }
+    program.type_init_chunks = type_init_chunks;
+
+    // Patch method references to methods lowered later in declaration order.
+    for (chunk_idx, op_index, flat_index) in &pending_delegates {
+        if let (Some(chunk), Some(target)) = (
+            program.chunks.get_mut(*chunk_idx as usize),
+            program.methods.get(*flat_index as usize),
+        ) {
+            if target.chunk_idx != u32::MAX {
+                if let Some(op) = chunk.ops.get_mut(*op_index as usize) {
+                    if matches!(op, lumina_lir::Op::NewDelegate(index) if *index == u32::MAX) {
+                        *op = lumina_lir::Op::NewDelegate(target.chunk_idx);
+                    }
+                }
+            }
+        }
+    }
+
     if let Ok(entry) = find_entry(&program, table) {
         program.entry = Some(entry);
     }
@@ -164,6 +238,7 @@ pub fn lower_program(
 
 #[allow(clippy::too_many_arguments)]
 fn lower_items(
+    pending_delegates: &mut Vec<(u32, u32, u32)>,
     items: &[Item],
     ns_path: &mut Vec<Ident>,
     file_ns: &[Ident],
@@ -184,6 +259,7 @@ fn lower_items(
     for item in items {
         match item {
             Item::Class(class) => lower_class(
+                pending_delegates,
                 class,
                 ns_path,
                 table,
@@ -201,6 +277,7 @@ fn lower_items(
                 program_methods,
             ),
             Item::Struct(value) => lower_struct(
+                pending_delegates,
                 value,
                 ns_path,
                 table,
@@ -230,6 +307,7 @@ fn lower_items(
                     ns_path.extend(block.path.iter().cloned());
                 }
                 lower_items(
+                    pending_delegates,
                     &block.items,
                     ns_path,
                     file_ns,
@@ -256,6 +334,7 @@ fn lower_items(
 
 #[allow(clippy::too_many_arguments)]
 fn lower_class(
+    pending_delegates: &mut Vec<(u32, u32, u32)>,
     class: &ClassDecl,
     ns_path: &[Ident],
     table: &SymbolTable,
@@ -315,6 +394,7 @@ fn lower_class(
                 resolved_method_refs,
                 pending_lambdas,
                 lambda_counter,
+                pending_delegates,
                 program_types,
                 program_fields,
                 program_methods,
@@ -325,6 +405,7 @@ fn lower_class(
 
 #[allow(clippy::too_many_arguments)]
 fn lower_struct(
+    pending_delegates: &mut Vec<(u32, u32, u32)>,
     value: &StructDecl,
     ns_path: &[Ident],
     table: &SymbolTable,
@@ -384,6 +465,7 @@ fn lower_struct(
                 resolved_method_refs,
                 pending_lambdas,
                 lambda_counter,
+                pending_delegates,
                 program_types,
                 program_fields,
                 program_methods,
@@ -409,6 +491,7 @@ fn lower_one(
     resolved_method_refs: &HashMap<Span, MethodHandle>,
     pending_lambdas: &mut Vec<PendingLambda>,
     lambda_counter: &mut u32,
+    pending_delegates: &mut Vec<(u32, u32, u32)>,
     program_types: &[LirTypeInfo],
     program_fields: &[LirField],
     program_methods: &[LirMethod],
@@ -460,10 +543,13 @@ fn lower_one(
         lowerer.property_initializers = property_initializers;
         let ok = lowerer.lower_method(class_name, method, class_id, ns_path);
         lowerer.chunk.id = chunk_idx;
-        (ok, lowerer.chunk)
+        (ok, lowerer.chunk, lowerer.pending_delegates)
     };
     if chunk.0 {
-        program.chunks[chunk_idx as usize] = chunk.1;
+        program.chunks[chunk_idx as usize] = chunk.1.clone();
+        for (op_index, flat_index) in chunk.2 {
+            pending_delegates.push((chunk_idx, op_index, flat_index));
+        }
         if let Some(index) = flat_index {
             if let Some(target) = program.methods.get_mut(index) {
                 target.chunk_idx = chunk_idx;
@@ -598,6 +684,82 @@ fn collect_property_initializers(
             ) {
                 if let Some(field_idx) = property_info.backing_field_idx {
                     result.push((field_idx, initializer.clone()));
+                }
+            }
+        }
+    }
+    result
+}
+
+/// Collects static field initializer expressions per type from the AST.
+/// Returns `(TypeId, Vec<(global_field_idx, initializer)>)` in declaration order.
+fn collect_static_field_initializers(
+    items: &[Item],
+    ns_path: &mut Vec<Ident>,
+    file_ns: &[Ident],
+    table: &SymbolTable,
+) -> Vec<(TypeId, Vec<(u32, Expr)>)> {
+    let mut result: Vec<(TypeId, Vec<(u32, Expr)>)> = Vec::new();
+    for item in items {
+        match item {
+            Item::Class(class) => {
+                let full_name = full_type_name(ns_path, &class.name.name);
+                if let Some(type_id) = type_id_for(table, &full_name) {
+                    let inits = collect_static_inits_from_members(table, type_id, &class.members);
+                    if !inits.is_empty() {
+                        result.push((type_id, inits));
+                    }
+                }
+            }
+            Item::Struct(value) => {
+                let full_name = full_type_name(ns_path, &value.name.name);
+                if let Some(type_id) = type_id_for(table, &full_name) {
+                    let inits = collect_static_inits_from_members(table, type_id, &value.members);
+                    if !inits.is_empty() {
+                        result.push((type_id, inits));
+                    }
+                }
+            }
+            Item::Namespace(block) => {
+                let is_absolute = !file_ns.is_empty()
+                    && block
+                        .path
+                        .first()
+                        .is_some_and(|first| first.name == file_ns[0].name);
+                let saved_len = ns_path.len();
+                if is_absolute {
+                    *ns_path = block.path.clone();
+                } else {
+                    ns_path.extend(block.path.iter().cloned());
+                }
+                result.extend(collect_static_field_initializers(
+                    &block.items, ns_path, file_ns, table,
+                ));
+                ns_path.truncate(saved_len);
+            }
+            Item::Enum(_) | Item::Import(_) => {}
+        }
+    }
+    result
+}
+
+fn collect_static_inits_from_members(
+    table: &SymbolTable,
+    type_id: TypeId,
+    members: &[ClassMember],
+) -> Vec<(u32, Expr)> {
+    let Some(info) = table.types.get(type_id.0 as usize) else {
+        return Vec::new();
+    };
+    let mut result = Vec::new();
+    for member in members {
+        if let ClassMember::Field(field) = member {
+            if field.is_static {
+                if let (Some(initializer), Some(field_info)) = (
+                    &field.initializer,
+                    info.members.fields.get(&field.name.name),
+                ) {
+                    result.push((field_info.global_field_idx, initializer.clone()));
                 }
             }
         }

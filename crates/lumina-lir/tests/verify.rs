@@ -12,6 +12,7 @@ fn program(ops: Vec<Op>) -> Program {
         fields: Vec::new(),
         methods: Vec::new(),
         host_functions: Vec::new(),
+        type_init_chunks: Vec::new(),
     }
 }
 

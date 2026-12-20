@@ -29,6 +29,9 @@ pub struct Program {
     pub methods: Vec<LirMethod>,
     /// Metadata for host functions, indexed by `Op::CallHost`.
     pub host_functions: Vec<HostFnMeta>,
+    /// Per-type static initialization chunk index (index = TypeId).
+    /// `None` means the type has no static initializer.
+    pub type_init_chunks: Vec<Option<u32>>,
 }
 
 /// Metadata for one host function implemented by the embedding runtime.

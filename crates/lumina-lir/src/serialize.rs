@@ -8,7 +8,8 @@ use crate::Program;
 /// Magic bytes at the start of every `.lumina` blob.
 pub const MAGIC: [u8; 4] = *b"LUMI";
 /// Current `.lumina` format version.
-pub const CURRENT_FORMAT_VERSION: u32 = 1;
+/// Version 2 added per-type static initialization chunks.
+pub const CURRENT_FORMAT_VERSION: u32 = 2;
 
 const HEADER_LEN: usize = 16;
 const TRAILER_LEN: usize = 4;
@@ -92,7 +93,9 @@ pub fn deserialize_program(bytes: &[u8]) -> Result<Program, SerializeError> {
     }
 
     let version = u32::from_le_bytes(bytes[4..8].try_into().expect("slice length checked"));
-    if version > CURRENT_FORMAT_VERSION {
+    // Format changes are not backward compatible (alpha has no compatibility
+    // promise), so reject every version except the current one.
+    if version != CURRENT_FORMAT_VERSION {
         return Err(SerializeError::UnsupportedVersion {
             got: version,
             max: CURRENT_FORMAT_VERSION,

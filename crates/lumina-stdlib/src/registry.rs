@@ -10,8 +10,10 @@ use lumina_sema::{
 };
 
 use crate::types::{
-    CONSOLE, DATETIME, ENVIRONMENT, INTPTR, IO_DIR, IO_FILE, IO_PATH, JSON, LIST, MAP, MATH,
-    OBJECT, QUEUE, RANDOM, RECTANGLE, SET, STACK, STOPWATCH, STRING, TEXT, TIME, TIMESPAN, TYPE,
+    ASSERTION_ERROR, BOOL_TYPE, CHAR_TYPE, CONSOLE, DATETIME, DIVIDE_BY_ZERO_EXCEPTION, ENVIRONMENT,
+    EXCEPTION, FLOAT32, FLOAT64, INTPTR, INT32, INT64, IO_DIR, IO_FILE, IO_PATH, JSON, LIST,
+    LUMINA_EXCEPTION, MAP, MATH, NULL_REFERENCE_EXCEPTION, OBJECT, QUEUE, RANDOM, RECTANGLE, SET,
+    STACK, STOPWATCH, STRING, TEXT, TIME, TIMESPAN, TYPE,
 };
 
 fn span() -> Span {
@@ -110,6 +112,42 @@ fn add_constructor(types: &mut [TypeInfo], flat_methods: &mut Vec<FlatMethod>, o
         is_extern: true,
         is_async: false,
         params: Vec::new(),
+        ret: SemTy::Void,
+        generics: Vec::new(),
+        visibility: Visibility::Public,
+        explicit_interface: None,
+        has_body: false,
+        span: span(),
+        flat_index,
+        host_fn_idx: Some(host_idx),
+    });
+}
+
+fn add_string_constructor(
+    types: &mut [TypeInfo],
+    flat_methods: &mut Vec<FlatMethod>,
+    owner: u32,
+    host_idx: u32,
+) {
+    let declaring_ty = TypeId(owner);
+    let bucket = types[owner as usize]
+        .members
+        .methods
+        .entry("_init".to_owned())
+        .or_default();
+    let flat_index = flat_methods.len() as u32;
+    flat_methods.push(FlatMethod {
+        declaring_ty,
+        name: "_init".to_owned(),
+        index_in_type: bucket.len(),
+    });
+    bucket.push(MethodInfo {
+        declaring_ty,
+        name: MethodName::Constructor,
+        is_static: false,
+        is_extern: true,
+        is_async: false,
+        params: vec![(ident("message"), SemTy::String)],
         ret: SemTy::Void,
         generics: Vec::new(),
         visibility: Visibility::Public,
@@ -489,6 +527,101 @@ pub fn inject_builtins(
             *host_idx,
         );
     }
+
+    // Exception hierarchy. Every exception stores its message in object slot 0.
+    let exception_specs: &[(u32, &str, &str, &str)] = &[
+        (EXCEPTION, "Exception", "Exception", "exception"),
+        (DIVIDE_BY_ZERO_EXCEPTION, "DivideByZeroException", "System.DivideByZeroException", "division by zero"),
+        (NULL_REFERENCE_EXCEPTION, "NullReferenceException", "System.NullReferenceException", "null reference"),
+        (LUMINA_EXCEPTION, "LuminaException", "System.LuminaException", "lumina exception"),
+        (ASSERTION_ERROR, "AssertionError", "System.AssertionError", "assertion failed"),
+    ];
+    for (offset, name, full, _default) in exception_specs {
+        let type_id = add_named_type(
+            types,
+            name_to_ty,
+            base + *offset,
+            name,
+            full,
+            TypeKind::Class,
+            &["System"],
+            &[name],
+        );
+        if *offset != EXCEPTION {
+            types[type_id as usize].extends_resolved.push(
+                lumina_sema::ResolvedExtend {
+                    ty: SemTy::Class(TypeId(base + EXCEPTION)),
+                    span: span(),
+                },
+            );
+        }
+        add_constructor(types, flat_methods, type_id, 125);
+        add_string_constructor(types, flat_methods, type_id, 126);
+        let getter = add_method(
+            types,
+            flat_methods,
+            type_id,
+            "get_Message",
+            false,
+            Vec::new(),
+            SemTy::String,
+            127,
+        );
+        add_property(
+            types,
+            type_id,
+            "Message",
+            SemTy::String,
+            Some(getter),
+            None,
+            false,
+        );
+    }
+
+    // Primitive wrapper types carrying virtual methods such as `CompareTo`.
+    // `name_to_ty["int"]` stays `SemTy::Int`; only `System.Int32` etc. map to
+    // these TypeInfos, so sema can resolve `42.CompareTo(..)` via the wrapper.
+    let primitive_specs: &[(u32, &str, &str, SemTy, u32)] = &[
+        (INT32, "Int32", "System.Int32", SemTy::Int, 128),
+        (INT64, "Int64", "System.Int64", SemTy::Long, 129),
+        (FLOAT32, "Float32", "System.Float32", SemTy::Float, 130),
+        (FLOAT64, "Float64", "System.Float64", SemTy::Double, 131),
+        (BOOL_TYPE, "Boolean", "System.Boolean", SemTy::Bool, 132),
+        (CHAR_TYPE, "Char", "System.Char", SemTy::Char, 133),
+    ];
+    for (offset, name, full, param_ty, host_idx) in primitive_specs {
+        let type_id = add_named_type(
+            types,
+            name_to_ty,
+            base + *offset,
+            name,
+            full,
+            TypeKind::Class,
+            &["System"],
+            &[],
+        );
+        add_method(
+            types,
+            flat_methods,
+            type_id,
+            "CompareTo",
+            false,
+            vec![("other", param_ty.clone())],
+            SemTy::Int,
+            *host_idx,
+        );
+    }
+    // String already has a TypeInfo; just add CompareTo.
+    add_method(
+        types,
+        flat_methods,
+        string,
+        "CompareTo",
+        false,
+        vec![("other", SemTy::String)],
+        SemTy::Int,
+        134,
+    );
 }
 
 #[allow(clippy::too_many_arguments)]

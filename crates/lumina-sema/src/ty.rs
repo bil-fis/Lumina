@@ -50,6 +50,10 @@ pub enum SemTy {
     Null,
     /// Type of a range expression such as `0..10`.
     Range,
+    /// An unbound generic parameter (e.g. `T` inside `Box<T>`).
+    GenericParam(String),
+    /// An instantiated generic type (e.g. `Box<int>`).
+    GenericInstance(TypeId, Vec<SemTy>),
     /// Recovery type used when resolution fails.
     Error,
 }
@@ -141,6 +145,19 @@ impl SemTy {
             }
             SemTy::Null => "<null>".to_owned(),
             SemTy::Range => "range".to_owned(),
+            SemTy::GenericParam(name) => name.clone(),
+            SemTy::GenericInstance(id, args) => {
+                let base = table
+                    .types
+                    .get(id.0 as usize)
+                    .map_or_else(|| format!("TypeId({})", id.0), |info| info.name.name.clone());
+                let args = args
+                    .iter()
+                    .map(|ty| ty.display(table))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                format!("{base}<{args}>")
+            }
             SemTy::Error => "<error>".to_owned(),
         }
     }

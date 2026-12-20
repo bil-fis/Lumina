@@ -9,6 +9,11 @@ pub fn is_implicitly_convertible(src: &SemTy, dst: &SemTy, table: &SymbolTable) 
     if src.is_error() || dst.is_error() {
         return true;
     }
+    // An unbound generic parameter is checked against its constraints at
+    // monomorphization time; accept any argument until then.
+    if matches!(src, SemTy::GenericParam(_)) || matches!(dst, SemTy::GenericParam(_)) {
+        return true;
+    }
     if src == dst {
         return true;
     }
@@ -60,6 +65,14 @@ pub fn is_implicitly_convertible(src: &SemTy, dst: &SemTy, table: &SymbolTable) 
 
     // ToString sugar: any primitive converts to string implicitly.
     if matches!(dst, SemTy::String) && is_to_string_source(src) {
+        return true;
+    }
+
+    // User-defined `@implicit` conversions.
+    if table
+        .implicit_conversions
+        .contains_key(&(src.clone(), dst.clone()))
+    {
         return true;
     }
 

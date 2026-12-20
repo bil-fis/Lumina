@@ -331,8 +331,14 @@ impl Parser<'_> {
             }
             CharLiteral => {
                 self.advance();
+                // Remove exactly one quote at each end. `trim_matches` would
+                // also strip the escaped quote in `'\''`, leaving a bare `\`.
+                let inner = raw
+                    .strip_prefix('\'')
+                    .and_then(|text| text.strip_suffix('\''))
+                    .unwrap_or(raw.as_str());
                 Ok(Expr::Char(CharLit {
-                    raw: raw.trim_matches('\'').to_owned(),
+                    raw: inner.to_owned(),
                     span,
                 }))
             }

@@ -111,6 +111,8 @@ pub struct MethodLowerer<'a> {
     pub class_id: Option<TypeId>,
     /// Auto-property initializers to emit in constructors.
     pub property_initializers: Vec<(u32, Expr)>,
+    /// Method references to methods lowered later: (op index, flat method index).
+    pub pending_delegates: Vec<(u32, u32)>,
     /// Whether the current expression is the root of an expression statement.
     pub in_expr_stmt: bool,
     /// LIR type metadata.
@@ -171,6 +173,7 @@ impl<'a> MethodLowerer<'a> {
             lambda_counter,
             class_id: None,
             property_initializers: Vec::new(),
+            pending_delegates: Vec::new(),
             in_expr_stmt: false,
             program_types,
             program_fields,
@@ -468,6 +471,51 @@ impl<'a> MethodLowerer<'a> {
         }
         if !self.failed {
             self.ensure_valid_jump_targets();
+        }
+        !self.failed
+    }
+
+    /// Builds a per-type static initializer chunk from field initializer expressions.
+    /// Each initializer is lowered and stored into its static field slot.
+    pub fn lower_static_init(
+        &mut self,
+        type_name: &str,
+        inits: &[(u32, Expr)],
+        ctor_method: Option<u32>,
+    ) -> bool {
+        self.chunk.name = format!("{type_name}.<static_init>");
+        self.chunk.kind = ChunkKind::StaticCtor;
+        self.chunk.is_static = true;
+        self.chunk.arg_count = 0;
+        self.chunk.return_kind = ReturnKind::Void;
+        self.chunk.ops.clear();
+        self.chunk.constants.clear();
+        self.chunk.locals.clear();
+        self.chunk.max_stack = 0;
+        self.class_id = None;
+        self.scopes.clear();
+        self.arg_slots.clear();
+        self.control_stack.clear();
+        self.failed = false;
+        self.push_scope();
+        for (field_idx, expr) in inits {
+            self.lower_expr(expr);
+            self.emit(Op::StoreStaticField(*field_idx));
+            if self.failed {
+                break;
+            }
+        }
+        self.pop_scope();
+        if !self.failed {
+            // C# semantics: field initializers run before the static
+            // constructor body. Call the static ctor as a separate chunk so
+            // its local slots stay independent of this init chunk.
+            if let Some(method_idx) = ctor_method {
+                self.emit(Op::Call(method_idx));
+            }
+            if !matches!(self.chunk.ops.last(), Some(Op::RetVoid)) {
+                self.emit(Op::RetVoid);
+            }
         }
         !self.failed
     }
@@ -821,6 +869,20 @@ impl<'a> MethodLowerer<'a> {
                     Some(initializer) => {
                         self.lower_expr(initializer);
                         if !self.failed {
+                            // Insert a user-defined `@implicit` conversion when
+                            // the initializer type differs from the declared type.
+                            let declared = self.quiet_sem_type(&value.ty);
+                            if let Some(source) = self.expr_type(initializer.span()) {
+                                if source != declared {
+                                    if let Some(&method_idx) = self
+                                        .table
+                                        .implicit_conversions
+                                        .get(&(source, declared))
+                                    {
+                                        self.emit(Op::Call(method_idx));
+                                    }
+                                }
+                            }
                             self.emit(Op::StoreLocal(slot));
                         }
                     }
@@ -1451,9 +1513,18 @@ impl<'a> MethodLowerer<'a> {
                         .methods
                         .get(handle.flat_index as usize)
                         .map(|method| method.chunk_idx);
-                    if let Some(chunk_idx) = chunk_idx {
-                        self.emit(Op::NewDelegate(chunk_idx));
-                        return;
+                    match chunk_idx {
+                        Some(index) if index != u32::MAX => {
+                            self.emit(Op::NewDelegate(index));
+                            return;
+                        }
+                        Some(_) => {
+                            let op_index = self.chunk.ops.len() as u32;
+                            self.emit(Op::NewDelegate(u32::MAX));
+                            self.pending_delegates.push((op_index, handle.flat_index));
+                            return;
+                        }
+                        None => {}
                     }
                 }
                 if value.path.segments.len() == 1 {
@@ -1469,6 +1540,22 @@ impl<'a> MethodLowerer<'a> {
                     if let Some(slot) = self.arg_slots.get(name).copied() {
                         self.emit(Op::LoadArg(slot));
                         return;
+                    }
+                    // An unqualified static field reference inside a field
+                    // initializer or static method (`a` meaning `C.a`).
+                    if let Some(handle) = self.member_handle(value.span) {
+                        match handle.kind {
+                            MemberKind::StaticField => {
+                                self.emit(Op::LoadStaticField(handle.global_field_idx));
+                                return;
+                            }
+                            MemberKind::InstanceField if !self.chunk.is_static => {
+                                self.emit(Op::LoadArg(0));
+                                self.emit(Op::LoadField(handle.global_field_idx));
+                                return;
+                            }
+                            _ => {}
+                        }
                     }
                     self.unsupported(value.span, "unresolved path");
                     return;
@@ -1573,8 +1660,22 @@ impl<'a> MethodLowerer<'a> {
             }
             Expr::Call(value) => self.lower_call(value),
             Expr::Member(value) => self.lower_member_expr(value),
-            Expr::NullCondMember(_) => {
-                self.unsupported(expr.span(), "null-conditional member access")
+            Expr::NullCondMember(value) => {
+                // `obj?.name`: if obj is null the result is null; otherwise
+                // access `name` on the object already left on the stack.
+                self.lower_expr(&value.obj);
+                self.emit(Op::Dup);
+                let null_branch = self.emit_jump(JumpOp::JumpIfNull);
+                let Some(handle) = self.member_handle(value.span) else {
+                    self.unsupported(value.span, "null-conditional member without resolved member");
+                    return;
+                };
+                self.emit_member_access_on_stack(handle, value.span);
+                let end = self.emit_jump(JumpOp::Jump);
+                self.patch_to_here(null_branch);
+                self.emit(Op::Pop);
+                self.emit(Op::PushNull);
+                self.patch_to_here(end);
             }
             Expr::Index(value) => {
                 let op = self.index_load_op(value.obj.span());
@@ -1594,7 +1695,21 @@ impl<'a> MethodLowerer<'a> {
             Expr::Cast(value) => self.lower_cast(value),
             Expr::Is(value) => self.lower_is(value),
             Expr::As(value) => self.lower_as(value),
-            Expr::Range(_) => self.unsupported(expr.span(), "range expression"),
+            Expr::Range(range) => {
+                // A range value is represented as [start, end, inclusive].
+                // `for-in` over a range uses a dedicated path and does not
+                // consume this representation.
+                match &range.start {
+                    Some(start) => self.lower_expr(start),
+                    None => self.emit(Op::PushNull),
+                }
+                match &range.end {
+                    Some(end) => self.lower_expr(end),
+                    None => self.emit(Op::PushNull),
+                }
+                self.emit(Op::PushBool(range.inclusive));
+                self.emit(Op::ArrayLit(3));
+            }
             Expr::Lambda(value) => self.lower_lambda(value),
             Expr::Typeof(value) => {
                 let ctx = ResolveCtx {
@@ -1799,6 +1914,57 @@ impl<'a> MethodLowerer<'a> {
         self.unsupported(value.span, "unsupported call form");
     }
 
+    /// Emits a member access on the object already on the operand stack.
+    /// Used by null-conditional access, where lowering the object twice would
+    /// duplicate side effects.
+    fn emit_member_access_on_stack(&mut self, handle: MemberHandle, span: Span) {
+        match handle.kind {
+            MemberKind::InstanceField => {
+                let slot = self
+                    .program_fields
+                    .get(handle.global_field_idx as usize)
+                    .map_or(u32::MAX, |field| field.local_slot);
+                if slot == u32::MAX {
+                    self.unsupported(span, "invalid instance field slot");
+                    return;
+                }
+                self.emit(Op::LoadField(slot));
+            }
+            MemberKind::StaticField => {
+                self.emit(Op::Pop); // static access does not consume the receiver
+                self.emit(Op::LoadStaticField(handle.global_field_idx));
+            }
+            MemberKind::InstanceProperty {
+                getter: Some(getter), ..
+            } => {
+                let host_idx = self
+                    .program_methods
+                    .get(getter as usize)
+                    .and_then(|method| method.host_fn_idx);
+                if let Some(host_idx) = host_idx {
+                    self.emit(Op::CallHost(host_idx));
+                } else {
+                    self.emit(Op::CallVirtual(getter));
+                }
+            }
+            MemberKind::StaticProperty {
+                getter: Some(getter), ..
+            } => {
+                self.emit(Op::Pop); // static getter does not consume the receiver
+                let host_idx = self
+                    .program_methods
+                    .get(getter as usize)
+                    .and_then(|method| method.host_fn_idx);
+                if let Some(host_idx) = host_idx {
+                    self.emit(Op::CallHost(host_idx));
+                } else {
+                    self.emit(Op::Call(getter));
+                }
+            }
+            _ => self.unsupported(span, "null-conditional member without getter"),
+        }
+    }
+
     fn lower_member_expr(&mut self, value: &MemberExpr) {
         if let Some(constant) = self.const_value(value.span) {
             self.emit_const_value(&constant);
@@ -1810,9 +1976,18 @@ impl<'a> MethodLowerer<'a> {
                 .methods
                 .get(handle.flat_index as usize)
                 .map(|method| method.chunk_idx);
-            if let Some(chunk_idx) = chunk_idx {
-                self.emit(Op::NewDelegate(chunk_idx));
-                return;
+            match chunk_idx {
+                Some(index) if index != u32::MAX => {
+                    self.emit(Op::NewDelegate(index));
+                    return;
+                }
+                Some(_) => {
+                    let op_index = self.chunk.ops.len() as u32;
+                    self.emit(Op::NewDelegate(u32::MAX));
+                    self.pending_delegates.push((op_index, handle.flat_index));
+                    return;
+                }
+                None => {}
             }
         }
         if value.name.name == "Length"
@@ -1904,6 +2079,19 @@ impl<'a> MethodLowerer<'a> {
     }
 
     fn lower_binary(&mut self, value: &BinaryExpr) {
+        // User-defined operator overload: sema records a call handle on the
+        // expression span when it resolves one.
+        if let Some(handle) = self.resolved_calls.get(&value.span).copied() {
+            self.lower_expr(&value.lhs);
+            self.lower_expr(&value.rhs);
+            let method = self.program_methods.get(handle.flat_index as usize);
+            if let Some(host_idx) = method.and_then(|method| method.host_fn_idx) {
+                self.emit(Op::CallHost(host_idx));
+            } else {
+                self.emit(Op::Call(handle.flat_index));
+            }
+            return;
+        }
         // String concatenation with implicit ToString on non-string operands.
         if matches!(value.op, BinaryOp::Add)
             && matches!(self.expr_type(value.span), Some(SemTy::String))
@@ -1957,13 +2145,26 @@ impl<'a> MethodLowerer<'a> {
                 self.patch_to_here(end);
             }
             BinaryOp::Range | BinaryOp::RangeInclusive => {
-                self.unsupported(value.span, "range expression");
+                self.lower_expr(&value.lhs);
+                self.lower_expr(&value.rhs);
+                self.emit(Op::PushBool(matches!(value.op, BinaryOp::RangeInclusive)));
+                self.emit(Op::ArrayLit(3));
             }
             _ => self.unsupported(value.span, "binary operator"),
         }
     }
 
     fn lower_unary(&mut self, value: &UnaryExpr) {
+        if let Some(handle) = self.resolved_calls.get(&value.span).copied() {
+            self.lower_expr(&value.operand);
+            let method = self.program_methods.get(handle.flat_index as usize);
+            if let Some(host_idx) = method.and_then(|method| method.host_fn_idx) {
+                self.emit(Op::CallHost(host_idx));
+            } else {
+                self.emit(Op::Call(handle.flat_index));
+            }
+            return;
+        }
         match value.op {
             UnaryOp::Neg | UnaryOp::Not | UnaryOp::BitNot => {
                 self.lower_expr(&value.operand);
