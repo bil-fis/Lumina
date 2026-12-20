@@ -1,0 +1,51 @@
+# Changelog
+
+All notable changes to Lumina are documented in this file.
+
+## [0.1.1] - 2026-12-20
+
+### Highlights
+
+**`example.lu` now runs end-to-end.** `lumina run example.lu` and `lumina build example.lu` (→ `Example.exe`) produce identical output, exercising every syntax point in the design document.
+
+### Added
+
+- **Stack traces on uncaught exceptions** — `RuntimeError::Exception` now carries a `trace: Vec<TraceEntry>` with method names; CLI prints `  at Method.Name` frames.
+- **`lumina --explain LUMxxxx`** — 73 diagnostic codes each have a description; diagnostic rendering appends a `= hint: run \`lumina --explain LUMxxxx\`` line.
+- **`Json` stdlib module** — `Json.Parse` / `Json.Serialize` / `GetString` / `GetInt` / `GetDouble` / `GetBool` / `Get` / `GetArray` / `Set` / `TypeOf` (10 static methods, host functions).
+- **Generic monomorphization** — `Box<int>` generates a `Box__int` LIR type with its own methods; `new Box<int>(42)`, `box.Get()`, `Box<int>.CompareTo` all work.
+- **Built-in `CompareTo`** — `Int32` / `Int64` / `Float32` / `Float64` / `String` / `Char` / `Bool` all support `CompareTo`.
+- **Static initialization per type** — `Program.type_init_chunks: Vec<Option<u32>>` triggers static field init + static constructor on first use of each type.
+- **`@implicit` conversion** — `SymbolTable.implicit_conversions` records `@implicit` methods; lowering inserts conversion calls.
+- **Exception types** — `Exception` / `DivideByZeroException` / `NullReferenceException` / `LuminaException` / `AssertionError` registered with `Message` property.
+
+### Fixed
+
+- Static field read/write in nested namespaces (short-name type registration).
+- `new T(...)` constructor resolution in `check_new`.
+- `char` literal with escaped quote (`'\''`).
+- `?.` null-conditional member access lowering.
+- Operator overload dispatch (`+`, `-`, `==`, `!=`) via `resolved_calls`.
+- `Range` type alias + `Range` expression lowering.
+- `Program.StaticAdd` method reference ordering (pending delegate resolution).
+- `-> void` explicit return type lowering.
+- `String.SplitLines` method.
+
+### Changed
+
+- `CURRENT_FORMAT_VERSION` bumped from 1 to 2 (v1 blobs rejected; alpha has no compatibility commitment).
+- `RuntimeError::Exception` changed from tuple variant to struct variant `{ value, trace }`.
+- DLL binary renamed from `lumina_runtime.dll` to `lumina.dll` (runtime + future JIT share one DLL).
+
+### Known limitations
+
+- `lumina run --tier jit` is not implemented (JIT requests fail; `auto` uses the interpreter).
+- FFI actual calls (`@import` / `extern fn`) are not implemented — declarations pass sema, but calls need an FFI runtime.
+- `@test` annotation runtime behavior is not implemented (`lumina test` command is absent).
+- Windows Resource Manager `VersionInfo` displays empty values (data in `.rsrc` is correct, but the Windows API returns empty values — independent issue).
+- GC uses `Rc` (cycle leaks — long-term issue).
+- Linux / macOS native bootstrap is not implemented (`dist/` is Windows x64 only).
+
+## [0.1.0] - 2026-12-13
+
+Initial alpha release. See git history for details.

@@ -124,18 +124,18 @@ dependencies = [
 
 [[package]]
 name = "lumina-ast"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "lumina-diag",
 ]
 
 [[package]]
 name = "lumina-bootstrap"
-version = "0.1.0"
+version = "0.1.1"
 
 [[package]]
 name = "lumina-cli"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "lumina-codegen",
  "lumina-diag",
@@ -153,7 +153,7 @@ dependencies = [
 
 [[package]]
 name = "lumina-codegen"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "ico",
  "lumina-diag",
@@ -165,18 +165,18 @@ dependencies = [
 
 [[package]]
 name = "lumina-diag"
-version = "0.1.0"
+version = "0.1.1"
 
 [[package]]
 name = "lumina-lexer"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "lumina-diag",
 ]
 
 [[package]]
 name = "lumina-lir"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "bincode",
  "crc32fast",
@@ -186,7 +186,7 @@ dependencies = [
 
 [[package]]
 name = "lumina-lowering"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "lumina-ast",
  "lumina-diag",
@@ -200,14 +200,14 @@ dependencies = [
 
 [[package]]
 name = "lumina-packager"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "object",
 ]
 
 [[package]]
 name = "lumina-parser"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "lumina-ast",
  "lumina-diag",
@@ -216,7 +216,7 @@ dependencies = [
 
 [[package]]
 name = "lumina-runtime"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "lumina-diag",
  "lumina-lir",
@@ -224,7 +224,7 @@ dependencies = [
 
 [[package]]
 name = "lumina-runtime-dll"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "lumina-diag",
  "lumina-lir",
@@ -236,7 +236,7 @@ dependencies = [
 
 [[package]]
 name = "lumina-sema"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "lumina-ast",
  "lumina-diag",
@@ -246,7 +246,7 @@ dependencies = [
 
 [[package]]
 name = "lumina-stdlib"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "lumina-ast",
  "lumina-diag",

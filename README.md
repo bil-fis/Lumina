@@ -2,7 +2,17 @@
 
 Lumina 是一门实验性的静态类型编程语言，配套自研编译器、解释器和原生构建工具链。编译器完全使用 Rust 实现，源码见 [`docs/设计文档.md`](docs/设计文档.md)。
 
-> 当前版本：`0.1.0` · 许可证：[Apache-2.0](LICENSE) · 目标平台：Windows x86_64（`build` 子命令），`check` / `run` 跨平台可用。
+> 当前版本：`0.1.1` · 许可证：[Apache-2.0](LICENSE) · 目标平台：Windows x86_64（`build` 子命令），`check` / `run` 跨平台可用。
+
+## 当前状态
+
+完整语法参考 [`example.lu`](example.lu) 已可端到端执行：
+
+```bash
+lumina run example.lu                  # 退出码 0，输出完整结果
+lumina build example.lu --output build # → Example.exe + Example.dll + lumina.dll
+./build/Example.exe                    # 输出与 lumina run 逐行一致
+```
 
 ## 特性
 
@@ -72,6 +82,7 @@ lumina <SUBCOMMAND> [OPTIONS] [FILES...]
 | `--dump-ast` / `--dump-doc` | `check` | 打印 AST / 提取的文档注释 |
 | `--deny-warnings` | `check` | 将警告视为错误 |
 | `--output <dir>` | `build` | 输出目录，默认 `target` |
+| `--explain <LUMxxxx>` | 通用 | 查看诊断说明，例如 `lumina --explain LUM0304` |
 
 ## 原生构建（Windows）
 
@@ -108,7 +119,7 @@ version = "1.0.0"
 [assembly]
 name = "HelloApp"
 version = "1.2.3.4"
-informational_version = "1.2.3.4+lumina-0.1.0"
+informational_version = "1.2.3.4+lumina-0.1.1"
 
 [executable]
 version = "1.2.3.4"
@@ -133,6 +144,15 @@ manifest = "assets/app.manifest" # 可选
 | [`tests/word_count.lu`](tests/word_count.lu) | 文本统计 |
 | [`tests/md2html.lu`](tests/md2html.lu) | Markdown 转 HTML |
 | [`tests/io_test.lu`](tests/io_test.lu) | 文件与目录操作 |
+
+标准库 `Json` 模块支持解析、访问与序列化：
+
+```lumina
+var Object data = Json.Parse("{\"name\":\"Alice\",\"age\":30}");
+Console.WriteLine(Json.GetString(data, "name"));
+Console.WriteLine(Json.GetInt(data, "age"));
+Console.WriteLine(Json.Serialize(data));
+```
 
 猜数字游戏演示了控制台交互（`Console.ReadLine` / `Console.ReadKey`）、随机数（`Random.Next(min, max)`）与循环控制流：
 
