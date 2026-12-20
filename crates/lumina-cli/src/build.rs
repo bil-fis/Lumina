@@ -121,7 +121,7 @@ fn toolchain_paths() -> (PathBuf, PathBuf) {
         exe_dir.parent().map_or(exe_dir.clone(), |parent| parent.join("debug")),
     ];
     let template_name = if cfg!(windows) { "luminabase.dll" } else { "libluminabase.so" };
-    let runtime_name = if cfg!(windows) { "lumina.dll" } else { "liblumina.so" };
+    let runtime_name = if cfg!(windows) { "luminart.dll" } else { "libluminart.so" };
     let template = candidates
         .iter()
         .map(|dir| dir.join(template_name))
@@ -236,14 +236,14 @@ pub fn build_file(file: &Path, output: Option<&Path>) -> i32 {
         eprintln!("error: cannot write '{}': {}", dll_path.display(), error);
         return 1;
     }
-    let runtime_path = output_dir.join(if cfg!(windows) { "lumina.dll" } else { "liblumina.so" });
+    let runtime_path = output_dir.join(if cfg!(windows) { "luminart.dll" } else { "libluminart.so" });
     if runtime.exists() {
         if let Err(error) = fs::copy(&runtime, &runtime_path) {
             eprintln!("error: cannot copy runtime DLL: {error}");
             return 1;
         }
     } else {
-        let fallback = PathBuf::from("target/debug/lumina.dll");
+        let fallback = PathBuf::from("target/debug/luminart.dll");
         if fallback.exists() {
             let _ = fs::copy(&fallback, &runtime_path);
         }

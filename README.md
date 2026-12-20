@@ -2,7 +2,7 @@
 
 Lumina 是一门实验性的静态类型编程语言，配套自研编译器、解释器和原生构建工具链。编译器完全使用 Rust 实现，源码见 [`docs/设计文档.md`](docs/设计文档.md)。
 
-> 当前版本：`0.1.1` · 许可证：[Apache-2.0](LICENSE) · 目标平台：Windows x86_64（`build` 子命令），`check` / `run` 跨平台可用。
+> 当前版本：`0.1.2` · 许可证：[Apache-2.0](LICENSE) · 目标平台：Windows x86_64（`build` 子命令），`check` / `run` 跨平台可用。
 
 ## 当前状态
 
@@ -10,7 +10,7 @@ Lumina 是一门实验性的静态类型编程语言，配套自研编译器、�
 
 ```bash
 lumina run example.lu                  # 退出码 0，输出完整结果
-lumina build example.lu --output build # → Example.exe + Example.dll + lumina.dll
+lumina build example.lu --output build # → Example.exe + Example.dll + luminart.dll
 ./build/Example.exe                    # 输出与 lumina run 逐行一致
 ```
 
@@ -98,7 +98,7 @@ cargo run -p lumina-cli -- build tests/hello/hello.lu --output tests/hello/out
 |---|---|
 | `HelloApp.exe` | 引导程序（由 `luminabase` 模板生成，含版本 / 图标等资源） |
 | `HelloApp.dll` | 托管程序集：ECMA-335 CLI 元数据 + `.lumina` 序列化程序段 |
-| `lumina.dll` | 原生运行时，导出 `LuminaRuntimeStart` 等 C ABI 入口 |
+| `luminart.dll` | 原生运行时，导出 `LuminaRuntimeStart` 等 C ABI 入口 |
 
 分发时把这三个文件放在同一目录即可。程序集名按以下优先级确定：
 

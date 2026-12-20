@@ -45,7 +45,7 @@ fn test_build_produces_exe_dll_runtime() {
     let output = ensure_built();
     assert!(output.join("HelloApp.exe").exists(), "HelloApp.exe missing");
     assert!(output.join("HelloApp.dll").exists(), "HelloApp.dll missing");
-    assert!(output.join("lumina.dll").exists(), "lumina.dll missing");
+    assert!(output.join("luminart.dll").exists(), "luminart.dll missing");
 }
 
 #[test]

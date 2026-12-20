@@ -33,8 +33,8 @@ fn windows_metadata() {
     res.set("ProductName",       "Lumina");
     res.set("ProductVersion",    &pkg_version);
     res.set("FileVersion",       &file_version);
-    res.set("OriginalFilename",  "lumina.dll");   // 与 [[bin]] name 保持一致
-    res.set("InternalName",      "lumina.dll");
+    res.set("OriginalFilename",  "luminart.dll");   // 与 [lib] name 保持一致
+    res.set("InternalName",      "luminart.dll");
     res.set("CompanyName",       "CaraLiwa.");
     res.set("LegalCopyright",    "Copyright © 2026 Caraliwa.");
     if !authors.is_empty() {

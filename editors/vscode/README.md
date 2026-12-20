@@ -33,7 +33,7 @@ npm install
 npx @vscode/vsce package
 ```
 
-Then in VSCode: `Ctrl+Shift+P` → "Extensions: Install from VSIX" → select `lumina-0.1.0.vsix`.
+Then in VSCode: `Ctrl+Shift+P` → "Extensions: Install from VSIX" → select `lumina-0.2.0.vsix`.
 
 The extension resolves `lumina-lsp` from `PATH`. Alternatively, set
 `lumina.languageServer.path` to the absolute executable path, for example

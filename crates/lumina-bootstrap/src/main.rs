@@ -2,7 +2,7 @@
 //!
 //! `lumina build` copies this EXE verbatim and appends
 //! `[LUMI magic][u64 length][serialized program]` to the file. At runtime the
-//! executable reads itself, locates the appended blob, loads `lumina.dll` from
+//! executable reads itself, locates the appended blob, loads `luminart.dll` from
 //! its own directory and calls `LuminaRuntimeStart`.
 
 /// Reserved 256 KB resource section filled by `lumina build`.
@@ -111,13 +111,13 @@ mod windows_impl {
                 None => ExitProcess(6), // app.dll has no .lumina section
             };
 
-            // Derive lumina.dll path (same directory as the EXE).
+            // Derive luminart.dll path (same directory as the EXE).
             let mut dll_path = exe_path;
             let slash = exe_path[..n]
                 .iter()
                 .rposition(|unit| *unit == b'\\' as u16 || *unit == b'/' as u16)
                 .unwrap_or(0);
-            let name: &[u8] = b"lumina.dll\0";
+            let name: &[u8] = b"luminart.dll\0";
             for (index, byte) in name.iter().enumerate() {
                 dll_path[slash + 1 + index] = *byte as u16;
             }

@@ -12,7 +12,7 @@ fn test_dll_export_table() {
         .unwrap()
         .join("target")
         .join("debug")
-        .join(if cfg!(windows) { "lumina.dll" } else { "liblumina.so" });
+        .join(if cfg!(windows) { "luminart.dll" } else { "libluminart.so" });
 
     if !dll_path.exists() {
         // `cargo test` does not always build the cdylib before integration tests.

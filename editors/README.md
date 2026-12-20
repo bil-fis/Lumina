@@ -18,7 +18,7 @@ cargo build -p lumina-lsp
 cd editors/vscode
 npm install
 npx @vscode/vsce package
-# VSCode: Extensions → Install from VSIX → lumina-0.1.0.vsix
+# VSCode: Extensions → Install from VSIX → lumina-0.2.0.vsix
 ```
 
 The language server is resolved from `PATH`, or from the

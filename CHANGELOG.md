@@ -2,6 +2,21 @@
 
 All notable changes to Lumina are documented in this file.
 
+## [0.1.2] - 2026-12-20
+
+### Changed
+
+- **Runtime DLL renamed from `lumina.dll` to `luminart.dll`.** The Rust `cdylib` target name changed from `lumina` to `luminart`, so the runtime no longer collides with the `lumina` CLI binary. This also removes the `lumina.pdb` output-filename collision warning that appeared on every `cargo build --workspace`.
+- `lumina build` now emits `{AssemblyName}.exe` + `{AssemblyName}.dll` + `luminart.dll`.
+- The bootstrap loader looks up `luminart.dll` next to the executable.
+- `lumina --explain LUM0703` now names `luminart.dll` as the expected toolchain file.
+- All crates bumped to `0.1.2`.
+
+### Notes
+
+- `luminabase.dll` (bootstrap template) is unchanged.
+- Existing build outputs that still contain `lumina.dll` must be rebuilt.
+
 ## [0.1.1] - 2026-12-20
 
 ### Highlights

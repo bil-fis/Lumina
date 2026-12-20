@@ -197,7 +197,7 @@ pub fn lookup(code: &str) -> Option<&'static str> {
         "LUM0700" => "Lowering could not generate code for an expression or statement. The construct is parsed but has no LIR lowering yet.\nExample: an unsupported expression in a method body.",
         "LUM0701" => "Code generation failed. The target container could not be produced from the LIR program.",
         "LUM0702" => "Missing entry point. A program must declare `public static fn Main() -> int`.\nExample:\n  public class Program { public static fn Main() -> int { return 0; } }",
-        "LUM0703" => "Native build failed. Check that the toolchain files (`luminabase.dll`, `lumina.dll`) are next to `lumina.exe`.",
+        "LUM0703" => "Native build failed. Check that the toolchain files (`luminabase.dll`, `luminart.dll`) are next to `lumina.exe`.",
         _ => return None,
     })
 }
