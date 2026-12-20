@@ -5,7 +5,7 @@ use lumina_diag::{Diagnostic, FileId, Span};
 use lumina_lir::{
     BuiltinKind, HostFnMeta, LirField, LirMethod, LirTypeInfo, LirTypeKind, Program, ValueType,
 };
-use lumina_sema::{StdlibInfo, SymbolTable};
+use lumina_sema::{SemTy, StdlibInfo, SymbolTable, TypeId};
 
 use crate::map::sem_ty_to_value_type;
 
@@ -19,11 +19,36 @@ fn to_lir_builtin_kind(kind: lumina_sema::BuiltinKind) -> BuiltinKind {
     }
 }
 
+/// Maps a concrete generic instantiation to its generated `LirTypeInfo` index.
+pub type InstantiationMap = HashMap<(TypeId, Vec<SemTy>), u32>;
+
+/// One monomorphized method derived from a generic template method.
+#[derive(Debug, Clone)]
+pub struct InstantiationMethodInfo {
+    pub new_type_id: u32,
+    pub base_type_id: TypeId,
+    pub base_method_flat_index: u32,
+    pub instance_flat_index: u32,
+    pub type_args: Vec<SemTy>,
+    pub method_name: String,
+    pub is_static: bool,
+}
+
+/// All monomorphization metadata produced by the link stage.
+#[derive(Debug, Clone)]
+pub struct MonoPlan {
+    pub instantiation_map: InstantiationMap,
+    /// `(base_flat_index, new_type_id)` -> instance_flat_index.
+    pub method_remap: HashMap<(u32, u32), u32>,
+    pub instance_methods: Vec<InstantiationMethodInfo>,
+}
+
 /// Builds type/field/method metadata for a program without emitting chunks.
 pub fn build_program_metadata(
     table: &SymbolTable,
     stdlib: Option<&StdlibInfo>,
-) -> (Program, Vec<Diagnostic>) {
+    expr_types: &HashMap<lumina_diag::Span, SemTy>,
+) -> (Program, Vec<Diagnostic>, MonoPlan) {
     let diags = Vec::new();
     let host_functions: Vec<HostFnMeta> = stdlib.map_or_else(Vec::new, |info| {
         info.host_fns
@@ -177,7 +202,300 @@ pub fn build_program_metadata(
     }
     build_vtables(&mut program, &order);
 
-    (program, diags)
+    // Lowering-layer monomorphization: create one LirTypeInfo per concrete
+    // generic instantiation found in the analyzed program.
+    let instantiation_map = generate_monomorphized_types(table, &mut program, expr_types);
+    let (method_remap, instance_methods) =
+        build_instantiation_methods(table, &mut program, &instantiation_map);
+
+    (program, diags, MonoPlan {
+        instantiation_map,
+        method_remap,
+        instance_methods,
+    })
+}
+
+/// Appends `LirMethod` entries for each monomorphized method and inherits
+/// vtable slots from the generic template methods.
+fn build_instantiation_methods(
+    table: &SymbolTable,
+    program: &mut Program,
+    instantiation_map: &InstantiationMap,
+) -> (HashMap<(u32, u32), u32>, Vec<InstantiationMethodInfo>) {
+    let mut method_remap = HashMap::new();
+    let mut instance_methods = Vec::new();
+
+    // Deterministic order: sort by generated type id.
+    let mut entries: Vec<_> = instantiation_map.iter().collect();
+    entries.sort_by_key(|(_, type_id)| **type_id);
+
+    for ((base_type_id, type_args), new_type_id) in entries {
+        let base_info = &table.types[base_type_id.0 as usize];
+        let subst: HashMap<String, SemTy> = base_info
+            .generics
+            .iter()
+            .zip(type_args.iter())
+            .map(|(param, arg)| (param.name.clone(), arg.clone()))
+            .collect();
+        let base_name = &base_info.name.name;
+
+        for methods in base_info.members.methods.values() {
+            for method in methods {
+                // Skip static constructors; they are type-level, not instances.
+                if method.is_static && matches!(&method.name, MethodName::Named(n) if n.name == *base_name) {
+                    continue;
+                }
+                let base_flat = method.flat_index;
+                let base_lir = program.methods.get(base_flat as usize);
+                let slot = base_lir.and_then(|m| m.slot);
+                let host_fn_idx = base_lir.and_then(|m| m.host_fn_idx);
+
+                let param_tys = method
+                    .params
+                    .iter()
+                    .map(|(_, ty)| {
+                        let resolved = substitute_generic_params(ty, &subst);
+                        sem_ty_to_value_type(&resolved, method.span).unwrap_or(ValueType::Object)
+                    })
+                    .collect();
+                let return_ty = if method.ret == SemTy::Void {
+                    None
+                } else {
+                    let resolved = substitute_generic_params(&method.ret, &subst);
+                    Some(sem_ty_to_value_type(&resolved, method.span).unwrap_or(ValueType::Object))
+                };
+
+                let instance_flat = program.methods.len() as u32;
+                program.methods.push(LirMethod {
+                    name: method_display_name(&method.name),
+                    declaring_type: *new_type_id,
+                    chunk_idx: u32::MAX,
+                    is_static: method.is_static,
+                    is_ctor: matches!(method.name, MethodName::Constructor),
+                    is_dtor: matches!(method.name, MethodName::Destructor),
+                    arg_count: method.params.len() as u16,
+                    slot,
+                    param_tys,
+                    return_ty,
+                    host_fn_idx,
+                });
+
+                if let (Some(slot), Some(vtable)) = (
+                    slot,
+                    program
+                        .types
+                        .get_mut(*new_type_id as usize)
+                        .map(|ty| &mut ty.vtable),
+                ) {
+                    if (slot as usize) < vtable.len() {
+                        vtable[slot as usize] = instance_flat;
+                    }
+                }
+
+                method_remap.insert((base_flat, *new_type_id), instance_flat);
+                instance_methods.push(InstantiationMethodInfo {
+                    new_type_id: *new_type_id,
+                    base_type_id: *base_type_id,
+                    base_method_flat_index: base_flat,
+                    instance_flat_index: instance_flat,
+                    type_args: type_args.clone(),
+                    method_name: method_display_name(&method.name),
+                    is_static: method.is_static,
+                });
+            }
+        }
+    }
+
+    (method_remap, instance_methods)
+}
+
+/// A concrete generic instantiation: base type id plus substituted type args.
+pub type GenericInstanceKey = (TypeId, Vec<SemTy>);
+
+/// Collects every `GenericInstance` appearing in field/method signatures.
+pub fn collect_generic_instances(
+    table: &SymbolTable,
+    expr_types: &HashMap<lumina_diag::Span, SemTy>,
+) -> HashSet<GenericInstanceKey> {
+    let mut out = HashSet::new();
+    // Instantiations often appear only in local variable expressions, which
+    // live in `expr_types` rather than in declared field/method signatures.
+    for ty in expr_types.values() {
+        collect_in_sem_ty(ty, &mut out);
+    }
+    for info in &table.types {
+        for field in info.members.fields.values() {
+            collect_in_sem_ty(&field.ty, &mut out);
+        }
+        for methods in info.members.methods.values() {
+            for method in methods {
+                for (_, ty) in &method.params {
+                    collect_in_sem_ty(ty, &mut out);
+                }
+                collect_in_sem_ty(&method.ret, &mut out);
+            }
+        }
+        for constraint in &info.where_constraints {
+            for clause in &constraint.constraints {
+                if let lumina_sema::SemWhereConstraint::Type(ty) = clause {
+                    collect_in_sem_ty(ty, &mut out);
+                }
+            }
+        }
+    }
+    out
+}
+
+fn collect_in_sem_ty(ty: &SemTy, out: &mut HashSet<GenericInstanceKey>) {
+    match ty {
+        SemTy::GenericInstance(id, args) => {
+            out.insert((*id, args.clone()));
+            for arg in args {
+                collect_in_sem_ty(arg, out);
+            }
+        }
+        SemTy::Array(inner) | SemTy::Nullable(inner) => collect_in_sem_ty(inner, out),
+        SemTy::Function { params, ret } => {
+            for param in params {
+                collect_in_sem_ty(param, out);
+            }
+            collect_in_sem_ty(ret, out);
+        }
+        SemTy::Tuple(items) => {
+            for item in items {
+                collect_in_sem_ty(item, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Mangles a generic instantiation name, e.g. `Box<int>` -> `Box__int`.
+pub fn mangle_generic_name(base: &str, args: &[SemTy], table: &SymbolTable) -> String {
+    let mut name = base.to_owned();
+    for arg in args {
+        name.push_str("__");
+        name.push_str(&sem_ty_mangle(arg, table));
+    }
+    name
+}
+
+fn sem_ty_mangle(ty: &SemTy, table: &SymbolTable) -> String {
+    match ty {
+        SemTy::Int => "int".to_owned(),
+        SemTy::Long => "long".to_owned(),
+        SemTy::Float => "float".to_owned(),
+        SemTy::Double => "double".to_owned(),
+        SemTy::Bool => "bool".to_owned(),
+        SemTy::Char => "char".to_owned(),
+        SemTy::String => "string".to_owned(),
+        SemTy::Object => "object".to_owned(),
+        SemTy::Class(id) | SemTy::Struct(id) | SemTy::Enum(id) | SemTy::Interface(id) => table
+            .types
+            .get(id.0 as usize)
+            .map_or_else(|| format!("type{}", id.0), |info| info.name.name.clone()),
+        SemTy::GenericInstance(id, args) => mangle_generic_name(
+            table
+                .types
+                .get(id.0 as usize)
+                .map_or("Generic", |info| &info.name.name),
+            args,
+            table,
+        ),
+        SemTy::Nullable(inner) => format!("Nullable__{}", sem_ty_mangle(inner, table)),
+        _ => "object".to_owned(),
+    }
+}
+
+/// Substitutes generic parameters in a semantic type.
+pub fn substitute_generic_params(ty: &SemTy, subst: &HashMap<String, SemTy>) -> SemTy {
+    match ty {
+        SemTy::GenericParam(name) => subst.get(name).cloned().unwrap_or_else(|| ty.clone()),
+        SemTy::GenericInstance(id, args) => SemTy::GenericInstance(
+            *id,
+            args.iter().map(|arg| substitute_generic_params(arg, subst)).collect(),
+        ),
+        SemTy::Array(inner) => SemTy::Array(Box::new(substitute_generic_params(inner, subst))),
+        SemTy::Nullable(inner) => SemTy::Nullable(Box::new(substitute_generic_params(inner, subst))),
+        SemTy::Function { params, ret } => SemTy::Function {
+            params: params.iter().map(|p| substitute_generic_params(p, subst)).collect(),
+            ret: Box::new(substitute_generic_params(ret, subst)),
+        },
+        SemTy::Tuple(items) => {
+            SemTy::Tuple(items.iter().map(|item| substitute_generic_params(item, subst)).collect())
+        }
+        _ => ty.clone(),
+    }
+}
+
+/// Adds one `LirTypeInfo` (plus fields) per generic instantiation.
+fn generate_monomorphized_types(
+    table: &SymbolTable,
+    program: &mut Program,
+    expr_types: &HashMap<lumina_diag::Span, SemTy>,
+) -> InstantiationMap {
+    let mut instances: Vec<GenericInstanceKey> = collect_generic_instances(table, expr_types)
+        .into_iter()
+        .collect();
+    // Process shallow instantiations first so nested ones can reuse mappings.
+    instances.sort_by_key(|(_, args)| {
+        args.iter()
+            .map(|arg| matches!(arg, SemTy::GenericInstance(_, _)) as u32)
+            .sum::<u32>()
+    });
+
+    let vtable_len = program
+        .types
+        .iter()
+        .find(|ty| ty.builtin_kind.is_none())
+        .map_or(0, |ty| ty.vtable.len());
+    let mut map = HashMap::new();
+    for (base_id, args) in instances {
+        let base_info = &table.types[base_id.0 as usize];
+        let mangled = mangle_generic_name(&base_info.name.name, &args, table);
+        let new_type_id = program.types.len() as u32;
+
+        // Fields: substitute generic params, append to program.fields.
+        let subst: HashMap<String, SemTy> = base_info
+            .generics
+            .iter()
+            .zip(args.iter())
+            .map(|(param, arg)| (param.name.clone(), arg.clone()))
+            .collect();
+        let mut local_fields = Vec::new();
+        let mut next_slot = 0u32;
+        for field in base_info.members.fields.values() {
+            if field.is_static {
+                continue;
+            }
+            let field_ty = substitute_generic_params(&field.ty, &subst);
+            let value_ty = sem_ty_to_value_type(&field_ty, field.span).unwrap_or(ValueType::Object);
+            let global_idx = program.fields.len() as u32;
+            program.fields.push(LirField {
+                name: field.name.name.clone(),
+                ty: value_ty,
+                declaring_type: new_type_id,
+                is_static: false,
+                local_slot: next_slot,
+            });
+            local_fields.push(global_idx);
+            next_slot += 1;
+        }
+
+        program.types.push(LirTypeInfo {
+            name: mangled.clone(),
+            short_name: mangled,
+            parent: None,
+            local_fields,
+            total_field_count: next_slot,
+            vtable: vec![u32::MAX; vtable_len],
+            local_methods: Vec::new(),
+            kind: LirTypeKind::Class,
+            builtin_kind: None,
+        });
+        map.insert((base_id, args), new_type_id);
+    }
+    map
 }
 
 fn build_vtables(program: &mut Program, order: &[u32]) {

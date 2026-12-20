@@ -1070,6 +1070,35 @@ impl<'a> FnCtx<'a> {
         self.check_member_expr_ty(obj_ty, &name.name, span)
     }
 
+    /// Finds a method on a generic parameter through its `where` constraints.
+    fn generic_constraint_method(&self, param_name: &str, name: &str) -> Option<(u32, SemTy)> {
+        let class_id = self.class_id?;
+        let info = self.table.types.get(class_id.0 as usize)?;
+        for clause in &info.where_constraints {
+            if clause.param.name != param_name {
+                continue;
+            }
+            for constraint in &clause.constraints {
+                let crate::SemWhereConstraint::Type(bound) = constraint else {
+                    continue;
+                };
+                let iface_id = type_id_of(bound).or(match bound {
+                    SemTy::GenericInstance(id, _) => Some(*id),
+                    _ => None,
+                })?;
+                let iface = self.table.types.get(iface_id.0 as usize)?;
+                for methods in iface.members.methods.values() {
+                    for method in methods {
+                        if method_name_matches(method, name) {
+                            return Some((method.flat_index, method.ret.clone()));
+                        }
+                    }
+                }
+            }
+        }
+        None
+    }
+
     fn check_member_expr_ty(&mut self, obj_ty: SemTy, name: &str, span: Span) -> SemTy {
         if obj_ty.is_error() {
             return SemTy::Error;
@@ -1090,7 +1119,53 @@ impl<'a> FnCtx<'a> {
         } else {
             obj_ty
         };
-        let Some(id) = type_id_of(&obj_ty) else {
+        // An unbound generic parameter resolves members through its `where`
+        // constraints (e.g. `T: IComparable<T>`). Record the interface method
+        // handle; lowering remaps it to the concrete instance's method.
+        if let SemTy::GenericParam(param_name) = &obj_ty {
+            if let Some(class_id) = self.class_id {
+                if let Some(info) = self.table.types.get(class_id.0 as usize) {
+                    for clause in &info.where_constraints {
+                        if clause.param.name != *param_name {
+                            continue;
+                        }
+                        for constraint in &clause.constraints {
+                            let crate::SemWhereConstraint::Type(bound) = constraint else {
+                                continue;
+                            };
+                            let iface_id = type_id_of(bound).or(match bound {
+                                SemTy::GenericInstance(id, _) => Some(*id),
+                                _ => None,
+                            });
+                            if let Some(iface_id) = iface_id {
+                                if let Some(iface) = self.table.types.get(iface_id.0 as usize) {
+                                    for methods in iface.members.methods.values() {
+                                        for method in methods {
+                                            if method_name_matches(method, name) {
+                                                self.resolved_calls.insert(
+                                                    span,
+                                                    MethodHandle {
+                                                        flat_index: method.flat_index,
+                                                    },
+                                                );
+                                                return method_signature(method);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            return SemTy::Error;
+        }
+        // A concrete generic instance looks up members on its base type.
+        let lookup_ty = match &obj_ty {
+            SemTy::GenericInstance(id, _) => SemTy::Class(*id),
+            _ => obj_ty.clone(),
+        };
+        let Some(id) = type_id_of(&lookup_ty) else {
             return SemTy::Error;
         };
         let info = self.table.types.get(id.0 as usize).cloned();
@@ -1402,6 +1477,19 @@ impl<'a> FnCtx<'a> {
                 if obj_ty.is_error() {
                     return SemTy::Error;
                 }
+                // Generic parameter method call via `where` constraint.
+                if let SemTy::GenericParam(param_name) = &obj_ty {
+                    if let Some((flat_index, ret)) =
+                        self.generic_constraint_method(param_name, &member.name.name)
+                    {
+                        self.resolved_calls.insert(
+                            value.span,
+                            MethodHandle { flat_index },
+                        );
+                        return ret;
+                    }
+                    return SemTy::Error;
+                }
                 if obj_ty == SemTy::String && member.name.name == "Length" {
                     return SemTy::Int;
                 }
@@ -1413,7 +1501,13 @@ impl<'a> FnCtx<'a> {
                 // Primitive types resolve to injected wrapper TypeInfos so their
                 // registered virtual methods (e.g. CompareTo) can dispatch.
                 let obj_ty = primitive_wrapper_ty(&obj_ty, self.table).unwrap_or(obj_ty);
-                if let Some(id) = type_id_of(&obj_ty) {
+                // A concrete generic instance dispatches methods on its base type;
+                // lowering remaps the handle to the monomorphized method.
+                let method_type_id = type_id_of(&obj_ty).or(match &obj_ty {
+                    SemTy::GenericInstance(id, _) => Some(*id),
+                    _ => None,
+                });
+                if let Some(id) = method_type_id {
                     self.call_method(id, &member.name.name, &args, value.span)
                 } else if obj_ty == SemTy::Object {
                     // Methods on System.Object (e.g. GetType) are callable on any

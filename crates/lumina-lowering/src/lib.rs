@@ -7,8 +7,12 @@ mod link;
 mod lowerer;
 mod map;
 
-pub use link::build_program_metadata;
-pub use lowerer::{MethodLowerer, PendingLambda};
+pub use link::{
+    build_program_metadata, collect_generic_instances, mangle_generic_name,
+    substitute_generic_params, GenericInstanceKey, InstantiationMethodInfo, InstantiationMap,
+    MonoPlan,
+};
+pub use lowerer::{InstantiationContext, MethodLowerer, PendingLambda};
 pub use map::{sem_ty_to_value_type, type_ref_to_value_type};
 
 fn entry_diagnostic(code: &'static str, message: impl Into<String>) -> Diagnostic {
@@ -85,7 +89,8 @@ pub fn lower_program(
     expr_types: &HashMap<Span, SemTy>,
     resolved_method_refs: &HashMap<Span, MethodHandle>,
 ) -> (Program, Vec<Diagnostic>) {
-    let (mut program, mut diags) = build_program_metadata(table, stdlib);
+    let (mut program, mut diags, mono_plan) = build_program_metadata(table, stdlib, expr_types);
+    let _ = &mono_plan; // consumed in 6c-2 method chunk generation
     let methods_snapshot = program.methods.clone();
     let types_snapshot = program.types.clone();
     let fields_snapshot = program.fields.clone();
@@ -136,6 +141,7 @@ pub fn lower_program(
                 &types_snapshot,
                 &fields_snapshot,
                 &methods_snapshot,
+                None,
             );
             let chunk = lowerer.lower_lambda_body(&lambda).then_some(lowerer.chunk);
             if let Some(chunk) = chunk {
@@ -154,6 +160,72 @@ pub fn lower_program(
                     suggestions: Vec::new(),
                 });
             }
+        }
+    }
+
+    // 6c-2: generate chunks for monomorphized methods (e.g. Box<int>.Get).
+    // These reuse the generic template's AST body but lower with type_subst
+    // applied so `GenericParam("T")` becomes the concrete type argument.
+    for info in &mono_plan.instance_methods {
+        let base_info = &table.types[info.base_type_id.0 as usize];
+        let subst: HashMap<String, SemTy> = base_info
+            .generics
+            .iter()
+            .zip(info.type_args.iter())
+            .map(|(param, arg)| (param.name.clone(), arg.clone()))
+            .collect();
+        let Some(method_decl) = find_method_decl(
+            &file.items,
+            &mut ns_path.clone(),
+            &file_ns,
+            &base_info.full_name,
+            &info.method_name,
+        ) else {
+            continue;
+        };
+        let chunk_idx = program.chunks.len() as u32;
+        let chunk_name = format!(
+            "{}.{}",
+            program.types[info.new_type_id as usize].short_name,
+            info.method_name
+        );
+        let ctx = crate::InstantiationContext {
+            base_type_id: info.base_type_id,
+            new_type_id: info.new_type_id,
+            type_args: info.type_args.clone(),
+        };
+        let chunk = {
+            let mut lowerer = MethodLowerer::new(
+                table,
+                &mut diags,
+                &mut program,
+                resolved_calls,
+                resolved_members,
+                resolved_consts,
+                expr_types,
+                resolved_method_refs,
+                &mut pending_lambdas,
+                &mut lambda_counter,
+                &types_snapshot,
+                &fields_snapshot,
+                &methods_snapshot,
+                Some(&mono_plan),
+            );
+            lowerer.current_instantiation = Some(ctx);
+            lowerer.type_subst = subst;
+            let ok = lowerer.lower_method(
+                &base_info.name.name,
+                method_decl,
+                Some(info.base_type_id),
+                &base_info.parent_ns,
+            );
+            let mut chunk = lowerer.chunk;
+            chunk.name = chunk_name;
+            (ok, chunk)
+        };
+        if chunk.0 {
+            program.chunks.push(chunk.1);
+            program.methods[info.instance_flat_index as usize].chunk_idx = chunk_idx;
         }
     }
 
@@ -199,6 +271,7 @@ pub fn lower_program(
                 &types_snapshot,
                 &fields_snapshot,
                 &methods_snapshot,
+                None,
             );
             if lowerer.lower_static_init(&type_name, &inits, ctor_method) {
                 Some(lowerer.chunk)
@@ -539,6 +612,7 @@ fn lower_one(
             program_types,
             program_fields,
             program_methods,
+            None,
         );
         lowerer.property_initializers = property_initializers;
         let ok = lowerer.lower_method(class_name, method, class_id, ns_path);
@@ -641,6 +715,7 @@ fn lower_property_accessors(
                     program_types,
                     program_fields,
                     program_methods,
+                    None,
                 );
                 lowerer.chunk = placeholder;
                 let ok = lowerer.lower_property_accessor(
@@ -765,6 +840,79 @@ fn collect_static_inits_from_members(
         }
     }
     result
+}
+
+/// Finds a method declaration by its declaring type's full name and method name.
+fn method_name_string(name: &lumina_ast::MethodName) -> String {
+    match name {
+        lumina_ast::MethodName::Named(ident) => ident.name.clone(),
+        lumina_ast::MethodName::Constructor => "_init".to_owned(),
+        lumina_ast::MethodName::Destructor => "_destroy".to_owned(),
+        lumina_ast::MethodName::Operator(kind) => format!("{kind:?}"),
+    }
+}
+
+fn find_method_decl<'a>(
+    items: &'a [Item],
+    ns_path: &mut Vec<Ident>,
+    file_ns: &[Ident],
+    target_type: &str,
+    method_name: &str,
+) -> Option<&'a lumina_ast::MethodDecl> {
+    for item in items {
+        match item {
+            Item::Class(class) => {
+                let full = full_type_name(ns_path, &class.name.name);
+                if full == target_type {
+                    for member in &class.members {
+                        if let ClassMember::Method(method) = member {
+                            if method_name_string(&method.name) == method_name {
+                                return Some(method);
+                            }
+                        }
+                    }
+                }
+            }
+            Item::Struct(value) => {
+                let full = full_type_name(ns_path, &value.name.name);
+                if full == target_type {
+                    for member in &value.members {
+                        if let ClassMember::Method(method) = member {
+                            if method_name_string(&method.name) == method_name {
+                                return Some(method);
+                            }
+                        }
+                    }
+                }
+            }
+            Item::Namespace(block) => {
+                let is_absolute = !file_ns.is_empty()
+                    && block
+                        .path
+                        .first()
+                        .is_some_and(|first| first.name == file_ns[0].name);
+                let saved_len = ns_path.len();
+                if is_absolute {
+                    *ns_path = block.path.clone();
+                } else {
+                    ns_path.extend(block.path.iter().cloned());
+                }
+                let found = find_method_decl(
+                    &block.items,
+                    ns_path,
+                    file_ns,
+                    target_type,
+                    method_name,
+                );
+                ns_path.truncate(saved_len);
+                if found.is_some() {
+                    return found;
+                }
+            }
+            Item::Enum(_) | Item::Import(_) => {}
+        }
+    }
+    None
 }
 
 fn full_type_name(ns_path: &[Ident], name: &str) -> String {

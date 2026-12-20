@@ -628,7 +628,23 @@ impl Interpreter {
                 Op::Add | Op::Sub | Op::Mul | Op::Div | Op::Rem => {
                     let b = pop(&mut stack)?;
                     let a = pop(&mut stack)?;
-                    let result = numeric_binary(a, b, &op, pc)?;
+                    let result = match numeric_binary(a, b, &op, pc) {
+                        Ok(value) => value,
+                        Err(RuntimeError::DivisionByZero) => {
+                            let exception = divide_by_zero_value(program);
+                            if let Some(handler) = find_handler(chunk, pc, &exception, program) {
+                                stack.clear();
+                                stack.push(exception);
+                                pc = handler;
+                                continue;
+                            }
+                            return Err(RuntimeError::Exception {
+                                value: exception,
+                                trace: self.call_stack_trace(),
+                            });
+                        }
+                        Err(error) => return Err(error),
+                    };
                     push(&mut stack, result, capacity)?;
                 }
                 Op::Neg => {
@@ -1124,6 +1140,27 @@ impl Interpreter {
             Err(error) => Err(error),
         }
     }
+}
+
+/// Builds a `DivideByZeroException` instance as a catchable value.
+fn divide_by_zero_value(program: &Program) -> Value {
+    let type_idx = program
+        .types
+        .iter()
+        .position(|ty| ty.name.ends_with("DivideByZeroException"))
+        .unwrap_or(0) as u32;
+    let field_count = program
+        .types
+        .get(type_idx as usize)
+        .map_or(1, |ty| ty.total_field_count.max(1));
+    let object = ObjectInstance {
+        type_idx,
+        fields: RefCell::new(vec![
+            Value::String(Rc::from("division by zero"));
+            field_count as usize
+        ]),
+    };
+    Value::Object(Rc::new(object))
 }
 
 fn find_handler(

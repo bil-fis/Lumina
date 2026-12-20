@@ -11,7 +11,17 @@ use lumina_sema::{
     SymbolTable, TypeId,
 };
 
+use crate::link::substitute_generic_params;
+use crate::link::MonoPlan;
 use crate::map::{sem_ty_to_value_type, type_ref_to_value_type};
+
+/// Context for lowering a monomorphized method body.
+#[derive(Debug, Clone)]
+pub struct InstantiationContext {
+    pub base_type_id: TypeId,
+    pub new_type_id: u32,
+    pub type_args: Vec<SemTy>,
+}
 
 #[derive(Clone, Copy)]
 enum JumpOp {
@@ -121,6 +131,12 @@ pub struct MethodLowerer<'a> {
     pub program_fields: &'a [LirField],
     /// LIR method metadata.
     pub program_methods: &'a [LirMethod],
+    /// Monomorphization metadata (type instances and method remaps).
+    pub mono_plan: Option<&'a MonoPlan>,
+    /// Current instantiation being lowered, if any.
+    pub current_instantiation: Option<InstantiationContext>,
+    /// Generic parameter substitution (e.g. `T` -> `Int`).
+    pub type_subst: HashMap<String, SemTy>,
     ns: Vec<Ident>,
     generics: Vec<Ident>,
 }
@@ -142,6 +158,7 @@ impl<'a> MethodLowerer<'a> {
         program_types: &'a [LirTypeInfo],
         program_fields: &'a [LirField],
         program_methods: &'a [LirMethod],
+        mono_plan: Option<&'a MonoPlan>,
     ) -> Self {
         Self {
             table,
@@ -178,6 +195,9 @@ impl<'a> MethodLowerer<'a> {
             program_types,
             program_fields,
             program_methods,
+            mono_plan,
+            current_instantiation: None,
+            type_subst: HashMap::new(),
             ns: Vec::new(),
             generics: Vec::new(),
         }
@@ -460,8 +480,12 @@ impl<'a> MethodLowerer<'a> {
             }
         }
         self.pop_scope();
+        let returns_void = lambda
+            .return_type
+            .as_ref()
+            .is_none_or(|ty| matches!(ty.kind, lumina_ast::TypeRefKind::Void));
         if !self.failed
-            && lambda.return_type.is_none()
+            && returns_void
             && !matches!(
                 self.chunk.ops.last(),
                 Some(Op::RetVoid) | Some(Op::RetValue)
@@ -587,12 +611,27 @@ impl<'a> MethodLowerer<'a> {
     }
 
     fn expr_type(&self, span: Span) -> Option<SemTy> {
-        self.expr_types.get(&span).cloned().or_else(|| {
+        let ty = self.expr_types.get(&span).cloned().or_else(|| {
             self.expr_types
                 .iter()
                 .find(|(key, _)| key.file == span.file && key.start == span.start)
                 .map(|(_, ty)| ty.clone())
-        })
+        })?;
+        Some(substitute_generic_params(&ty, &self.type_subst))
+    }
+
+    /// Remaps a generic template method handle to its monomorphized instance.
+    fn remap_method(&self, flat_index: u32, new_type_id: Option<u32>) -> u32 {
+        let Some(new_type_id) = new_type_id else {
+            return flat_index;
+        };
+        let Some(plan) = self.mono_plan else {
+            return flat_index;
+        };
+        plan.method_remap
+            .get(&(flat_index, new_type_id))
+            .copied()
+            .unwrap_or(flat_index)
     }
 
     fn quiet_sem_type(&self, ty: &TypeRef) -> SemTy {
@@ -601,7 +640,8 @@ impl<'a> MethodLowerer<'a> {
             current_generics: &self.generics,
         };
         let mut ignored = Vec::new();
-        resolve_type_ref(ty, &ctx, self.table, &mut ignored)
+        let sem = resolve_type_ref(ty, &ctx, self.table, &mut ignored);
+        substitute_generic_params(&sem, &self.type_subst)
     }
 
     fn quiet_value_type(&self, ty: &TypeRef) -> Option<ValueType> {
@@ -1895,18 +1935,27 @@ impl<'a> MethodLowerer<'a> {
                 self.unsupported(value.span, "constructor called as method");
                 return;
             }
+            // If the receiver is a concrete generic instance, remap the
+            // template method handle to the monomorphized method.
+            let inst_type = match self.expr_type(member.obj.span()) {
+                Some(SemTy::GenericInstance(base_id, args)) => self
+                    .mono_plan
+                    .and_then(|plan| plan.instantiation_map.get(&(base_id, args)).copied()),
+                _ => None,
+            };
             self.lower_expr(&member.obj);
             for arg in &value.args {
                 self.lower_expr(arg);
             }
+            let flat = self.remap_method(handle.flat_index, inst_type);
             let host_idx = self
                 .program_methods
-                .get(handle.flat_index as usize)
+                .get(flat as usize)
                 .and_then(|method| method.host_fn_idx);
             if let Some(host_idx) = host_idx {
                 self.emit(Op::CallHost(host_idx));
             } else {
-                self.emit(Op::CallVirtual(handle.flat_index));
+                self.emit(Op::CallVirtual(flat));
             }
             return;
         }
@@ -2056,7 +2105,19 @@ impl<'a> MethodLowerer<'a> {
             self.unsupported(value.span, "new without resolved constructor");
             return;
         }
-        let ValueType::Type(type_idx) = self.resolve_value_type(&value.ty) else {
+        // For `new Box<int>(..)` the instantiated type is the generated
+        // `Box__int`, not the generic template type.
+        let inst_type = match self.expr_type(value.span) {
+            Some(SemTy::GenericInstance(base_id, args)) => self
+                .mono_plan
+                .and_then(|plan| plan.instantiation_map.get(&(base_id, args)).copied()),
+            _ => None,
+        };
+        let type_idx = inst_type.or_else(|| match self.resolve_value_type(&value.ty) {
+            ValueType::Type(index) => Some(index),
+            _ => None,
+        });
+        let Some(type_idx) = type_idx else {
             self.unsupported(value.span, "new with unresolvable type");
             return;
         };
@@ -2066,14 +2127,15 @@ impl<'a> MethodLowerer<'a> {
             for arg in &value.args {
                 self.lower_expr(arg);
             }
+            let flat = self.remap_method(handle.flat_index, inst_type);
             let host_idx = self
                 .program_methods
-                .get(handle.flat_index as usize)
+                .get(flat as usize)
                 .and_then(|method| method.host_fn_idx);
             if let Some(host_idx) = host_idx {
                 self.emit(Op::CallHost(host_idx));
             } else {
-                self.emit(Op::Call(handle.flat_index));
+                self.emit(Op::Call(flat));
             }
         }
     }
