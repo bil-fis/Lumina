@@ -13,11 +13,16 @@ Syntax highlighting and editor support for the Lumina programming language.
 ### Visual Studio Code
 
 ```bash
+# From the repository root:
+cargo build -p lumina-lsp
 cd editors/vscode
-npm install -g @vscode/vsce
-vsce package
+npm install
+npx @vscode/vsce package
 # VSCode: Extensions → Install from VSIX → lumina-0.1.0.vsix
 ```
+
+The language server is resolved from `PATH`, or from the
+`lumina.languageServer.path` VSCode setting.
 
 ## Development
 

@@ -1,1 +1,4 @@
 *.vsix
+src/**
+tsconfig.json
+out/**/*.map

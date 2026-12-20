@@ -6,6 +6,7 @@ members = [
     "crates/lumina-parser",
     "crates/lumina-cli",
     "crates/lumina-sema",
+    "crates/lumina-lsp",
     "crates/lumina-lir",
     "crates/lumina-runtime",
     "crates/lumina-lowering",

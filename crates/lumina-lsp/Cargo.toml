@@ -1,0 +1,23 @@
+[package]
+name = "lumina-lsp"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "lumina_lsp"
+path = "src/lib.rs"
+
+[[bin]]
+name = "lumina-lsp"
+path = "src/main.rs"
+
+[dependencies]
+lumina-ast = { path = "../lumina-ast" }
+lumina-diag = { path = "../lumina-diag" }
+lumina-lexer = { path = "../lumina-lexer" }
+lumina-parser = { path = "../lumina-parser" }
+lumina-sema = { path = "../lumina-sema" }
+lumina-stdlib = { path = "../lumina-stdlib" }
+lsp-types = "0.94"
+tokio = { version = "1", features = ["full"] }
+tower-lsp = "0.20"

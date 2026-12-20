@@ -1,7 +1,7 @@
 {
   "name": "lumina",
   "displayName": "Lumina",
-  "description": "Syntax highlighting for the Lumina programming language",
+  "description": "Syntax highlighting and language server support for the Lumina programming language",
   "version": "0.1.0",
   "publisher": "lumina-lang",
   "license": "Apache-2.0",
@@ -13,6 +13,13 @@
     "vscode": "^1.75.0"
   },
   "categories": ["Programming Languages"],
+  "activationEvents": ["onLanguage:lumina"],
+  "main": "./out/extension.js",
+  "scripts": {
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "vscode:prepublish": "npm run compile"
+  },
   "contributes": {
     "languages": [
       {
@@ -34,6 +41,23 @@
         "language": "lumina",
         "path": "./snippets/lumina.json"
       }
-    ]
+    ],
+    "configuration": {
+      "title": "Lumina",
+      "properties": {
+        "lumina.languageServer.path": {
+          "type": "string",
+          "default": "",
+          "description": "Path to the lumina-lsp executable. Leave empty to resolve lumina-lsp from PATH."
+        }
+      }
+    }
+  },
+  "dependencies": {
+    "vscode-languageclient": "^9.0.0"
+  },
+  "devDependencies": {
+    "@types/vscode": "^1.75.0",
+    "typescript": "^5.7.2"
   }
 }
