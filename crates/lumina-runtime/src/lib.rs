@@ -2,6 +2,7 @@
 
 mod error;
 pub mod ffi;
+pub mod gc;
 mod interp;
 pub mod runtime_metadata;
 mod value;
