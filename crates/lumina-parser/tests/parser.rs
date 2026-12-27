@@ -932,3 +932,48 @@ fn test_parse_example_lu_full() {
         panic!("unexpected errors:\n{}", rendered.join("\n"));
     }
 }
+
+#[test]
+fn test_parse_dotnet_dot_path() {
+    let expr = parse_expr_src("DotNet.System.Console.WriteLine");
+    let Expr::Path(path) = expr else {
+        panic!("expected path, got {expr:?}");
+    };
+    let names: Vec<&str> = path.path.segments.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(names, vec!["DotNet", "System", "Console", "WriteLine"]);
+}
+
+#[test]
+fn test_parse_dotnet_colon_path() {
+    let expr = parse_expr_src("DotNet::System.Console.WriteLine");
+    let Expr::Path(path) = expr else {
+        panic!("expected path, got {expr:?}");
+    };
+    let names: Vec<&str> = path.path.segments.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(names, vec!["DotNet", "System", "Console", "WriteLine"]);
+}
+
+#[test]
+fn test_parse_dotnet_type_ref() {
+    let (file, diags) = parse("class C { var f: DotNet.System.String; }");
+    assert_no_errors(&diags);
+    let Item::Class(class) = &file.items[0] else {
+        panic!("expected class");
+    };
+    let ClassMember::Field(field) = &class.members[0] else {
+        panic!("expected field");
+    };
+    let TypeRefKind::Named { path, .. } = &field.ty.kind else {
+        panic!("expected named type");
+    };
+    let names: Vec<&str> = path.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(names, vec!["DotNet", "System", "String"]);
+}
+
+#[test]
+fn test_dotnet_is_keyword() {
+    let (_, diags) = parse("class C { var DotNet = 1; }");
+    assert!(diags
+        .iter()
+        .any(|d| d.severity == Severity::Error && d.code == "LUM0402"));
+}

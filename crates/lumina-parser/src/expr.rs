@@ -406,6 +406,32 @@ impl Parser<'_> {
                     span: join(span, close),
                 }))
             }
+            KwDotNet => {
+                let dotnet_span = self.advance().span;
+                if !self.at(&Dot) && !self.at(&ColonColon) {
+                    return Err(self.error(
+                        span,
+                        "LUM0402",
+                        "expected '.' or '::' after DotNet",
+                    ));
+                }
+                self.advance();
+                let mut segments = vec![Ident::new("DotNet", dotnet_span)];
+                segments.push(self.expect_ident()?);
+                while self.at(&Dot) && self.peek_nth(1).kind == Identifier {
+                    self.advance();
+                    segments.push(self.expect_ident()?);
+                }
+                let end = segments.last().map_or(dotnet_span, |part| part.span);
+                let full = join(dotnet_span, end);
+                Ok(Expr::Path(PathExpr {
+                    path: Path {
+                        segments,
+                        span: full,
+                    },
+                    span: full,
+                }))
+            }
             KwNew => self.parse_new(),
             Identifier => {
                 let mut segments = vec![self.expect_ident()?];

@@ -18,6 +18,9 @@ impl Parser<'_> {
         }
 
         let mut path = vec![self.parse_type_segment()?];
+        if self.eat(&ColonColon).is_some() {
+            path.push(self.expect_ident()?);
+        }
         while self.eat(&Dot).is_some() {
             path.push(self.parse_type_segment()?);
         }
@@ -139,6 +142,7 @@ fn type_keyword_name(kind: &TokenKind) -> Option<&'static str> {
         KwChar => Some("char"),
         KwString => Some("string"),
         KwObject => Some("object"),
+        KwDotNet => Some("DotNet"),
         _ => None,
     }
 }

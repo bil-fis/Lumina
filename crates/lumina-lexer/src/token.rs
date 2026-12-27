@@ -89,6 +89,8 @@ pub enum TokenKind {
     KwThis,
     /// The `null` keyword.
     KwNull,
+    /// The `DotNet` keyword introducing CLR paths.
+    KwDotNet,
     /// The `true` keyword.
     KwTrue,
     /// The `false` keyword.
@@ -230,6 +232,8 @@ pub enum TokenKind {
     DotDot,
     /// The `..=` inclusive range operator.
     DotDotEq,
+    /// The `::` punctuation (CLR path separator).
+    ColonColon,
     /// The `:` punctuation.
     Colon,
     /// The `;` punctuation.
