@@ -3,6 +3,7 @@
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 use lumina_ast::{ClassMember, Item, MethodName, SourceFile};
 use lumina_diag::{render, Diagnostic, Severity, SourceMap};
@@ -16,6 +17,8 @@ struct BuildSettings {
     assembly_name: String,
     assembly_version: [u16; 4],
     manifest: lumina_codegen::ExecutableManifest,
+    dotnet_enabled: bool,
+    target_framework: String,
 }
 
 fn print_diags(diags: &[Diagnostic], sm: &SourceMap) {
@@ -111,7 +114,8 @@ fn compile_sources(
                     span: token.span,
                     labels: vec![lumina_diag::Label {
                         span: token.span,
-                        message: "CLR usage requires `<EnableDotNet>true</EnableDotNet>`".to_owned(),
+                        message: "CLR usage requires `<EnableDotNet>true</EnableDotNet>`"
+                            .to_owned(),
                     }],
                     notes: Vec::new(),
                     suggestions: Vec::new(),
@@ -432,6 +436,8 @@ fn settings_from_mproj(
         assembly_name,
         assembly_version,
         manifest: manifest.to_executable_manifest(base)?,
+        dotnet_enabled: manifest.dotnet.enabled,
+        target_framework: manifest.dotnet.version.clone(),
     })
 }
 
@@ -604,6 +610,8 @@ pub fn build_file(file: &Path, output: Option<&Path>, single_file: bool) -> i32 
                 assembly_name: name,
                 assembly_version: assembly_config.version,
                 manifest,
+                dotnet_enabled: false,
+                target_framework: "net8.0".to_owned(),
             }
         }
         None => {
@@ -612,6 +620,8 @@ pub fn build_file(file: &Path, output: Option<&Path>, single_file: bool) -> i32 
                 assembly_name: name,
                 assembly_version: [0, 0, 0, 0],
                 manifest: lumina_codegen::ExecutableManifest::default(),
+                dotnet_enabled: false,
+                target_framework: "net8.0".to_owned(),
             }
         }
     };
@@ -630,7 +640,29 @@ fn emit_build(
         assembly_name,
         assembly_version,
         manifest,
+        dotnet_enabled,
+        target_framework,
     } = settings;
+    let needs_clr = dotnet_enabled || !program.clr_methods.is_empty();
+    if needs_clr {
+        let config_dir = output.map_or_else(|| PathBuf::from("target"), Path::to_path_buf);
+        if let Err(error) = fs::create_dir_all(&config_dir) {
+            eprintln!("error: cannot create output directory: {error}");
+            return 1;
+        }
+        let version = target_framework.strip_prefix("net").unwrap_or("8.0");
+        let config = format!(
+            "{{\n  \"runtimeOptions\": {{\n    \"tfm\": \"{target_framework}\",\n    \"rollForward\": \"Major\",\n    \"framework\": {{ \"name\": \"Microsoft.NETCore.App\", \"version\": \"{version}.0\" }}\n  }}\n}}\n"
+        );
+        if let Err(error) = fs::write(config_dir.join("runtime_config.json"), config) {
+            eprintln!("error: cannot write runtime_config.json: {error}");
+            return 1;
+        }
+        if let Err(error) = build_clr_bridge(&config_dir) {
+            eprintln!("error: cannot build CLR bridge: {error}");
+            return 1;
+        }
+    }
     let asm = lumina_codegen::AssemblyInfo {
         name: assembly_name.clone(),
         version: assembly_version,
@@ -727,4 +759,37 @@ fn emit_build(
     println!("built: {}", dll_path.display());
     println!("runtime: {}", runtime_path.display());
     0
+}
+
+/// Builds the `UnmanagedCallersOnly` CLR bridge assembly into `output_dir`.
+fn build_clr_bridge(output_dir: &Path) -> Result<(), String> {
+    let output_dir = if output_dir.is_absolute() {
+        output_dir.to_path_buf()
+    } else {
+        std::env::current_dir()
+            .map_err(|error| error.to_string())?
+            .join(output_dir)
+    };
+    let bridge_dir = output_dir.join("clr_bridge");
+    fs::create_dir_all(&bridge_dir).map_err(|error| error.to_string())?;
+    fs::write(
+        bridge_dir.join("LuminaClrBridge.cs"),
+        include_str!("../../lumina-runtime/src/clr/bridge/LuminaClrBridge.cs"),
+    )
+    .map_err(|error| error.to_string())?;
+    fs::write(
+        bridge_dir.join("LuminaClrBridge.csproj"),
+        include_str!("../../lumina-runtime/src/clr/bridge/LuminaClrBridge.csproj"),
+    )
+    .map_err(|error| error.to_string())?;
+    let status = Command::new("dotnet")
+        .args(["build", "-c", "Release", "--nologo", "-v", "q", "-o"])
+        .arg(output_dir)
+        .current_dir(&bridge_dir)
+        .status()
+        .map_err(|error| format!("dotnet is required to build the CLR bridge: {error}"))?;
+    if !status.success() {
+        return Err("dotnet build failed".to_owned());
+    }
+    Ok(())
 }

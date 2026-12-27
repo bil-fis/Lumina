@@ -1,12 +1,14 @@
 use std::cell::RefCell;
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::thread::JoinHandle;
 
 use lumina_lir::{CatchType, Constant, Op, Program, ReturnKind, ValueType, VerifiedChunk};
 
+use crate::clr::ClrRuntime;
 use crate::error::{RuntimeError, TraceEntry};
 use crate::ffi::FfiRuntime;
 use crate::gc::Heap;
@@ -35,6 +37,8 @@ pub struct Interpreter {
     ffi: FfiRuntime,
     /// GC heap owning object, array and map allocations.
     heap: Heap,
+    /// .NET CLR host, initialized on demand for `Op::CallClr`.
+    clr: Option<ClrRuntime>,
 }
 
 /// Ensures a type's static initializer has run, at most once per type.
@@ -76,7 +80,18 @@ impl Interpreter {
             initialized_types: HashSet::new(),
             ffi: FfiRuntime::new(),
             heap: Heap::new(),
+            clr: None,
         }
+    }
+
+    /// Installs a pre-initialized .NET CLR host for `Op::CallClr`.
+    pub fn set_clr(&mut self, clr: ClrRuntime) {
+        self.clr = Some(clr);
+    }
+
+    /// Returns the installed .NET CLR host, if any.
+    pub fn clr(&self) -> Option<&ClrRuntime> {
+        self.clr.as_ref()
     }
 
     /// Creates an interpreter with a custom GC collection threshold in bytes.
@@ -226,7 +241,12 @@ impl Interpreter {
                 .ok_or(RuntimeError::InvalidPc(pc))?
                 .clone();
             match op {
-                Op::CallClr(_) => return Err(RuntimeError::Unimplemented("CallClr", pc)),
+                Op::CallClr(index) => call_clr_op(
+                    self.clr.as_ref(),
+                    self.program.as_deref(),
+                    index,
+                    &mut stack,
+                )?,
                 Op::PushInt(value) => push(&mut stack, Value::Int(value), capacity)?,
                 Op::PushLong(value) => push(&mut stack, Value::Long(value), capacity)?,
                 Op::PushFloat(value) => push(&mut stack, Value::Float(value), capacity)?,
@@ -448,6 +468,19 @@ impl Interpreter {
         }
         self.program = Some(Arc::new(program.clone()));
         self.verified = Some(Arc::new(verified.to_vec()));
+        if !program.clr_methods.is_empty() && self.clr.is_none() {
+            let config = std::env::var("LUMINA_RUNTIME_CONFIG")
+                .ok()
+                .map(PathBuf::from)
+                .or_else(|| {
+                    std::env::current_exe()
+                        .ok()
+                        .and_then(|exe| exe.parent().map(|dir| dir.join("runtime_config.json")))
+                });
+            if let Some(config) = config.filter(|path| path.exists()) {
+                self.clr = Some(ClrRuntime::new(&config.to_string_lossy())?);
+            }
+        }
         match self.run_chunk(program, verified, entry_chunk_idx, args) {
             Err(RuntimeError::ProcessExit(code)) => Ok(Value::Int(code)),
             other => other,
@@ -498,7 +531,12 @@ impl Interpreter {
                 .ok_or(RuntimeError::InvalidPc(pc))?
                 .clone();
             match op {
-                Op::CallClr(_) => return Err(RuntimeError::Unimplemented("CallClr", pc)),
+                Op::CallClr(index) => call_clr_op(
+                    self.clr.as_ref(),
+                    self.program.as_deref(),
+                    index,
+                    &mut stack,
+                )?,
                 Op::PushInt(value) => push(&mut stack, Value::Int(value), capacity)?,
                 Op::PushLong(value) => push(&mut stack, Value::Long(value), capacity)?,
                 Op::PushFloat(value) => push(&mut stack, Value::Float(value), capacity)?,
@@ -1609,4 +1647,38 @@ fn shift(value: Value, amount: Value, op: &Op, pc: usize) -> Result<Value, Runti
         })),
         other => Err(type_mismatch("integer", &other, pc)),
     }
+}
+
+/// Executes `Op::CallClr` by popping arguments and dispatching to the CLR host.
+fn call_clr_op(
+    clr: Option<&ClrRuntime>,
+    program: Option<&Program>,
+    index: u32,
+    stack: &mut Vec<Value>,
+) -> Result<(), RuntimeError> {
+    let program = program.ok_or(RuntimeError::ClrNotInitialized)?;
+    let method = program
+        .clr_methods
+        .get(index as usize)
+        .ok_or(RuntimeError::Unimplemented("CallClr", 0))?;
+    let n = method.param_tys.len();
+    if stack.len() < n {
+        return Err(RuntimeError::StackUnderflow);
+    }
+    let mut args = vec![Value::Null; n];
+    for slot in (0..n).rev() {
+        args[slot] = stack.pop().unwrap_or(Value::Null);
+    }
+    let clr = clr.ok_or(RuntimeError::ClrNotInitialized)?;
+    let result = clr.call_clr_method(
+        &method.type_name,
+        &method.method_name,
+        &args,
+        &method.param_tys,
+        method.return_ty.as_ref(),
+    )?;
+    if method.return_ty.is_some() {
+        stack.push(result);
+    }
+    Ok(())
 }

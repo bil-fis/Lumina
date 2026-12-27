@@ -1,0 +1,337 @@
+//! .NET CLR host integration through the `hostfxr` C API.
+//!
+//! `hostfxr` is loaded on demand when a program contains `Op::CallClr`. Each
+//! interpreter owns its CLR host handle; there is no shared global state.
+
+use std::ffi::c_void;
+use std::path::{Path, PathBuf};
+use std::ptr;
+
+use libffi::middle::{arg as ffi_arg, Arg, Cif, CodePtr, Type};
+use lumina_lir::ValueType;
+
+use crate::error::RuntimeError;
+use crate::value::Value;
+
+/// `hostfxr_initialize_for_runtime_config` signature.
+type HostFxrInitializeFn = unsafe extern "C" fn(*const u16, *const c_void, *mut *mut c_void) -> i32;
+/// `hostfxr_get_runtime_delegate` signature.
+type HostFxrGetDelegateFn = unsafe extern "C" fn(*mut c_void, i32, *mut *mut c_void) -> i32;
+/// `hdt_load_assembly_and_get_function_pointer` delegate signature.
+type LoadAssemblyFn = unsafe extern "C" fn(
+    *const u16,
+    *const u16,
+    *const u16,
+    *const u16,
+    *mut c_void,
+    *mut *mut c_void,
+) -> i32;
+
+/// `hdt_load_assembly_and_get_function_pointer` delegate type.
+const HDT_LOAD_ASSEMBLY_AND_GET_FUNCTION_POINTER: i32 = 5;
+
+#[cfg(windows)]
+type LibraryHandle = *mut c_void;
+
+#[cfg(windows)]
+unsafe extern "system" {
+    fn LoadLibraryW(path: *const u16) -> *mut c_void;
+    fn GetProcAddress(module: *mut c_void, name: *const i8) -> *mut c_void;
+    fn FreeLibrary(module: *mut c_void) -> i32;
+}
+
+/// A loaded .NET CLR host capable of invoking CLR methods.
+pub struct ClrRuntime {
+    load_fn: LoadAssemblyFn,
+    #[cfg(windows)]
+    module: LibraryHandle,
+}
+
+fn to_utf16(text: &str) -> Vec<u16> {
+    text.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+#[cfg(windows)]
+fn find_hostfxr_dll() -> Result<PathBuf, RuntimeError> {
+    if let Ok(path) = std::env::var("LUMINA_HOSTFXR_PATH") {
+        let candidate = PathBuf::from(path);
+        return if candidate.exists() {
+            Ok(candidate)
+        } else {
+            Err(RuntimeError::ClrRuntimeNotFound)
+        };
+    }
+    let mut roots = Vec::new();
+    if let Ok(root) = std::env::var("DOTNET_ROOT") {
+        roots.push(PathBuf::from(root));
+    }
+    roots.push(PathBuf::from(r"C:\Program Files\dotnet"));
+
+    for root in roots {
+        let fxr_dir = root.join("host").join("fxr");
+        let Ok(entries) = std::fs::read_dir(&fxr_dir) else {
+            continue;
+        };
+        let mut versions: Vec<PathBuf> = entries
+            .filter_map(|entry| entry.ok())
+            .map(|entry| entry.path())
+            .filter(|path| path.is_dir())
+            .collect();
+        versions.sort();
+        versions.reverse();
+        for version in versions {
+            let candidate = version.join("hostfxr.dll");
+            if candidate.exists() {
+                return Ok(candidate);
+            }
+        }
+    }
+    Err(RuntimeError::ClrRuntimeNotFound)
+}
+
+#[cfg(not(windows))]
+fn find_hostfxr_dll() -> Result<PathBuf, RuntimeError> {
+    Err(RuntimeError::ClrRuntimeNotFound)
+}
+
+impl ClrRuntime {
+    /// Initializes a CLR host from a `.runtimeconfig.json` file.
+    pub fn new(runtime_config_path: &str) -> Result<Self, RuntimeError> {
+        let hostfxr_path = find_hostfxr_dll()?;
+        let config = to_utf16(runtime_config_path);
+        #[cfg(windows)]
+        let module = unsafe { LoadLibraryW(to_utf16(&hostfxr_path.to_string_lossy()).as_ptr()) };
+        #[cfg(windows)]
+        if module.is_null() {
+            return Err(RuntimeError::ClrInitFailed {
+                message: format!("cannot load {}", hostfxr_path.display()),
+            });
+        }
+        #[cfg(windows)]
+        let initialize = unsafe {
+            GetProcAddress(
+                module,
+                c"hostfxr_initialize_for_runtime_config".as_ptr().cast(),
+            )
+        };
+        #[cfg(windows)]
+        let get_delegate =
+            unsafe { GetProcAddress(module, c"hostfxr_get_runtime_delegate".as_ptr().cast()) };
+        #[cfg(windows)]
+        if initialize.is_null() || get_delegate.is_null() {
+            unsafe { FreeLibrary(module) };
+            return Err(RuntimeError::ClrInitFailed {
+                message: "hostfxr exports missing".to_owned(),
+            });
+        }
+        #[cfg(windows)]
+        let initialize: HostFxrInitializeFn = unsafe { std::mem::transmute(initialize) };
+        #[cfg(windows)]
+        let get_delegate: HostFxrGetDelegateFn = unsafe { std::mem::transmute(get_delegate) };
+
+        let mut context: *mut c_void = ptr::null_mut();
+        let rc = unsafe { initialize(config.as_ptr(), ptr::null(), &mut context) };
+        if rc != 0 || context.is_null() {
+            #[cfg(windows)]
+            unsafe {
+                FreeLibrary(module)
+            };
+            return Err(RuntimeError::ClrInitFailed {
+                message: format!("hostfxr_initialize_for_runtime_config returned {rc:#x}"),
+            });
+        }
+
+        let mut delegate: *mut c_void = ptr::null_mut();
+        let rc = unsafe {
+            get_delegate(
+                context,
+                HDT_LOAD_ASSEMBLY_AND_GET_FUNCTION_POINTER,
+                &mut delegate,
+            )
+        };
+        if rc != 0 || delegate.is_null() {
+            #[cfg(windows)]
+            unsafe {
+                FreeLibrary(module)
+            };
+            return Err(RuntimeError::ClrInitFailed {
+                message: format!("hostfxr_get_runtime_delegate returned {rc:#x}"),
+            });
+        }
+
+        Ok(Self {
+            load_fn: unsafe { std::mem::transmute::<*mut c_void, LoadAssemblyFn>(delegate) },
+            #[cfg(windows)]
+            module,
+        })
+    }
+
+    /// Invokes a CLR method with the given arguments.
+    ///
+    /// Only void-returning methods with primitive or string parameters are
+    /// supported in this version.
+    pub fn call_clr_method(
+        &self,
+        type_name: &str,
+        method_name: &str,
+        args: &[Value],
+        param_tys: &[ValueType],
+        return_ty: Option<&ValueType>,
+    ) -> Result<Value, RuntimeError> {
+        if return_ty.is_some() {
+            return Err(RuntimeError::ClrCallFailed {
+                message: "CLR methods with return values are not supported".to_owned(),
+            });
+        }
+        // `System.Console.WriteLine` is not `[UnmanagedCallersOnly]`, so hostfxr
+        // cannot hand out a direct function pointer (it returns 0x80004003).
+        // Route the v0.1 PoC through the small `UnmanagedCallersOnly` bridge.
+        let use_bridge = type_name == "System.Console"
+            && method_name == "WriteLine"
+            && param_tys.len() == 1
+            && param_tys[0] == ValueType::String;
+        let (assembly_path, resolved_type, resolved_method) = if use_bridge {
+            let path = runtime_dir().join("LuminaClrBridge.dll");
+            if !path.exists() {
+                return Err(RuntimeError::ClrMethodNotFound {
+                    type_name: type_name.to_owned(),
+                    method_name: method_name.to_owned(),
+                    message: format!("bridge assembly not found: {}", path.display()),
+                });
+            }
+            (
+                Some(path.to_string_lossy().into_owned()),
+                "Lumina.Clr.Bridge, LuminaClrBridge".to_owned(),
+                "WriteLine".to_owned(),
+            )
+        } else {
+            (None, type_name.to_owned(), method_name.to_owned())
+        };
+        let assembly_path = assembly_path.as_deref().map(to_utf16);
+        let type_name = to_utf16(&resolved_type);
+        let method_name = to_utf16(&resolved_method);
+        let mut fn_ptr: *mut c_void = ptr::null_mut();
+        let rc = unsafe {
+            (self.load_fn)(
+                assembly_path
+                    .as_ref()
+                    .map_or(ptr::null_mut(), |path| path.as_ptr()),
+                type_name.as_ptr(),
+                method_name.as_ptr(),
+                if use_bridge {
+                    // `UNMANAGEDCALLERSONLY_METHOD` is `(const char_t*)-1`.
+                    usize::MAX as *const u16
+                } else {
+                    ptr::null()
+                },
+                ptr::null_mut(),
+                &mut fn_ptr,
+            )
+        };
+        if rc != 0 || fn_ptr.is_null() {
+            return Err(RuntimeError::ClrMethodNotFound {
+                type_name: resolved_type,
+                method_name: resolved_method,
+                message: format!("load_assembly_and_get_function_pointer returned {rc:#x}"),
+            });
+        }
+        // Build the native call frame with libffi, marshalling `System.String`
+        // as a UTF-16 pointer. Storage outlives `call_args`.
+        let mut wide_storage: Vec<Vec<u16>> = Vec::with_capacity(args.len());
+        let mut c_param_tys: Vec<Type> = Vec::with_capacity(param_tys.len());
+        for (arg, ty) in args.iter().zip(param_tys.iter()) {
+            match (arg, ty) {
+                (Value::String(text), ValueType::String) => {
+                    wide_storage.push(to_utf16(text));
+                    c_param_tys.push(Type::pointer());
+                }
+                (Value::Null, ValueType::String | ValueType::Object) => {
+                    wide_storage.push(Vec::new());
+                    c_param_tys.push(Type::pointer());
+                }
+                (Value::Int(_) | Value::Bool(_), ValueType::Int | ValueType::Bool) => {
+                    wide_storage.push(Vec::new());
+                    c_param_tys.push(Type::i32());
+                }
+                (Value::Long(_), ValueType::Long) => {
+                    wide_storage.push(Vec::new());
+                    c_param_tys.push(Type::i64());
+                }
+                (Value::Double(_), ValueType::Double) => {
+                    wide_storage.push(Vec::new());
+                    c_param_tys.push(Type::f64());
+                }
+                _ => {
+                    return Err(RuntimeError::ClrCallFailed {
+                        message: format!("unsupported CLR argument type {:?}", arg.type_name()),
+                    });
+                }
+            }
+        }
+        let ptr_storage: Vec<*const u16> = wide_storage
+            .iter()
+            .map(|wide| {
+                if wide.is_empty() {
+                    ptr::null()
+                } else {
+                    wide.as_ptr()
+                }
+            })
+            .collect();
+        let (c_param_tys, call_args) = if use_bridge {
+            let length = wide_storage[0].len().saturating_sub(1) as i32;
+            (
+                vec![Type::pointer(), Type::i32()],
+                vec![ffi_arg(&ptr_storage[0]), ffi_arg(&length)],
+            )
+        } else {
+            let mut call_args: Vec<Arg> = Vec::with_capacity(args.len());
+            for (index, (arg, ty)) in args.iter().zip(param_tys.iter()).enumerate() {
+                let value = match (arg, ty) {
+                    (Value::String(_) | Value::Null, ValueType::String | ValueType::Object) => {
+                        ffi_arg(&ptr_storage[index])
+                    }
+                    (Value::Int(value), ValueType::Int) => ffi_arg(value),
+                    (Value::Bool(value), ValueType::Bool) => ffi_arg(&i32::from(*value)),
+                    (Value::Long(value), ValueType::Long) => ffi_arg(value),
+                    (Value::Double(value), ValueType::Double) => ffi_arg(value),
+                    _ => {
+                        return Err(RuntimeError::ClrCallFailed {
+                            message: format!("unsupported CLR argument type {:?}", arg.type_name()),
+                        });
+                    }
+                };
+                call_args.push(value);
+            }
+            (c_param_tys, call_args)
+        };
+        let cif = Cif::new(c_param_tys, Type::void());
+        unsafe {
+            cif.call::<()>(CodePtr(fn_ptr), &call_args);
+        }
+        Ok(Value::Null)
+    }
+}
+
+/// Returns the directory containing `runtime_config.json` and the CLR bridge.
+fn runtime_dir() -> PathBuf {
+    std::env::var("LUMINA_RUNTIME_CONFIG")
+        .ok()
+        .map(PathBuf::from)
+        .and_then(|path| path.parent().map(Path::to_path_buf))
+        .or_else(|| {
+            std::env::current_exe()
+                .ok()
+                .and_then(|exe| exe.parent().map(Path::to_path_buf))
+        })
+        .unwrap_or_else(|| PathBuf::from("."))
+}
+
+impl Drop for ClrRuntime {
+    fn drop(&mut self) {
+        #[cfg(windows)]
+        unsafe {
+            FreeLibrary(self.module);
+        }
+    }
+}

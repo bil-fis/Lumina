@@ -145,6 +145,29 @@ pub enum RuntimeError {
         /// Error details.
         message: String,
     },
+    /// No .NET CLR host (`hostfxr`) was found on this machine.
+    ClrRuntimeNotFound,
+    /// The .NET CLR host could not be initialized.
+    ClrInitFailed {
+        /// Error details.
+        message: String,
+    },
+    /// The requested CLR method could not be loaded.
+    ClrMethodNotFound {
+        /// CLR type name.
+        type_name: String,
+        /// CLR method name.
+        method_name: String,
+        /// Error details.
+        message: String,
+    },
+    /// The CLR method call could not be performed.
+    ClrCallFailed {
+        /// Error details.
+        message: String,
+    },
+    /// A `CallClr` instruction ran without an initialized CLR host.
+    ClrNotInitialized,
 }
 
 impl fmt::Display for RuntimeError {
@@ -223,6 +246,17 @@ impl fmt::Display for RuntimeError {
                 write!(f, "unsupported FFI value type: {ty:?}")
             }
             RuntimeError::FfiCallFailed { message } => write!(f, "FFI call failed: {message}"),
+            RuntimeError::ClrRuntimeNotFound => write!(f, ".NET runtime (hostfxr) not found"),
+            RuntimeError::ClrInitFailed { message } => {
+                write!(f, ".NET runtime initialization failed: {message}")
+            }
+            RuntimeError::ClrMethodNotFound {
+                type_name,
+                method_name,
+                message,
+            } => write!(f, "CLR method {type_name}.{method_name} not found: {message}"),
+            RuntimeError::ClrCallFailed { message } => write!(f, "CLR call failed: {message}"),
+            RuntimeError::ClrNotInitialized => write!(f, "CLR host not initialized"),
         }
     }
 }

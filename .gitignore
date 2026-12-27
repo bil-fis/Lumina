@@ -1,4 +1,5 @@
 /target/
+**/target/
 /build_out/
 *.exe
 *.dll
