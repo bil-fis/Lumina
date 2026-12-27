@@ -6,6 +6,8 @@ edition = "2021"
 [dependencies]
 lumina-lir = { path = "../lumina-lir" }
 lumina-diag = { path = "../lumina-diag" }
+lumina-ast = { path = "../lumina-ast" }
+lumina-sema = { path = "../lumina-sema" }
 object = { version = "0.36", features = ["write", "read", "pe", "elf", "std"] }
 windows-metadata = { version = "0.102", default-features = false, features = ["writer"] }
 toml = "0.8"

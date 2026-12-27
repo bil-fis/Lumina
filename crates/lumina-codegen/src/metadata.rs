@@ -1,13 +1,15 @@
 //! ECMA-335 metadata generation backed by `windows-metadata`.
 
+use lumina_ast::MethodName;
 use lumina_lir::{LirMethod, Program, ValueType};
+use lumina_sema::{FieldInfo, MethodInfo, SemTy, SymbolTable};
 use object::{Object, ObjectSection};
 use windows_metadata::writer::{self, TypeDefOrRef};
 use windows_metadata::{
     FieldAttributes, MethodAttributes, MethodImplAttributes, Signature, Type, TypeAttributes,
 };
 
-use crate::CodegenError;
+use crate::{CodegenError, HOSTMETA_SECTION};
 
 /// Splits a full type name into `(namespace, short_name)`.
 fn split_full_name(full: &str) -> (&str, &str) {
@@ -244,7 +246,14 @@ pub fn build_managed_text(
     }
 
     let pe = file.into_stream();
-    let parsed = object::File::parse(&pe[..])
+    extract_managed_text(&pe, asm)
+}
+
+/// Extracts the CLI header and metadata streams from a `windows-metadata` PE.
+///
+/// The assembly identity and metadata root version are rewritten in place.
+fn extract_managed_text(pe: &[u8], asm: &AssemblyInfo) -> Result<Vec<u8>, CodegenError> {
+    let parsed = object::File::parse(pe)
         .map_err(|e| CodegenError::Container(format!("parse generated PE: {e}")))?;
     let text = parsed
         .section_by_name(".text")
@@ -274,4 +283,164 @@ pub fn build_managed_text(
         managed.extend_from_slice(&metadata);
     }
     Ok(managed)
+}
+
+/// Maps a semantic type to a `windows-metadata` signature type.
+///
+/// Reference types and generic parameters become `Object`; the runtime only
+/// needs the value-type distinction for signatures it never executes.
+fn map_sem_ty(ty: &SemTy) -> Type {
+    match ty {
+        SemTy::Bool => Type::Bool,
+        SemTy::Int => Type::I32,
+        SemTy::Long => Type::I64,
+        SemTy::Float => Type::F32,
+        SemTy::Double => Type::F64,
+        SemTy::Char => Type::Char,
+        SemTy::String => Type::String,
+        _ => Type::Object,
+    }
+}
+
+/// Returns the ECMA-335 name of a declared method.
+fn sem_method_name(name: &MethodName) -> String {
+    match name {
+        MethodName::Constructor => ".ctor".to_owned(),
+        MethodName::Destructor => "Finalize".to_owned(),
+        MethodName::Named(ident) => ident.name.clone(),
+        MethodName::Operator(op) => operator_method_name(op).to_owned(),
+    }
+}
+
+/// Returns the ECMA-335 name of an overloaded operator.
+fn operator_method_name(op: &lumina_ast::OperatorKind) -> &'static str {
+    use lumina_ast::OperatorKind;
+    match op {
+        OperatorKind::Plus => "op_Addition",
+        OperatorKind::Minus => "op_Subtraction",
+        OperatorKind::Star => "op_Multiply",
+        OperatorKind::Slash => "op_Division",
+        OperatorKind::Percent => "op_Modulus",
+        OperatorKind::EqEq => "op_Equality",
+        OperatorKind::NotEq => "op_Inequality",
+        OperatorKind::Lt => "op_LessThan",
+        OperatorKind::Gt => "op_GreaterThan",
+        OperatorKind::Le => "op_LessThanOrEqual",
+        OperatorKind::Ge => "op_GreaterThanOrEqual",
+        OperatorKind::Index => "op_Index",
+        OperatorKind::UnaryMinus => "op_UnaryNegation",
+    }
+}
+
+/// Serializes `(method_token, host_name)` bindings into the `.hostmeta` payload.
+fn build_hostmeta(bindings: &[(u32, String)]) -> Result<Vec<u8>, CodegenError> {
+    let mut out = Vec::new();
+    out.extend_from_slice(b"LHOST");
+    let count = u32::try_from(bindings.len())
+        .map_err(|_| CodegenError::Container("too many host bindings".to_owned()))?;
+    out.extend_from_slice(&count.to_le_bytes());
+    for (token, name) in bindings {
+        out.extend_from_slice(&token.to_le_bytes());
+        let len = u32::try_from(name.len())
+            .map_err(|_| CodegenError::Container("host name too long".to_owned()))?;
+        out.extend_from_slice(&len.to_le_bytes());
+        out.extend_from_slice(name.as_bytes());
+    }
+    Ok(out)
+}
+
+fn method_signature_of(method: &MethodInfo) -> Signature {
+    Signature {
+        // Default has HASTHIS; clear it for static methods.
+        flags: if method.is_static {
+            Default::default()
+        } else {
+            windows_metadata::MethodCallAttributes::HASTHIS
+        },
+        return_type: if method.ret == SemTy::Void {
+            Type::Void
+        } else {
+            map_sem_ty(&method.ret)
+        },
+        types: method.params.iter().map(|(_, ty)| map_sem_ty(ty)).collect(),
+    }
+}
+
+fn method_flags(method: &MethodInfo) -> MethodAttributes {
+    if method.is_static {
+        MethodAttributes::Public | MethodAttributes::Static
+    } else {
+        MethodAttributes::Public
+    }
+}
+
+fn field_flags(field: &FieldInfo) -> FieldAttributes {
+    if field.is_static {
+        FieldAttributes::Public | FieldAttributes::Static
+    } else {
+        FieldAttributes::Public
+    }
+}
+
+/// Generates the `Lumina.Runtime` assembly image embedded in `luminart.dll`.
+///
+/// The image holds one `TypeDef` per standard-library type and one `MethodDef`
+/// per method (RVA 0, `Runtime` implementation), plus a `.hostmeta` section
+/// mapping `@host` method tokens to their host function names. It is a complete
+/// managed PE so hosts can read it with a regular metadata reader.
+pub fn build_runtime_dll_metadata(
+    table: &SymbolTable,
+    asm: &AssemblyInfo,
+) -> Result<Vec<u8>, CodegenError> {
+    let mut file = writer::File::new(&asm.name);
+    let object_ref = file.TypeRef("System", "Object");
+    let mut bindings: Vec<(u32, String)> = Vec::new();
+    // `File::new` adds no MethodDef, so rows are assigned in creation order and
+    // the token of the next created method is `0x06000000 | (row + 1)`.
+    let mut method_rows: u32 = 0;
+
+    // TypeDef.MethodList/FieldList are recorded when the row is created, so the
+    // members of a type must be appended before the next TypeDef is created.
+    for info in &table.types {
+        let (namespace, short) = split_full_name(&info.full_name);
+        let short = if short.is_empty() {
+            info.name.name.as_str()
+        } else {
+            short
+        };
+        let _type_def = file.TypeDef(
+            namespace,
+            short,
+            TypeDefOrRef::TypeRef(object_ref),
+            TypeAttributes::Public,
+        );
+
+        let mut fields: Vec<&FieldInfo> = info.members.fields.values().collect();
+        fields.sort_by_key(|field| field.global_field_idx);
+        for field in fields {
+            let _ = file.Field(&field.name.name, &map_sem_ty(&field.ty), field_flags(field));
+        }
+
+        let mut methods: Vec<&MethodInfo> = info.members.methods.values().flatten().collect();
+        methods.sort_by_key(|method| method.flat_index);
+        for method in methods {
+            let _method_def = file.MethodDef(
+                &sem_method_name(&method.name),
+                &method_signature_of(method),
+                method_flags(method),
+                MethodImplAttributes::Runtime,
+            );
+            method_rows = method_rows
+                .checked_add(1)
+                .ok_or_else(|| CodegenError::Container("too many methods".to_owned()))?;
+            if let Some(host) = &method.host_fn_name {
+                bindings.push((0x0600_0000 | method_rows, host.clone()));
+            }
+        }
+    }
+
+    let pe = file.into_stream();
+    let managed = extract_managed_text(&pe, asm)?;
+    let hostmeta = build_hostmeta(&bindings)?;
+    crate::pe::build_managed_image(&managed, &[(HOSTMETA_SECTION, &hostmeta)])
 }

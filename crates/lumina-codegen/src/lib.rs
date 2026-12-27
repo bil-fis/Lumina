@@ -11,7 +11,7 @@ mod resources;
 
 pub use bootstrap_template::{append_blob, extract_base_exe, TemplateError, BLOB_MAGIC};
 pub use elf::ElfImageBuilder;
-pub use metadata::{build_managed_text, AssemblyInfo};
+pub use metadata::{build_managed_text, build_runtime_dll_metadata, AssemblyInfo};
 pub use pe::PeImageBuilder;
 pub use resources::{
     build_resource_section, fill_resource_section, parse_assembly_config, parse_manifest,
@@ -48,6 +48,12 @@ impl From<SerializeError> for CodegenError {
 
 /// Name of the custom section holding the serialized program.
 pub const LUMINA_SECTION: &[u8] = b".lumina";
+
+/// Name of the section mapping `@host` method tokens to host function names.
+///
+/// PE section names are limited to eight bytes, hence `.hostmap` rather than
+/// the descriptive `.hostmeta`.
+pub const HOSTMETA_SECTION: &[u8] = b".hostmap";
 
 /// Serializes `program` into the blob embedded in native images.
 pub fn program_blob(program: &Program) -> Result<Vec<u8>, CodegenError> {
