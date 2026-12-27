@@ -805,11 +805,11 @@ fn type_id(ty: &SemTy) -> Option<TypeId> {
 
 /// Returns true for spans that can be navigated to.
 ///
-/// Declarations in the current file and in injected stdlib sources are
-/// navigable; stdlib spans are served through the `lumina-stdlib` scheme.
+/// Declarations in the current file, in injected stdlib sources and in
+/// `import`ed files are navigable; a span of an unregistered file has an empty
+/// name and is rejected.
 fn is_navigable(span: Span, sm: &SourceMap) -> bool {
-    span.end > span.start
-        && (span.file == FileId(0) || sm.file(span.file).name.starts_with("stdlib/"))
+    span.end > span.start && !sm.file(span.file).name.is_empty()
 }
 
 fn smallest_entry<T>(entries: &HashMap<Span, T>, offset: u32) -> Option<(Span, &T)> {

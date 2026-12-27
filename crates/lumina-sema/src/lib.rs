@@ -239,6 +239,21 @@ pub fn analyze(
     sm: &mut SourceMap,
     inject_builtins: Option<BuiltinInjector>,
 ) -> AnalysisResult {
+    analyze_files(file, &[], sm, inject_builtins)
+}
+
+/// Analyzes `main_file` and makes the declarations of `dependencies` visible.
+///
+/// Dependencies are collected only: their types, members, base types and
+/// `where` clauses enter the symbol table, but their bodies are not checked
+/// and diagnostics are limited to `main_file`'s declarations. This is what the
+/// language server needs to resolve symbols imported from other `.lu` files.
+pub fn analyze_files(
+    main_file: &SourceFile,
+    dependencies: &[&SourceFile],
+    sm: &mut SourceMap,
+    inject_builtins: Option<BuiltinInjector>,
+) -> AnalysisResult {
     let mut table = SymbolTable::new();
     let mut diags = Vec::new();
 
@@ -249,10 +264,21 @@ pub fn analyze(
         0
     };
 
-    collect_imports(file, &mut table);
-    collect_type_names(file, &mut table, &mut diags);
-    collect_members(file, &mut table, &mut diags);
-    resolve_extends_and_constraints(file, &mut table, &mut diags);
+    collect_imports(main_file, &mut table);
+    collect_type_names(main_file, &mut table, &mut diags);
+    for file in dependencies {
+        collect_type_names(file, &mut table, &mut diags);
+    }
+    collect_members(main_file, &mut table, &mut diags);
+    for file in dependencies {
+        collect_members(file, &mut table, &mut diags);
+    }
+
+    let mut sources: Vec<&SourceFile> = Vec::with_capacity(dependencies.len() + 1);
+    sources.push(main_file);
+    sources.extend(dependencies.iter().copied());
+    resolve_extends_and_constraints(&sources, &mut table, &mut diags);
+
     check_inheritance_cycles(&table, &mut diags);
     check_extends_wellformedness(&table, &mut diags);
     check_interface_implementation(&table, &mut diags);
@@ -263,7 +289,7 @@ pub fn analyze(
     let mut expr_types = HashMap::new();
     let mut resolved_method_refs = HashMap::new();
     check_all_bodies(
-        file,
+        main_file,
         &table,
         &mut diags,
         &mut resolved_calls,
@@ -272,7 +298,7 @@ pub fn analyze(
         &mut expr_types,
         &mut resolved_method_refs,
     );
-    check_reachability(file, &table, &mut diags);
+    check_reachability(main_file, &table, &mut diags);
 
     let stdlib = (builtin_count > 0).then(|| StdlibInfo::from_table(&table, builtin_count));
     AnalysisResult {

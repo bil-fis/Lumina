@@ -1,6 +1,7 @@
 use std::collections::HashMap;
+use std::path::Path;
 
-use lumina_ast::SourceFile;
+use lumina_ast::{ImportDecl, SourceFile};
 use lumina_diag::{Diagnostic, FileId, Severity, SourceMap, Span};
 use lumina_lexer::{Lexer, Preprocessor};
 use lumina_parser::parse_source_file;
@@ -44,7 +45,11 @@ impl Backend {
     }
 
     async fn update_document(&self, uri: Url, text: String, version: i32) {
-        let analyzed = analyze_document(uri.path(), &text);
+        let name = uri
+            .to_file_path()
+            .map(|path| path.to_string_lossy().into_owned())
+            .unwrap_or_else(|_| uri.path().to_owned());
+        let analyzed = analyze_document(&name, &text);
         self.cache.write().await.insert(uri.clone(), analyzed.cache);
         self.client
             .publish_diagnostics(uri, analyzed.diagnostics, Some(version))
@@ -212,8 +217,21 @@ fn analyze_document(name: &str, text: &str) -> DocumentAnalysis {
     let analysis = if parse_has_error {
         None
     } else {
-        let analyzed = lumina_sema::analyze(&ast, &mut sm, Some(lumina_stdlib::inject_builtins));
-        diagnostics.extend(analyzed.diags.iter().cloned());
+        let dependencies = load_imports(&ast, name, &mut sm);
+        let dependency_refs: Vec<&SourceFile> = dependencies.iter().collect();
+        let analyzed = lumina_sema::analyze_files(
+            &ast,
+            &dependency_refs,
+            &mut sm,
+            Some(lumina_stdlib::inject_builtins),
+        );
+        diagnostics.extend(
+            analyzed
+                .diags
+                .iter()
+                .filter(|diagnostic| diagnostic.span.file == fid)
+                .cloned(),
+        );
         Some(analyzed)
     };
     let lsp_diagnostics = to_lsp_diagnostics(&diagnostics, &sm);
@@ -225,6 +243,75 @@ fn analyze_document(name: &str, text: &str) -> DocumentAnalysis {
         },
         diagnostics: lsp_diagnostics,
     }
+}
+
+/// Parses the `import`ed files that live next to `main_path`.
+///
+/// Each import `Foo` maps to `<dir>/Foo.lu` and `Foo.Bar` to
+/// `<dir>/Foo/Bar.lu`. Stdlib imports are skipped because `inject_builtins`
+/// already registers them, and unreadable or unparsable files are ignored so a
+/// broken dependency never hides the main document's diagnostics.
+fn load_imports(ast: &SourceFile, main_path: &str, sm: &mut SourceMap) -> Vec<SourceFile> {
+    let Some(directory) = Path::new(main_path).parent() else {
+        return Vec::new();
+    };
+    let mut loaded: Vec<(String, SourceFile)> = Vec::new();
+    for segments in user_imports(ast) {
+        let mut path = directory.to_path_buf();
+        for segment in &segments {
+            path.push(segment);
+        }
+        path.set_extension("lu");
+        let name = path.to_string_lossy().into_owned();
+        if name == main_path || loaded.iter().any(|(existing, _)| *existing == name) {
+            continue;
+        }
+        let Ok(text) = std::fs::read_to_string(&path) else {
+            continue;
+        };
+        let Ok(pre) = Preprocessor::run(&text, &[]) else {
+            continue;
+        };
+        let fid = sm.add(name.clone(), pre.text.clone());
+        let mut lexer = Lexer::new(&pre.text, fid);
+        let (tokens, _) = lexer.tokenize();
+        let (dependency, _) = parse_source_file(tokens, fid, sm);
+        loaded.push((name, dependency));
+    }
+    loaded.into_iter().map(|(_, ast)| ast).collect()
+}
+
+/// Returns the module paths of `import` declarations that name user files.
+fn user_imports(ast: &SourceFile) -> Vec<Vec<String>> {
+    let mut imports = Vec::new();
+    for import in &ast.imports {
+        let module = match import {
+            ImportDecl::Import { path, .. } => path,
+            ImportDecl::From { module, .. } => module,
+        };
+        let segments: Vec<String> = module.iter().map(|ident| ident.name.clone()).collect();
+        if segments.is_empty() || is_stdlib_import(&segments) {
+            continue;
+        }
+        imports.push(segments);
+    }
+    imports
+}
+
+fn is_stdlib_import(segments: &[String]) -> bool {
+    if matches!(
+        segments[0].as_str(),
+        "System" | "Lumina" | "IO" | "Text" | "Time" | "Json"
+    ) {
+        return true;
+    }
+    matches!(
+        segments,
+        [only] if matches!(
+            only.as_str(),
+            "List" | "Map" | "Set" | "Queue" | "Stack" | "Dictionary"
+        )
+    )
 }
 
 fn to_lsp_diagnostics(diagnostics: &[Diagnostic], sm: &SourceMap) -> Vec<LspDiagnostic> {
@@ -253,12 +340,14 @@ fn to_lsp_diagnostic(diagnostic: &Diagnostic, sm: &SourceMap) -> LspDiagnostic {
 /// Converts a declaration span into an LSP location.
 ///
 /// Spans inside injected stdlib sources are exposed through the virtual
-/// `lumina-stdlib:///` scheme; every other span points at `document`.
+/// `lumina-stdlib:///` scheme, `import`ed file spans through their absolute
+/// path, and every other span points at `document`.
 fn span_to_location(span: Span, sm: &SourceMap, document: &Url) -> Option<Location> {
     let file = sm.file(span.file);
     let uri = match file.name.strip_prefix("stdlib/") {
         Some(path) => Url::parse(&format!("lumina-stdlib:///{path}")).ok()?,
-        None => document.clone(),
+        None if span.file == FileId(0) => document.clone(),
+        None => Url::from_file_path(&file.name).ok()?,
     };
     Some(Location {
         uri,
@@ -700,6 +789,146 @@ class P { static fn Main() -> int { var Rect r = new Rect(); return r.Area(); } 
             labels.contains(&"ReadLine".to_owned()),
             "labels: {labels:?}"
         );
+    }
+
+    #[test]
+    fn test_multifile_source_map() {
+        let directory = write_files(
+            "multifile",
+            &[
+                (
+                    "a.lu",
+                    "import b;\nclass A { static fn Main() -> int { var B b = new B(); return b.Hello(); } }",
+                ),
+                ("b.lu", "class B { public fn Hello() -> int { return 1; } }"),
+            ],
+        );
+        let main = directory.join("a.lu");
+        let source = std::fs::read_to_string(&main).unwrap();
+
+        let analyzed = analyze_document(&main.to_string_lossy(), &source);
+
+        let mut count = 0;
+        while !analyzed.cache.sm.file(FileId(count)).name.is_empty() {
+            count += 1;
+        }
+        assert!(count >= 3, "expected main + dependency + stdlib: {count}");
+        let has_dependency =
+            (0..count).any(|index| analyzed.cache.sm.file(FileId(index)).name.ends_with("b.lu"));
+        assert!(has_dependency, "b.lu is registered in the source map");
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn test_cross_file_definition() {
+        let directory = write_files(
+            "crossfile",
+            &[
+                (
+                    "a.lu",
+                    "import b;\nclass A { static fn Main() -> int { var B b = new B(); return b.Hello(); } }",
+                ),
+                ("b.lu", "class B { public fn Hello() -> int { return 1; } }"),
+            ],
+        );
+        let main = directory.join("a.lu");
+        let source = std::fs::read_to_string(&main).unwrap();
+        let analyzed = analyze_document(&main.to_string_lossy(), &source);
+        let analysis = analyzed.cache.analysis.as_ref().unwrap();
+
+        let offset = source.find("new B()").unwrap() as u32 + 4;
+        let span = crate::navigation::definition_at(analysis, &analyzed.cache.sm, offset)
+            .expect("B resolves to the imported declaration");
+        let file = analyzed.cache.sm.file(span.file);
+        assert!(
+            file.name.ends_with("b.lu"),
+            "definition file: {}",
+            file.name
+        );
+        let text = file
+            .text
+            .get(span.start as usize..span.end as usize)
+            .unwrap();
+        assert!(text.starts_with("class B"), "span text: {text}");
+
+        let document = Url::from_file_path(&main).unwrap();
+        let location = span_to_location(span, &analyzed.cache.sm, &document).unwrap();
+        assert_eq!(
+            location.uri,
+            Url::from_file_path(directory.join("b.lu")).unwrap()
+        );
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn test_cross_file_method_definition() {
+        let directory = write_files(
+            "crossfile-method",
+            &[
+                (
+                    "a.lu",
+                    "import b;\nclass A { static fn Main() -> int { var B b = new B(); return b.Hello(); } }",
+                ),
+                ("b.lu", "class B { public fn Hello() -> int { return 1; } }"),
+            ],
+        );
+        let main = directory.join("a.lu");
+        let source = std::fs::read_to_string(&main).unwrap();
+        let analyzed = analyze_document(&main.to_string_lossy(), &source);
+        let analysis = analyzed.cache.analysis.as_ref().unwrap();
+
+        let offset = source.find("b.Hello").unwrap() as u32 + 2;
+        let span = crate::navigation::definition_at(analysis, &analyzed.cache.sm, offset)
+            .expect("Hello resolves to the imported method");
+        let file = analyzed.cache.sm.file(span.file);
+        assert!(
+            file.name.ends_with("b.lu"),
+            "definition file: {}",
+            file.name
+        );
+        let text = file
+            .text
+            .get(span.start as usize..span.end as usize)
+            .unwrap();
+        assert!(text.contains("Hello"), "span text: {text}");
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn test_cross_file_import_not_found() {
+        let directory = write_files(
+            "missingimport",
+            &[(
+                "a.lu",
+                "import missing;\nclass A { static fn Main() -> int { return 0; } }",
+            )],
+        );
+        let main = directory.join("a.lu");
+        let source = std::fs::read_to_string(&main).unwrap();
+
+        let analyzed = analyze_document(&main.to_string_lossy(), &source);
+
+        assert!(analyzed.cache.analysis.is_some());
+        assert!(analyzed.diagnostics.is_empty());
+        let offset = source.find("missing").unwrap() as u32 + 1;
+        let definition = crate::navigation::definition_at(
+            analyzed.cache.analysis.as_ref().unwrap(),
+            &analyzed.cache.sm,
+            offset,
+        );
+        assert_eq!(definition, None);
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    fn write_files(name: &str, files: &[(&str, &str)]) -> std::path::PathBuf {
+        let directory =
+            std::env::temp_dir().join(format!("lumina-lsp-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        std::fs::create_dir_all(&directory).unwrap();
+        for (file, text) in files {
+            std::fs::write(directory.join(file), text).unwrap();
+        }
+        directory
     }
 
     fn completion_labels(

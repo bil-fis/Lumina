@@ -39,14 +39,19 @@ pub fn collect_members(file: &SourceFile, table: &mut SymbolTable, diags: &mut V
 }
 
 /// Resolves base types and generic where clauses collected in Phase 1.
+///
+/// Every source file that contributed types to `table` must be passed, so
+/// `where` clauses of imported files are applied too.
 pub fn resolve_extends_and_constraints(
-    file: &SourceFile,
+    files: &[&SourceFile],
     table: &mut SymbolTable,
     diags: &mut Vec<Diagnostic>,
 ) {
-    let file_ns = file_namespaces(file);
     let mut where_map = HashMap::new();
-    collect_where_clauses_in_items(&file.items, &file_ns, &file_ns, &mut where_map);
+    for file in files {
+        let file_ns = file_namespaces(file);
+        collect_where_clauses_in_items(&file.items, &file_ns, &file_ns, &mut where_map);
+    }
 
     for index in 0..table.types.len() {
         let mut info = table.types[index].clone();
@@ -580,7 +585,9 @@ fn collect_decl_members(
                         .segments
                         .first()
                         .is_some_and(|segment| segment.name == "implicit")
-                }) && param_types.len() == 1 && !has_error && !ret.is_error()
+                }) && param_types.len() == 1
+                    && !has_error
+                    && !ret.is_error()
                 {
                     table
                         .implicit_conversions
