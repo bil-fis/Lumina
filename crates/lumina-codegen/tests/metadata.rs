@@ -1,4 +1,4 @@
-use lumina_codegen::{build_managed_text, PeImageBuilder};
+use lumina_codegen::{build_managed_text, AssemblyInfo, PeImageBuilder};
 use lumina_lir::{Chunk, ChunkKind, LirField, LirMethod, LirTypeInfo, LirTypeKind, Op, Program, ReturnKind, ValueType};
 use object::{Object, ObjectSection};
 
@@ -65,8 +65,8 @@ fn table_rows(metadata: &[u8], table: u32) -> usize {
     assert_eq!(&metadata[..4], b"BSJB");
     let version_len = u32::from_le_bytes(metadata[12..16].try_into().unwrap()) as usize;
     // magic(4) + major(2) + minor(2) + reserved(4) + version_len(4) + version string
-    // + flags(2) + stream_count(2) + stream headers...
-    let stream_count_offset = 18 + version_len;
+    // (padded to 4 bytes) + flags(2) + stream_count(2) + stream headers...
+    let stream_count_offset = 16 + version_len.div_ceil(4) * 4 + 2;
     let stream_count =
         u16::from_le_bytes(metadata[stream_count_offset..stream_count_offset + 2].try_into().unwrap())
             as usize;
@@ -111,7 +111,7 @@ fn pe_metadata(pe: &[u8]) -> Vec<u8> {
 /// Reads `(RVA, ImplFlags)` for every MethodDef row from the `#~` stream.
 fn method_def_fields(metadata: &[u8]) -> Vec<(u32, u16)> {
     let version_len = u32::from_le_bytes(metadata[12..16].try_into().unwrap()) as usize;
-    let stream_count_offset = 18 + version_len;
+    let stream_count_offset = 16 + version_len.div_ceil(4) * 4 + 2;
     let stream_count =
         u16::from_le_bytes(metadata[stream_count_offset..stream_count_offset + 2].try_into().unwrap())
             as usize;
@@ -230,4 +230,124 @@ fn test_pe_ilspy_openable() {
         windows_metadata::reader::File::new(pe.clone()).is_some(),
         "windows-metadata reader should open generated PE"
     );
+}
+
+/// Reads the metadata root version string (without its NUL padding).
+fn metadata_version(metadata: &[u8]) -> &str {
+    let len = u32::from_le_bytes(metadata[12..16].try_into().unwrap()) as usize;
+    let raw = &metadata[16..16 + len];
+    let end = raw.iter().position(|byte| *byte == 0).unwrap_or(raw.len());
+    std::str::from_utf8(&raw[..end]).unwrap()
+}
+
+/// Reads `(name, offset, size)` for every metadata stream header.
+fn stream_headers(metadata: &[u8]) -> Vec<(String, usize, usize)> {
+    let version_len = u32::from_le_bytes(metadata[12..16].try_into().unwrap()) as usize;
+    let count_offset = 16 + version_len.div_ceil(4) * 4 + 2;
+    let count =
+        u16::from_le_bytes(metadata[count_offset..count_offset + 2].try_into().unwrap()) as usize;
+    let mut at = count_offset + 2;
+    let mut streams = Vec::with_capacity(count);
+    for _ in 0..count {
+        let offset = u32::from_le_bytes(metadata[at..at + 4].try_into().unwrap()) as usize;
+        let size = u32::from_le_bytes(metadata[at + 4..at + 8].try_into().unwrap()) as usize;
+        let name_end = metadata[at + 8..]
+            .iter()
+            .position(|byte| *byte == 0)
+            .map(|position| at + 8 + position)
+            .unwrap();
+        let name = std::str::from_utf8(&metadata[at + 8..name_end]).unwrap();
+        streams.push((name.to_owned(), offset, size));
+        at = name_end + 1;
+        while !at.is_multiple_of(4) {
+            at += 1;
+        }
+    }
+    streams
+}
+
+#[test]
+fn test_metadata_targets_net_framework_4() {
+    let text = build_managed_text(&sample_program(), &Default::default()).unwrap();
+    let metadata = &text[72..];
+
+    assert_eq!(metadata_version(metadata), ".NETFramework,Version=v4.0");
+    assert!(
+        !metadata
+            .windows(b"WindowsRuntime".len())
+            .any(|window| window == b"WindowsRuntime"),
+        "the WinRT marker must be gone"
+    );
+}
+
+#[test]
+fn test_cli_metadata_size_matches_root() {
+    let text = build_managed_text(&sample_program(), &Default::default()).unwrap();
+    let size = u32::from_le_bytes(text[12..16].try_into().unwrap()) as usize;
+
+    assert_eq!(size, text.len() - 72, "COR20 MetaData.Size");
+}
+
+#[test]
+fn test_stream_offsets_stay_in_bounds() {
+    let text = build_managed_text(&sample_program(), &Default::default()).unwrap();
+    let metadata = &text[72..];
+    let streams = stream_headers(metadata);
+    let names: Vec<&str> = streams.iter().map(|(name, _, _)| name.as_str()).collect();
+
+    assert!(names.contains(&"#~"), "streams: {names:?}");
+    assert!(names.contains(&"#Strings"), "streams: {names:?}");
+    for (name, offset, size) in streams {
+        assert!(
+            offset + size <= metadata.len(),
+            "stream {name} ({offset}+{size}) exceeds {} bytes",
+            metadata.len()
+        );
+    }
+}
+
+#[test]
+fn test_mscorlib_reference_present() {
+    let text = build_managed_text(&sample_program(), &Default::default()).unwrap();
+    let metadata = &text[72..];
+
+    assert!(
+        metadata
+            .windows(b"mscorlib".len())
+            .any(|window| window == b"mscorlib"),
+        "mscorlib AssemblyRef name"
+    );
+    const PUBLIC_KEY_TOKEN: [u8; 8] = [0xB7, 0x7A, 0x5C, 0x56, 0x19, 0x34, 0xE0, 0x89];
+    assert!(
+        metadata
+            .windows(PUBLIC_KEY_TOKEN.len())
+            .any(|window| window == PUBLIC_KEY_TOKEN),
+        "mscorlib public key token"
+    );
+}
+
+#[test]
+fn test_assembly_row_version_and_flags() {
+    let asm = AssemblyInfo {
+        name: "demo".to_owned(),
+        version: [1, 2, 3, 4],
+    };
+    let text = build_managed_text(&sample_program(), &asm).unwrap();
+    let metadata = &text[72..];
+    const HASH_ALG_ID: [u8; 4] = [0x04, 0x80, 0x00, 0x00];
+    let at = metadata
+        .windows(4)
+        .position(|window| window == HASH_ALG_ID)
+        .expect("Assembly row");
+
+    let version = [
+        u16::from_le_bytes(metadata[at + 4..at + 6].try_into().unwrap()),
+        u16::from_le_bytes(metadata[at + 6..at + 8].try_into().unwrap()),
+        u16::from_le_bytes(metadata[at + 8..at + 10].try_into().unwrap()),
+        u16::from_le_bytes(metadata[at + 10..at + 12].try_into().unwrap()),
+    ];
+    let flags = u32::from_le_bytes(metadata[at + 12..at + 16].try_into().unwrap());
+
+    assert_eq!(version, [1, 2, 3, 4]);
+    assert_eq!(flags & 0x0100, 0, "Assembly must not be marked WinRT");
 }

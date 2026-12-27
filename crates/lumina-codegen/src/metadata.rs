@@ -74,7 +74,7 @@ impl Default for AssemblyInfo {
 ///
 /// `windows-metadata` writes one Assembly row with `HashAlgId = 0x00008004`
 /// (a unique byte pattern in the stream) and version `0xFFFF`. The four u16
-/// version fields live at `hash_offset + 4`.
+/// version fields live at `hash_offset + 4`, followed by the Assembly flags.
 fn patch_assembly_version(metadata: &mut [u8], version: [u16; 4]) -> Result<(), CodegenError> {
     const HASH_ALG_ID: [u8; 4] = [0x04, 0x80, 0x00, 0x00];
     let offset = metadata
@@ -90,8 +90,102 @@ fn patch_assembly_version(metadata: &mut [u8], version: [u16; 4]) -> Result<(), 
         }
         metadata[at..at + 2].copy_from_slice(&part.to_le_bytes());
     }
+    // The writer stamps the Assembly row as a WinRT assembly; a .NET Framework
+    // assembly leaves the flags zeroed.
+    let flags_at = offset + 12;
+    if flags_at + 4 > metadata.len() {
+        return Err(CodegenError::Container(
+            "Assembly flags field out of bounds".to_owned(),
+        ));
+    }
+    metadata[flags_at..flags_at + 4].copy_from_slice(&0u32.to_le_bytes());
     Ok(())
 }
+
+/// Version string written into the metadata root.
+///
+/// `windows-metadata` writes the WinRT marker (`WindowsRuntime 1.4`), which
+/// makes dnSpy and dotPeek report a Windows Runtime assembly. The framework
+/// marker is what identifies the target as .NET Framework 4.x.
+const TARGET_FRAMEWORK: &str = ".NETFramework,Version=v4.0";
+
+/// Size of the CLI header (COR20) that precedes the metadata root in `.text`.
+const CLI_HEADER_SIZE: usize = 72;
+
+fn align4(value: usize) -> usize {
+    (value + 3) & !3
+}
+
+/// Replaces the metadata root version string, keeping every stream reachable.
+///
+/// Stream offsets are relative to the metadata root, so changing the length of
+/// the version field shifts all of them by the same delta.
+fn rewrite_target_framework(metadata: &mut Vec<u8>) -> Result<(), CodegenError> {
+    if metadata.len() < 20 || &metadata[..4] != b"BSJB" {
+        return Err(CodegenError::Container(
+            "metadata root not found in .text".to_owned(),
+        ));
+    }
+    let old_len = u32::from_le_bytes(
+        metadata[12..16]
+            .try_into()
+            .map_err(|_| CodegenError::Container("metadata version length missing".to_owned()))?,
+    ) as usize;
+    let old_field = align4(old_len);
+    let new_field = align4(TARGET_FRAMEWORK.len() + 1);
+    let delta = new_field as i64 - old_field as i64;
+
+    let mut out = Vec::with_capacity(metadata.len() + new_field.abs_diff(old_field));
+    out.extend_from_slice(&metadata[..12]);
+    // The length field covers the padded field, as Roslyn does.
+    out.extend_from_slice(&(new_field as u32).to_le_bytes());
+    out.extend_from_slice(TARGET_FRAMEWORK.as_bytes());
+    out.push(0);
+    out.resize(16 + new_field, 0);
+
+    let rest_start = 16 + old_field;
+    if metadata.len() < rest_start + 4 {
+        return Err(CodegenError::Container(
+            "metadata version field out of bounds".to_owned(),
+        ));
+    }
+    out.extend_from_slice(&metadata[rest_start..]);
+
+    // magic(4) + major(2) + minor(2) + reserved(4) + length(4) + version field,
+    // then `Flags` (u16) and `StreamCount` (u16) before the stream headers.
+    let base = 16 + new_field;
+    let stream_count = u16::from_le_bytes([out[base + 2], out[base + 3]]) as usize;
+    let mut at = base + 4;
+    for _ in 0..stream_count {
+        if at + 8 > out.len() {
+            return Err(CodegenError::Container(
+                "metadata stream header out of bounds".to_owned(),
+            ));
+        }
+        let offset = u32::from_le_bytes(
+            out[at..at + 4]
+                .try_into()
+                .map_err(|_| CodegenError::Container("stream offset missing".to_owned()))?,
+        );
+        let shifted = i64::from(offset) + delta;
+        if !(0..=i64::from(u32::MAX)).contains(&shifted) {
+            return Err(CodegenError::Container(
+                "metadata stream offset out of range".to_owned(),
+            ));
+        }
+        out[at..at + 4].copy_from_slice(&(shifted as u32).to_le_bytes());
+        let name_end = out[at + 8..]
+            .iter()
+            .position(|byte| *byte == 0)
+            .map(|position| at + 8 + position)
+            .ok_or_else(|| CodegenError::Container("unterminated stream name".to_owned()))?;
+        at = align4(name_end + 1);
+    }
+
+    *metadata = out;
+    Ok(())
+}
+
 
 /// Generates the `.text` section bytes (CLI header + metadata streams) for `program`.
 ///
@@ -160,8 +254,24 @@ pub fn build_managed_text(
         .map_err(|e| CodegenError::Container(format!("read .text data: {e}")))?
         .to_vec();
     // CLI header is 72 bytes; metadata root follows immediately.
-    if managed.len() > 72 {
-        patch_assembly_version(&mut managed[72..], asm.version)?;
+    if managed.len() > CLI_HEADER_SIZE {
+        let mut metadata = managed.split_off(CLI_HEADER_SIZE);
+        let original_len = metadata.len();
+        rewrite_target_framework(&mut metadata)?;
+        patch_assembly_version(&mut metadata, asm.version)?;
+        // COR20 `MetaData.Size` (offset 12) must cover the rewritten root.
+        let size =
+            u32::from_le_bytes(managed[12..16].try_into().map_err(|_| {
+                CodegenError::Container("CLI header metadata size missing".to_owned())
+            })?) as usize
+                + (metadata.len() - original_len);
+        if size > u32::MAX as usize {
+            return Err(CodegenError::Container(
+                "metadata size out of range".to_owned(),
+            ));
+        }
+        managed[12..16].copy_from_slice(&(size as u32).to_le_bytes());
+        managed.extend_from_slice(&metadata);
     }
     Ok(managed)
 }
