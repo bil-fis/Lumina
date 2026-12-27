@@ -2,8 +2,12 @@
 
 mod error;
 mod interp;
+pub mod runtime_metadata;
 mod value;
 
 pub use error::{RuntimeError, TraceEntry};
 pub use interp::{HostFn, Interpreter};
+pub use runtime_metadata::{
+    load_runtime_metadata, MetadataError, RuntimeMetadata, RuntimeMethod, RuntimeType,
+};
 pub use value::{value_eq, DelegateInstance, ObjectInstance, StopwatchState, TypeInstance, Value};

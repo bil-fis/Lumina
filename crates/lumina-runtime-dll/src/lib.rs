@@ -10,7 +10,10 @@ use lumina_runtime::{Interpreter, RuntimeError, Value};
 include!(concat!(env!("OUT_DIR"), "/runtime_metadata.rs"));
 
 /// ABI version returned by [`LuminaRuntimeVersion`].
-pub const RUNTIME_API_VERSION: u32 = 1;
+pub const RUNTIME_API_VERSION: u32 = 2;
+
+/// Exit code when the assembly reference or the embedded metadata is invalid.
+pub const EXIT_METADATA: i32 = 8;
 
 /// C-compatible table of runtime entry points and optional services.
 #[repr(C)]
@@ -21,6 +24,8 @@ pub struct LuminaRuntimeApi {
     pub program_start: unsafe extern "C" fn(
         program_blob: *const u8,
         program_blob_len: usize,
+        assembly_path: *const u8,
+        assembly_path_len: usize,
         args: *const *const u8,
         args_len: usize,
     ) -> i32,
@@ -62,26 +67,90 @@ unsafe fn decode_args(args: *const *const u8, args_len: usize) -> Vec<String> {
     result
 }
 
+/// Verifies the embedded `Lumina.Runtime` image and its host bindings.
+fn verify_runtime_metadata() -> Option<lumina_runtime::RuntimeMetadata> {
+    let metadata = match lumina_runtime::load_runtime_metadata(&RUNTIME_METADATA) {
+        Ok(metadata) => metadata,
+        Err(error) => {
+            eprintln!("error: cannot read Lumina.Runtime metadata: {error}");
+            return None;
+        }
+    };
+    for (token, name) in &metadata.host_bindings {
+        if lumina_stdlib::host_fn_by_name(name).is_none() {
+            eprintln!("error: host binding {token:#010x} names unknown host function `{name}`");
+            return None;
+        }
+    }
+    Some(metadata)
+}
+
+/// Returns whether `path` names an assembly that references `Lumina.Runtime`.
+fn assembly_references_runtime(path: &str) -> bool {
+    const REFERENCE: &[u8] = b"Lumina.Runtime\0";
+    match std::fs::read(path) {
+        Ok(bytes) => bytes
+            .windows(REFERENCE.len())
+            .any(|window| window == REFERENCE),
+        Err(error) => {
+            eprintln!("error: cannot read `{path}`: {error}");
+            false
+        }
+    }
+}
+
 /// Runs a serialized Lumina program and returns its process exit code.
+///
+/// The entry point validates the assembly against the `Lumina.Runtime` metadata
+/// embedded in this DLL: the metadata must decode, every `@host` binding must
+/// name a known host function, and the standard-library declarations must match
+/// the leading types of the program.
 ///
 /// # Safety
 /// `program_blob` must point to `program_blob_len` bytes of a valid `.lumina`
-/// blob; `args` must satisfy the contract of [`decode_args`].
+/// blob; `assembly_path` must point to `assembly_path_len` UTF-8 bytes or be
+/// null; `args` must satisfy the contract of [`decode_args`].
 #[no_mangle]
 pub unsafe extern "C" fn LuminaRuntimeStart(
     program_blob: *const u8,
     program_blob_len: usize,
+    assembly_path: *const u8,
+    assembly_path_len: usize,
     args: *const *const u8,
     args_len: usize,
 ) -> i32 {
     if program_blob.is_null() || program_blob_len == 0 {
         return 1;
     }
+    let metadata = match verify_runtime_metadata() {
+        Some(metadata) => metadata,
+        None => return EXIT_METADATA,
+    };
+    if !assembly_path.is_null() && assembly_path_len > 0 {
+        let raw = std::slice::from_raw_parts(assembly_path, assembly_path_len);
+        let path = std::str::from_utf8(raw).unwrap_or_default();
+        if !assembly_references_runtime(path) {
+            eprintln!("error: `{path}` does not reference Lumina.Runtime");
+            return EXIT_METADATA;
+        }
+    }
+
     let bytes = std::slice::from_raw_parts(program_blob, program_blob_len);
     let program = match lumina_lir::deserialize_program(bytes) {
         Ok(program) => program,
         Err(_) => return 1,
     };
+    if program.types.len() >= metadata.types.len() {
+        for (index, declared) in metadata.types.iter().enumerate() {
+            if program.types[index].name != declared.full_name {
+                eprintln!(
+                    "error: program type {index} is `{}`, Lumina.Runtime declares `{}`",
+                    program.types[index].name, declared.full_name
+                );
+                return EXIT_METADATA;
+            }
+        }
+    }
     let Some(entry) = program.entry else {
         return 1;
     };
@@ -199,16 +268,96 @@ mod tests {
     fn test_lumina_runtime_start_simple() {
         let blob =
             lumina_lir::serialize_program(&simple_program()).expect("serialize should succeed");
-        let code = unsafe { LuminaRuntimeStart(blob.as_ptr(), blob.len(), std::ptr::null(), 0) };
+        let code = unsafe {
+            LuminaRuntimeStart(
+                blob.as_ptr(),
+                blob.len(),
+                std::ptr::null(),
+                0,
+                std::ptr::null(),
+                0,
+            )
+        };
         assert_eq!(code, 0);
+    }
+
+    /// Writes a temporary file holding `contents` and returns its path.
+    fn temp_file(tag: &str, contents: &[u8]) -> std::path::PathBuf {
+        let path = std::env::temp_dir().join(format!(
+            "lumina-{tag}-{}-{}.bin",
+            std::process::id(),
+            RUNTIME_METADATA.len()
+        ));
+        std::fs::write(&path, contents).expect("write temp file");
+        path
+    }
+
+    #[test]
+    fn test_runtime_metadata_declares_stdlib() {
+        let metadata = verify_runtime_metadata().expect("embedded metadata decodes");
+        let console = metadata.type_named("System.Console").expect("Console");
+        let write_line = console
+            .methods
+            .iter()
+            .find(|method| method.name == "WriteLine")
+            .expect("Console.WriteLine");
+        assert_eq!(write_line.host.as_deref(), Some("console_writeline_string"));
+        assert!(metadata.type_named("System.String").is_some());
+        assert!(metadata.type_named("System.Math").is_some());
+    }
+
+    #[test]
+    fn test_runtime_start_accepts_runtime_reference() {
+        let path = temp_file("ref-ok", b"MZ fake assembly referencing Lumina.Runtime\0");
+        let blob =
+            lumina_lir::serialize_program(&simple_program()).expect("serialize should succeed");
+        let name = path.display().to_string().into_bytes();
+        let code = unsafe {
+            LuminaRuntimeStart(
+                blob.as_ptr(),
+                blob.len(),
+                name.as_ptr(),
+                name.len(),
+                std::ptr::null(),
+                0,
+            )
+        };
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(code, 0);
+    }
+
+    #[test]
+    fn test_runtime_start_rejects_foreign_assembly() {
+        let path = temp_file("ref-missing", b"MZ assembly without the runtime reference");
+        let blob =
+            lumina_lir::serialize_program(&simple_program()).expect("serialize should succeed");
+        let name = path.display().to_string().into_bytes();
+        let code = unsafe {
+            LuminaRuntimeStart(
+                blob.as_ptr(),
+                blob.len(),
+                name.as_ptr(),
+                name.len(),
+                std::ptr::null(),
+                0,
+            )
+        };
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(code, EXIT_METADATA);
     }
 
     #[test]
     fn test_dll_exports() {
         // Taking the addresses proves all three symbols are exported.
         let version_fn: extern "C" fn() -> u32 = LuminaRuntimeVersion;
-        let start_fn: unsafe extern "C" fn(*const u8, usize, *const *const u8, usize) -> i32 =
-            LuminaRuntimeStart;
+        let start_fn: unsafe extern "C" fn(
+            *const u8,
+            usize,
+            *const u8,
+            usize,
+            *const *const u8,
+            usize,
+        ) -> i32 = LuminaRuntimeStart;
         let api_fn: extern "C" fn() -> *const LuminaRuntimeApi = LuminaGetRuntimeApi;
         assert_eq!(version_fn(), RUNTIME_API_VERSION);
         assert!(!api_fn().is_null());

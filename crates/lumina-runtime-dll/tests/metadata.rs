@@ -203,6 +203,26 @@ fn test_runtime_dll_hostmap_section() {
 }
 
 #[test]
+fn test_runtime_metadata_reader() {
+    // The embedded image must decode into the standard-library declarations the
+    // runtime checks programs against.
+    let metadata = runtime_metadata(&dll_bytes());
+    let parsed = lumina_runtime::load_runtime_metadata(&metadata).expect("metadata decodes");
+    assert_eq!(parsed.types.len(), 34);
+    let console = parsed.type_named("System.Console").expect("Console");
+    let write_line = console
+        .methods
+        .iter()
+        .find(|method| method.name == "WriteLine")
+        .expect("Console.WriteLine");
+    assert_eq!(write_line.host.as_deref(), Some("console_writeline_string"));
+    for (_, host) in &parsed.host_bindings {
+        assert!(lumina_stdlib::host_fn_by_name(host).is_some(), "{host}");
+    }
+    assert!(parsed.host_bindings.len() >= 100);
+}
+
+#[test]
 fn test_runtime_dll_export_metadata() {
     let path = dll_path();
     let metadata = runtime_metadata(&std::fs::read(&path).unwrap());

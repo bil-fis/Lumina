@@ -131,14 +131,33 @@ mod windows_impl {
                 ExitProcess(4);
             }
 
+            // Convert the UTF-16 app.dll path to UTF-8 for the runtime, which
+            // checks the assembly for its `Lumina.Runtime` reference.
+            let mut app_dll_name = [0u8; 512];
+            let mut app_dll_name_len = 0;
+            while app_dll_name_len < app_dll_path.len() && app_dll_path[app_dll_name_len] != 0 {
+                let unit = app_dll_path[app_dll_name_len];
+                app_dll_name[app_dll_name_len] = if unit < 0x80 { unit as u8 } else { b'?' };
+                app_dll_name_len += 1;
+            }
+
             let (args_ptr, arg_count) = parse_args(GetCommandLineW());
             let runtime_start: unsafe extern "system" fn(
+                *const u8,
+                usize,
                 *const u8,
                 usize,
                 *const *const u8,
                 usize,
             ) -> i32 = std::mem::transmute(start);
-            let code = runtime_start(blob_ptr, blob_len, args_ptr, arg_count);
+            let code = runtime_start(
+                blob_ptr,
+                blob_len,
+                app_dll_name.as_ptr(),
+                app_dll_name_len,
+                args_ptr,
+                arg_count,
+            );
             exit(code);
         }
     }
