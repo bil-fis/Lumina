@@ -39,6 +39,7 @@ fn run(
         methods: Vec::new(),
         host_functions: Vec::new(),
         extern_functions: Vec::new(),
+        clr_methods: Vec::new(),
         type_init_chunks: Vec::new(),
     };
     let verified = verify(&program).expect("chunk should verify");
@@ -307,6 +308,7 @@ fn make_program(
         methods,
         host_functions: Vec::new(),
         extern_functions: Vec::new(),
+        clr_methods: Vec::new(),
         type_init_chunks: Vec::new(),
     }
 }

@@ -115,6 +115,7 @@ pub fn build_program_metadata(
         methods: Vec::new(),
         host_functions,
         extern_functions,
+        clr_methods: Vec::new(),
         type_init_chunks: Vec::new(),
     };
 

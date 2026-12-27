@@ -935,7 +935,8 @@ impl<'a> MethodLowerer<'a> {
                 }
             }
             Stmt::Expr(value) => {
-                let leaves_value = !matches!(&value.expr, Expr::Call(call)
+                let leaves_value = !matches!(&value.expr, Expr::Call(call) if is_dotnet_call(call))
+                    && !matches!(&value.expr, Expr::Call(call)
                     if self
                         .resolved_calls
                         .get(&call.span)
@@ -1846,6 +1847,55 @@ impl<'a> MethodLowerer<'a> {
     }
 
     fn lower_call(&mut self, value: &CallExpr) {
+        if is_dotnet_call(value) {
+            if !self.in_expr_stmt {
+                self.diags.push(lumina_diag::Diagnostic {
+                    code: "LUM0711",
+                    severity: lumina_diag::Severity::Error,
+                    message: "CLR method with return value not supported in v0.1".to_owned(),
+                    span: value.span,
+                    labels: vec![lumina_diag::Label {
+                        span: value.span,
+                        message: "CLR method with return value not supported in v0.1".to_owned(),
+                    }],
+                    notes: Vec::new(),
+                    suggestions: Vec::new(),
+                });
+                return;
+            }
+            if let Expr::Path(path) = value.callee.as_ref() {
+                let segments: Vec<&str> = path.path.segments[1..]
+                    .iter()
+                    .map(|segment| segment.name.as_str())
+                    .collect();
+                let Some(method_name) = segments.last().copied() else {
+                    self.unsupported(value.span, "incomplete DotNet path");
+                    return;
+                };
+                let type_name = segments[..segments.len() - 1].join(".");
+                let param_tys: Vec<ValueType> = value
+                    .args
+                    .iter()
+                    .map(|arg| {
+                        self.expr_type(arg.span())
+                            .and_then(|sem| sem_ty_to_value_type(&sem, arg.span()).ok())
+                            .unwrap_or(ValueType::Object)
+                    })
+                    .collect();
+                let clr_idx = self.program.clr_methods.len() as u32;
+                self.program.clr_methods.push(lumina_lir::LirClrMethod {
+                    type_name,
+                    method_name: method_name.to_owned(),
+                    param_tys,
+                    return_ty: None,
+                });
+                for arg in &value.args {
+                    self.lower_expr(arg);
+                }
+                self.emit(Op::CallClr(clr_idx));
+                return;
+            }
+        }
         // `extern fn` declarations have no LIR chunk: dispatch through the FFI table.
         if let Some(extern_idx) = self
             .resolved_calls
@@ -2704,4 +2754,13 @@ fn parse_normal_string(raw: &str) -> Option<String> {
         }
     }
     Some(result)
+}
+
+/// Returns whether `call` invokes a `DotNet.` / `DotNet::` CLR path.
+fn is_dotnet_call(call: &CallExpr) -> bool {
+    matches!(
+        call.callee.as_ref(),
+        Expr::Path(path)
+            if path.path.segments.first().is_some_and(|segment| segment.name == "DotNet")
+    )
 }

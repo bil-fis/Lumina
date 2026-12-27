@@ -226,6 +226,7 @@ impl Interpreter {
                 .ok_or(RuntimeError::InvalidPc(pc))?
                 .clone();
             match op {
+                Op::CallClr(_) => return Err(RuntimeError::Unimplemented("CallClr", pc)),
                 Op::PushInt(value) => push(&mut stack, Value::Int(value), capacity)?,
                 Op::PushLong(value) => push(&mut stack, Value::Long(value), capacity)?,
                 Op::PushFloat(value) => push(&mut stack, Value::Float(value), capacity)?,
@@ -497,6 +498,7 @@ impl Interpreter {
                 .ok_or(RuntimeError::InvalidPc(pc))?
                 .clone();
             match op {
+                Op::CallClr(_) => return Err(RuntimeError::Unimplemented("CallClr", pc)),
                 Op::PushInt(value) => push(&mut stack, Value::Int(value), capacity)?,
                 Op::PushLong(value) => push(&mut stack, Value::Long(value), capacity)?,
                 Op::PushFloat(value) => push(&mut stack, Value::Float(value), capacity)?,

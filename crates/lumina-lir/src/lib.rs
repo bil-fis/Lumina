@@ -31,9 +31,24 @@ pub struct Program {
     pub host_functions: Vec<HostFnMeta>,
     /// Metadata for dynamically loaded `extern fn` declarations, indexed by `Op::CallExtern`.
     pub extern_functions: Vec<LirExternFn>,
+    /// Metadata for .NET CLR methods, indexed by `Op::CallClr`.
+    pub clr_methods: Vec<LirClrMethod>,
     /// Per-type static initialization chunk index (index = TypeId).
     /// `None` means the type has no static initializer.
     pub type_init_chunks: Vec<Option<u32>>,
+}
+
+/// Metadata for one .NET CLR method invoked via `Op::CallClr`.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct LirClrMethod {
+    /// Fully qualified CLR type name, e.g. `System.Console`.
+    pub type_name: String,
+    /// CLR method name, e.g. `WriteLine`.
+    pub method_name: String,
+    /// Parameter value types in declaration order.
+    pub param_tys: Vec<ValueType>,
+    /// Return value type; `None` for void methods.
+    pub return_ty: Option<ValueType>,
 }
 
 /// Metadata for one host function implemented by the embedding runtime.

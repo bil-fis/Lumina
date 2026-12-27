@@ -276,6 +276,13 @@ fn check_basic(program: &Program, chunk: &Chunk, diags: &mut Vec<Diagnostic>) {
                     pc,
                 ));
             }
+            Op::CallClr(index) if *index as usize >= program.clr_methods.len() => {
+                diags.push(diagnostic(
+                    "LUM0619",
+                    format!("CLR method index {} out of bounds", index),
+                    pc,
+                ));
+            }
             Op::LoadType(index) if *index as usize >= program.types.len() => {
                 diags.push(diagnostic(
                     "LUM0616",
@@ -473,6 +480,15 @@ fn effective_stack_effect(program: &Program, op: &Op) -> (u16, u16) {
             (
                 extern_fn.param_tys.len() as u16,
                 u16::from(extern_fn.return_ty.is_some()),
+            )
+        }
+        Op::CallClr(index) => {
+            let Some(clr_method) = program.clr_methods.get(*index as usize) else {
+                return (0, 0);
+            };
+            (
+                clr_method.param_tys.len() as u16,
+                u16::from(clr_method.return_ty.is_some()),
             )
         }
         _ => stack_effect(op),

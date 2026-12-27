@@ -11,6 +11,7 @@ fn empty_program() -> Program {
         methods: Vec::new(),
         host_functions: Vec::new(),
         extern_functions: Vec::new(),
+        clr_methods: Vec::new(),
         type_init_chunks: Vec::new(),
     }
 }

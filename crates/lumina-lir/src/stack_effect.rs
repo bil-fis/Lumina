@@ -57,7 +57,7 @@ pub fn stack_effect(op: &Op) -> (u16, u16) {
         Op::ArrayLength => (1, 1),
         Op::JumpIfTrue(_) | Op::JumpIfFalse(_) | Op::JumpIfNull(_) | Op::Switch(_) => (1, 0),
         Op::RetValue | Op::AssertMsg | Op::Throw => (1, 0),
-        Op::CallHost(_) | Op::CallExtern(_) => (0, 0),
+        Op::CallHost(_) | Op::CallExtern(_) | Op::CallClr(_) => (0, 0),
         Op::MapGet | Op::MapContains | Op::MapRemove => (2, 1),
         Op::MapSet => (3, 0),
         Op::MapLength => (1, 1),

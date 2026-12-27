@@ -10,7 +10,8 @@ pub const MAGIC: [u8; 4] = *b"LUMI";
 /// Current `.lumina` format version.
 /// Version 2 added per-type static initialization chunks.
 /// Version 3 added `extern_functions` for dynamic `extern fn` calls.
-pub const CURRENT_FORMAT_VERSION: u32 = 3;
+/// Version 4 added `clr_methods` for .NET CLR calls.
+pub const CURRENT_FORMAT_VERSION: u32 = 4;
 
 const HEADER_LEN: usize = 16;
 const TRAILER_LEN: usize = 4;
