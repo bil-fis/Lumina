@@ -1,0 +1,17 @@
+// System.Int32 — 32-bit signed integer wrapper.
+
+namespace System;
+
+/// *docs
+/// 32-bit signed integer. `int` is an alias of `Int32`.
+/// docs*
+public class Int32 {
+
+    /// *docs
+    /// Compares this value with another integer.
+    /// param[other]: the value to compare against
+    /// return: negative, zero, or positive
+    /// docs*
+    @host("int32_compareto")
+    public extern fn CompareTo(other: int) -> int;
+}

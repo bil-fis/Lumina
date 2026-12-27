@@ -1,0 +1,17 @@
+// System.Float32 — 32-bit floating-point wrapper.
+
+namespace System;
+
+/// *docs
+/// 32-bit floating-point value. `float` is an alias of `Float32`.
+/// docs*
+public class Float32 {
+
+    /// *docs
+    /// Compares this value with another float.
+    /// param[other]: the value to compare against
+    /// return: negative, zero, or positive
+    /// docs*
+    @host("float32_compareto")
+    public extern fn CompareTo(other: float) -> int;
+}

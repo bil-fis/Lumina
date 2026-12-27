@@ -1,0 +1,30 @@
+// Time — clock utilities (root namespace).
+
+/// *docs
+/// Clock utilities.
+/// docs*
+public class Time {
+
+    /// *docs
+    /// Current local date and time.
+    /// docs*
+    @host("time_now")
+    public static prop Now: DateTime {
+        get { }
+    }
+
+    /// *docs
+    /// Current UTC date and time.
+    /// docs*
+    @host("time_utcnow")
+    public static prop UtcNow: DateTime {
+        get { }
+    }
+
+    /// *docs
+    /// Suspends the current thread.
+    /// param[ms]: sleep duration in milliseconds
+    /// docs*
+    @host("time_sleep")
+    public static extern fn Sleep(ms: int) -> void;
+}

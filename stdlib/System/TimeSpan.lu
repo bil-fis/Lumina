@@ -1,0 +1,40 @@
+// System.TimeSpan — a duration.
+
+namespace System;
+
+/// *docs
+/// A span of time.
+/// docs*
+public class TimeSpan {
+
+    /// *docs
+    /// Total duration in seconds.
+    /// docs*
+    @host("timespan_total_seconds")
+    public prop TotalSeconds: double {
+        get { }
+    }
+
+    /// *docs
+    /// Total duration in milliseconds.
+    /// docs*
+    @host("timespan_total_milliseconds")
+    public prop TotalMilliseconds: double {
+        get { }
+    }
+
+    /// *docs
+    /// Total duration in minutes.
+    /// docs*
+    @host("timespan_total_minutes")
+    public prop TotalMinutes: double {
+        get { }
+    }
+
+    /// *docs
+    /// Formats the duration for display.
+    /// return: the textual form of this duration
+    /// docs*
+    @host("timespan_to_string")
+    public extern fn ToString() -> string;
+}

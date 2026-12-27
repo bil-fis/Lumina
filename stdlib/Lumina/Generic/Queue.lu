@@ -1,0 +1,53 @@
+// Lumina.Generic.Queue — first-in, first-out collection.
+
+namespace Lumina.Generic;
+
+/// *docs
+/// First-in, first-out queue.
+/// param[T]: element type
+/// docs*
+public class Queue<T> {
+
+    /// *docs
+    /// Creates an empty queue.
+    /// docs*
+    @host("queue_init")
+    fn _init();
+
+    /// *docs
+    /// Appends `item` at the back of the queue.
+    /// param[item]: the item to enqueue
+    /// docs*
+    @host("queue_enqueue")
+    public extern fn Enqueue(item: Object) -> void;
+
+    /// *docs
+    /// Removes and returns the front item.
+    /// return: the front item
+    /// docs*
+    @host("queue_dequeue")
+    public extern fn Dequeue() -> Object;
+
+    /// *docs
+    /// Returns the front item without removing it.
+    /// return: the front item
+    /// docs*
+    @host("queue_peek")
+    public extern fn Peek() -> Object;
+
+    /// *docs
+    /// Number of items currently stored.
+    /// docs*
+    @host("queue_count")
+    public prop Count: int {
+        get { }
+    }
+
+    /// *docs
+    /// Whether the queue holds no items.
+    /// docs*
+    @host("queue_is_empty")
+    public prop IsEmpty: bool {
+        get { }
+    }
+}

@@ -1,0 +1,9 @@
+// System.IntPtr — platform-sized integer handle.
+
+namespace System;
+
+/// *docs
+/// Platform-specific pointer-sized integer.
+/// docs*
+public class IntPtr {
+}

@@ -1,0 +1,28 @@
+// Exception — base type of every throwable value (root namespace).
+
+/// *docs
+/// Base type of every exception.
+/// docs*
+public class Exception {
+
+    /// *docs
+    /// Creates an exception with an empty message.
+    /// docs*
+    @host("exception_init_default")
+    fn _init();
+
+    /// *docs
+    /// Creates an exception with a message.
+    /// param[msg]: the human-readable message
+    /// docs*
+    @host("exception_init_string")
+    fn _init(msg: string);
+
+    /// *docs
+    /// The human-readable message.
+    /// docs*
+    @host("exception_get_message")
+    public prop Message: string {
+        get { }
+    }
+}

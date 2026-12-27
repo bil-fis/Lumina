@@ -1,0 +1,17 @@
+// System.Float64 — 64-bit floating-point wrapper.
+
+namespace System;
+
+/// *docs
+/// 64-bit floating-point value. `double` is an alias of `Float64`.
+/// docs*
+public class Float64 {
+
+    /// *docs
+    /// Compares this value with another double.
+    /// param[other]: the value to compare against
+    /// return: negative, zero, or positive
+    /// docs*
+    @host("float64_compareto")
+    public extern fn CompareTo(other: double) -> int;
+}

@@ -1,0 +1,92 @@
+// Lumina.Generic.List — dynamically sized sequence.
+
+namespace Lumina.Generic;
+
+/// *docs
+/// Dynamically sized list with index access.
+/// param[T]: element type
+/// docs*
+public class List<T> {
+
+    /// *docs
+    /// Creates an empty list.
+    /// docs*
+    @host("list_init")
+    fn _init();
+
+    /// *docs
+    /// Appends an item to the end of the list.
+    /// param[item]: the item to add
+    /// docs*
+    @host("list_add")
+    public extern fn Add(item: Object) -> void;
+
+    /// *docs
+    /// Returns the item at `idx`.
+    /// param[idx]: zero-based index
+    /// return: the stored item
+    /// docs*
+    @host("list_get")
+    public extern fn Get(idx: int) -> Object;
+
+    /// *docs
+    /// Replaces the item at `idx`.
+    /// param[idx]: zero-based index
+    /// param[value]: the new value
+    /// docs*
+    @host("list_set")
+    public extern fn Set(idx: int, value: Object) -> void;
+
+    /// *docs
+    /// Number of items currently stored.
+    /// docs*
+    @host("list_count")
+    public prop Count: int {
+        get { }
+    }
+
+    /// *docs
+    /// Removes every item.
+    /// docs*
+    @host("list_clear")
+    public extern fn Clear() -> void;
+
+    /// *docs
+    /// Returns the index of the first occurrence of `item`.
+    /// param[item]: the item to search for
+    /// return: zero-based index, or -1 when absent
+    /// docs*
+    @host("list_index_of")
+    public extern fn IndexOf(item: Object) -> int;
+
+    /// *docs
+    /// Tests whether the list contains `item`.
+    /// param[item]: the item to search for
+    /// return: `true` when present
+    /// docs*
+    @host("list_contains")
+    public extern fn Contains(item: Object) -> bool;
+
+    /// *docs
+    /// Removes the first occurrence of `item`.
+    /// param[item]: the item to remove
+    /// return: `true` when an item was removed
+    /// docs*
+    @host("list_remove")
+    public extern fn Remove(item: Object) -> bool;
+
+    /// *docs
+    /// Removes the item at `idx`.
+    /// param[idx]: zero-based index
+    /// docs*
+    @host("list_remove_at")
+    public extern fn RemoveAt(idx: int) -> void;
+
+    /// *docs
+    /// Inserts `item` at `idx`, shifting later items right.
+    /// param[idx]: zero-based index
+    /// param[item]: the item to insert
+    /// docs*
+    @host("list_insert")
+    public extern fn Insert(idx: int, item: Object) -> void;
+}

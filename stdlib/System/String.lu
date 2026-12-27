@@ -1,0 +1,57 @@
+// System.String — immutable UTF-8 text.
+
+namespace System;
+
+/// *docs
+/// Immutable text value. `string` is an alias of `String`.
+/// docs*
+public class String {
+
+    /// *docs
+    /// Number of characters in the string.
+    /// docs*
+    @host("string_length")
+    public prop Length: int {
+        get { }
+    }
+
+    /// *docs
+    /// Concatenates two strings.
+    /// param[a]: left operand
+    /// param[b]: right operand
+    /// return: the concatenation of `a` and `b`
+    /// docs*
+    @host("string_concat")
+    public static extern fn Concat(a: string, b: string) -> string;
+
+    /// *docs
+    /// Returns a copy of this string with ASCII letters upper-cased.
+    /// return: the upper-cased string
+    /// docs*
+    @host("string_toupper")
+    public extern fn ToUpper() -> string;
+
+    /// *docs
+    /// Returns a copy of this string with ASCII letters lower-cased.
+    /// return: the lower-cased string
+    /// docs*
+    @host("string_tolower")
+    public extern fn ToLower() -> string;
+
+    /// *docs
+    /// Extracts a substring.
+    /// param[start]: zero-based start index
+    /// param[len]: number of characters to take
+    /// return: the extracted substring
+    /// docs*
+    @host("string_substring")
+    public extern fn Substring(start: int, len: int) -> string;
+
+    /// *docs
+    /// Compares this string with another using ordinal ordering.
+    /// param[other]: the string to compare against
+    /// return: negative, zero, or positive
+    /// docs*
+    @host("string_compareto")
+    public extern fn CompareTo(other: string) -> int;
+}

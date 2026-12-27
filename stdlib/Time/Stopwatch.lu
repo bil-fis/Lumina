@@ -1,0 +1,35 @@
+// Time.Stopwatch — elapsed-time measurement.
+
+namespace Time;
+
+/// *docs
+/// Measures elapsed wall-clock time.
+/// docs*
+public class Stopwatch {
+
+    /// *docs
+    /// Creates and starts a stopwatch.
+    /// return: a running stopwatch
+    /// docs*
+    @host("stopwatch_start_new")
+    public static extern fn StartNew() -> Stopwatch;
+
+    /// *docs
+    /// Stops the stopwatch, keeping the elapsed time.
+    /// docs*
+    @host("stopwatch_stop")
+    public extern fn Stop() -> void;
+
+    /// *docs
+    /// Returns the measured duration.
+    /// return: the elapsed time
+    /// docs*
+    @host("stopwatch_elapsed")
+    public extern fn Elapsed() -> TimeSpan;
+
+    /// *docs
+    /// Clears the measured duration.
+    /// docs*
+    @host("stopwatch_reset")
+    public extern fn Reset() -> void;
+}

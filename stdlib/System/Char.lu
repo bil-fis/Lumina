@@ -1,0 +1,17 @@
+// System.Char — character wrapper.
+
+namespace System;
+
+/// *docs
+/// A single character. `char` is an alias of `Char`.
+/// docs*
+public class Char {
+
+    /// *docs
+    /// Compares this character with another one.
+    /// param[other]: the character to compare against
+    /// return: negative, zero, or positive
+    /// docs*
+    @host("char_compareto")
+    public extern fn CompareTo(other: char) -> int;
+}

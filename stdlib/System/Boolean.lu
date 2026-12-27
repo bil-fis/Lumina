@@ -1,0 +1,17 @@
+// System.Boolean — boolean wrapper.
+
+namespace System;
+
+/// *docs
+/// Boolean value. `bool` is an alias of `Boolean`.
+/// docs*
+public class Boolean {
+
+    /// *docs
+    /// Compares this value with another boolean.
+    /// param[other]: the value to compare against
+    /// return: negative, zero, or positive
+    /// docs*
+    @host("bool_compareto")
+    public extern fn CompareTo(other: bool) -> int;
+}

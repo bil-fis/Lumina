@@ -1,0 +1,145 @@
+// Text — string utility functions (root namespace).
+
+/// *docs
+/// String utility functions.
+/// docs*
+public class Text {
+
+    /// *docs
+    /// Converts ASCII letters in a string to uppercase.
+    /// param[s]: the input string
+    /// return: the upper-cased string
+    /// docs*
+    @host("text_upper")
+    public static extern fn Upper(s: string) -> string;
+
+    /// *docs
+    /// Converts ASCII letters in a string to lowercase.
+    /// param[s]: the input string
+    /// return: the lower-cased string
+    /// docs*
+    @host("text_lower")
+    public static extern fn Lower(s: string) -> string;
+
+    /// *docs
+    /// Removes leading and trailing whitespace.
+    /// param[s]: the input string
+    /// return: the trimmed string
+    /// docs*
+    @host("text_trim")
+    public static extern fn Trim(s: string) -> string;
+
+    /// *docs
+    /// Splits a string on a separator.
+    /// param[s]: the input string
+    /// param[sep]: the separator text
+    /// return: the split parts
+    /// docs*
+    @host("text_split")
+    public static extern fn Split(s: string, sep: string) -> Array<string>;
+
+    /// *docs
+    /// Joins parts with a separator.
+    /// param[parts]: the values to join
+    /// param[sep]: the separator text
+    /// return: the joined string
+    /// docs*
+    @host("text_join")
+    public static extern fn Join(parts: Array<Object>, sep: string) -> string;
+
+    /// *docs
+    /// Replaces every occurrence of `old` with `replacement`.
+    /// param[s]: the input string
+    /// param[old]: the text to replace
+    /// param[replacement]: the replacement text
+    /// return: the rewritten string
+    /// docs*
+    @host("text_replace")
+    public static extern fn Replace(s: string, old: string, replacement: string) -> string;
+
+    /// *docs
+    /// Tests whether a string contains `needle`.
+    /// param[s]: the input string
+    /// param[needle]: the text to search for
+    /// return: `true` when found
+    /// docs*
+    @host("text_contains")
+    public static extern fn Contains(s: string, needle: string) -> bool;
+
+    /// *docs
+    /// Tests whether a string starts with `prefix`.
+    /// param[s]: the input string
+    /// param[prefix]: the expected prefix
+    /// return: `true` when the prefix matches
+    /// docs*
+    @host("text_starts_with")
+    public static extern fn StartsWith(s: string, prefix: string) -> bool;
+
+    /// *docs
+    /// Tests whether a string ends with `suffix`.
+    /// param[s]: the input string
+    /// param[suffix]: the expected suffix
+    /// return: `true` when the suffix matches
+    /// docs*
+    @host("text_ends_with")
+    public static extern fn EndsWith(s: string, suffix: string) -> bool;
+
+    /// *docs
+    /// Extracts a substring.
+    /// param[s]: the input string
+    /// param[start]: zero-based start index
+    /// param[len]: number of characters to take
+    /// return: the extracted substring
+    /// docs*
+    @host("text_substring")
+    public static extern fn Substring(s: string, start: int, len: int) -> string;
+
+    /// *docs
+    /// Formats a template with positional arguments.
+    /// param[fmt]: the format template
+    /// param[args]: the values substituted into the template
+    /// return: the formatted string
+    /// docs*
+    @host("text_format")
+    public static extern fn Format(fmt: string, args: Array<Object>) -> string;
+
+    /// *docs
+    /// Tests whether a string is empty.
+    /// param[s]: the input string
+    /// return: `true` when `s` has no characters
+    /// docs*
+    @host("text_is_empty")
+    public static extern fn IsEmpty(s: string) -> bool;
+
+    /// *docs
+    /// Tests whether a string contains only whitespace.
+    /// param[s]: the input string
+    /// return: `true` when `s` is empty or all whitespace
+    /// docs*
+    @host("text_is_whitespace")
+    public static extern fn IsWhitespace(s: string) -> bool;
+
+    /// *docs
+    /// Splits a string into lines.
+    /// param[s]: the input string
+    /// return: the individual lines
+    /// docs*
+    @host("text_split_lines")
+    public static extern fn SplitLines(s: string) -> Array<string>;
+
+    /// *docs
+    /// Parses a decimal integer.
+    /// param[s]: the text to parse
+    /// return: the parsed value
+    /// docs*
+    @host("text_parse_int")
+    public static extern fn ParseInt(s: string) -> int;
+
+    /// *docs
+    /// Parses a floating-point number.
+    /// param[s]: the text to parse
+    /// return: the parsed value
+    /// docs*
+    @host("text_parse_float")
+    public static extern fn ParseFloat(s: string) -> double;
+}

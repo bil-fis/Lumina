@@ -1,0 +1,30 @@
+// System.NullReferenceException — dereference of null.
+
+namespace System;
+
+/// *docs
+/// Thrown when a null value is dereferenced.
+/// docs*
+public class NullReferenceException extends Exception {
+
+    /// *docs
+    /// Creates the exception with an empty message.
+    /// docs*
+    @host("exception_init_default")
+    fn _init();
+
+    /// *docs
+    /// Creates the exception with a message.
+    /// param[msg]: the human-readable message
+    /// docs*
+    @host("exception_init_string")
+    fn _init(msg: string);
+
+    /// *docs
+    /// The human-readable message.
+    /// docs*
+    @host("exception_get_message")
+    public prop Message: string {
+        get { }
+    }
+}

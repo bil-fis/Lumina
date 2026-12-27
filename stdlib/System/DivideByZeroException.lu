@@ -1,0 +1,30 @@
+// System.DivideByZeroException — integer division by zero.
+
+namespace System;
+
+/// *docs
+/// Thrown when an integer division or modulo by zero occurs.
+/// docs*
+public class DivideByZeroException extends Exception {
+
+    /// *docs
+    /// Creates the exception with an empty message.
+    /// docs*
+    @host("exception_init_default")
+    fn _init();
+
+    /// *docs
+    /// Creates the exception with a message.
+    /// param[msg]: the human-readable message
+    /// docs*
+    @host("exception_init_string")
+    fn _init(msg: string);
+
+    /// *docs
+    /// The human-readable message.
+    /// docs*
+    @host("exception_get_message")
+    public prop Message: string {
+        get { }
+    }
+}

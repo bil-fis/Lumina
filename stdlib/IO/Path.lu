@@ -1,0 +1,42 @@
+// IO.Path — path string helpers.
+
+namespace IO;
+
+/// *docs
+/// Path string manipulation.
+/// docs*
+public class Path {
+
+    /// *docs
+    /// Joins two path segments.
+    /// param[a]: the leading segment
+    /// param[b]: the trailing segment
+    /// return: the combined path
+    /// docs*
+    @host("path_join")
+    public static extern fn Join(a: string, b: string) -> string;
+
+    /// *docs
+    /// Returns the file extension, including the leading dot.
+    /// param[path]: the path to inspect
+    /// return: the extension, or an empty string
+    /// docs*
+    @host("path_get_ext")
+    public static extern fn GetExt(path: string) -> string;
+
+    /// *docs
+    /// Returns the file name component of a path.
+    /// param[path]: the path to inspect
+    /// return: the final component
+    /// docs*
+    @host("path_get_file_name")
+    public static extern fn GetFileName(path: string) -> string;
+
+    /// *docs
+    /// Returns the directory component of a path.
+    /// param[path]: the path to inspect
+    /// return: the containing directory
+    /// docs*
+    @host("path_get_dir")
+    public static extern fn GetDir(path: string) -> string;
+}

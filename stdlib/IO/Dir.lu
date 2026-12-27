@@ -1,0 +1,47 @@
+// IO.Dir — directory operations.
+
+namespace IO;
+
+/// *docs
+/// Directory operations.
+/// docs*
+public class Dir {
+
+    /// *docs
+    /// Creates a directory.
+    /// param[path]: the directory path
+    /// docs*
+    @host("dir_create")
+    public static extern fn Create(path: string) -> void;
+
+    /// *docs
+    /// Deletes a directory.
+    /// param[path]: the directory path
+    /// docs*
+    @host("dir_delete")
+    public static extern fn Delete(path: string) -> void;
+
+    /// *docs
+    /// Tests whether a directory exists.
+    /// param[path]: the directory path
+    /// return: `true` when the directory exists
+    /// docs*
+    @host("dir_exists")
+    public static extern fn Exists(path: string) -> bool;
+
+    /// *docs
+    /// Lists the entries of a directory.
+    /// param[path]: the directory path
+    /// return: the entry names
+    /// docs*
+    @host("dir_list")
+    public static extern fn List(path: string) -> Array<string>;
+
+    /// *docs
+    /// Current working directory.
+    /// docs*
+    @host("dir_current")
+    public static prop Current: string {
+        get { }
+    }
+}

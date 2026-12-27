@@ -1,0 +1,51 @@
+// System.Math — floating-point helpers.
+
+namespace System;
+
+/// *docs
+/// Mathematical constants and functions.
+/// docs*
+public class Math {
+
+    /// *docs
+    /// Ratio of a circle's circumference to its diameter.
+    /// docs*
+    public const PI = 3.141592653589793;
+
+    /// *docs
+    /// Base of the natural logarithm.
+    /// docs*
+    public const E = 2.718281828459045;
+
+    /// *docs
+    /// Returns the square root of a double.
+    /// param[x]: a non-negative value
+    /// return: the square root of `x`
+    /// docs*
+    @host("math_sqrt")
+    public static extern fn Sqrt(x: double) -> double;
+
+    /// *docs
+    /// Returns the absolute value of a double.
+    /// param[x]: any value
+    /// return: the absolute value of `x`
+    /// docs*
+    @host("math_abs_double")
+    public static extern fn Abs(x: double) -> double;
+
+    /// *docs
+    /// Returns the absolute value of an integer.
+    /// param[x]: any value
+    /// return: the absolute value of `x`
+    /// docs*
+    @host("math_abs_int")
+    public static extern fn Abs(x: int) -> int;
+
+    /// *docs
+    /// Returns the square root of a float.
+    /// param[x]: a non-negative value
+    /// return: the square root of `x`
+    /// docs*
+    @host("math_sqrt_float")
+    public static extern fn Sqrt(x: float) -> float;
+}

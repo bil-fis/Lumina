@@ -1,0 +1,64 @@
+// System.Console — standard input, output and error.
+
+namespace System;
+
+/// *docs
+/// Access to the standard output stream.
+/// docs*
+public class Console {
+
+    /// *docs
+    /// Writes a string followed by a newline.
+    /// param[msg]: the text to write
+    /// docs*
+    @host("console_writeline_string")
+    public static extern fn WriteLine(msg: string) -> void;
+
+    /// *docs
+    /// Writes an integer followed by a newline.
+    /// param[msg]: the number to write
+    /// docs*
+    @host("console_writeline_int")
+    public static extern fn WriteLine(msg: int) -> void;
+
+    /// *docs
+    /// Writes an empty line.
+    /// docs*
+    @host("console_writeline_empty")
+    public static extern fn WriteLine() -> void;
+
+    /// *docs
+    /// Writes a string without a trailing newline.
+    /// param[msg]: the text to write
+    /// docs*
+    @host("console_write_string")
+    public static extern fn Write(msg: string) -> void;
+
+    /// *docs
+    /// Writes an integer without a trailing newline.
+    /// param[msg]: the number to write
+    /// docs*
+    @host("console_write_int")
+    public static extern fn Write(msg: int) -> void;
+
+    /// *docs
+    /// Reads one line from standard input.
+    /// return: the line without its terminator, or an empty string at EOF
+    /// docs*
+    @host("console_readline")
+    public static extern fn ReadLine() -> string;
+
+    /// *docs
+    /// Writes any object's textual form followed by a newline.
+    /// param[msg]: the value to write
+    /// docs*
+    @host("console_writeline_object")
+    public static extern fn WriteLine(msg: object) -> void;
+
+    /// *docs
+    /// Waits for one key press and returns it.
+    /// return: the pressed key as a one-character string
+    /// docs*
+    @host("console_readkey")
+    public static extern fn ReadKey() -> string;
+}

@@ -1,0 +1,94 @@
+// Json — JSON parsing and access (root namespace).
+
+/// *docs
+/// JSON parsing, serialization and field access.
+/// docs*
+public class Json {
+
+    /// *docs
+    /// Parses a JSON document.
+    /// param[s]: the JSON text
+    /// return: the parsed value tree
+    /// docs*
+    @host("json_parse")
+    public static extern fn Parse(s: string) -> Object;
+
+    /// *docs
+    /// Serializes a value tree back to JSON text.
+    /// param[o]: the value to serialize
+    /// return: the JSON text
+    /// docs*
+    @host("json_serialize")
+    public static extern fn Serialize(o: Object) -> string;
+
+    /// *docs
+    /// Reads a string field.
+    /// param[o]: the container value
+    /// param[key]: the field name
+    /// return: the field value
+    /// docs*
+    @host("json_get_string")
+    public static extern fn GetString(o: Object, key: string) -> string;
+
+    /// *docs
+    /// Reads an integer field.
+    /// param[o]: the container value
+    /// param[key]: the field name
+    /// return: the field value
+    /// docs*
+    @host("json_get_int")
+    public static extern fn GetInt(o: Object, key: string) -> int;
+
+    /// *docs
+    /// Reads a floating-point field.
+    /// param[o]: the container value
+    /// param[key]: the field name
+    /// return: the field value
+    /// docs*
+    @host("json_get_double")
+    public static extern fn GetDouble(o: Object, key: string) -> double;
+
+    /// *docs
+    /// Reads a boolean field.
+    /// param[o]: the container value
+    /// param[key]: the field name
+    /// return: the field value
+    /// docs*
+    @host("json_get_bool")
+    public static extern fn GetBool(o: Object, key: string) -> bool;
+
+    /// *docs
+    /// Reads any field.
+    /// param[o]: the container value
+    /// param[key]: the field name
+    /// return: the field value
+    /// docs*
+    @host("json_get")
+    public static extern fn Get(o: Object, key: string) -> Object;
+
+    /// *docs
+    /// Reads an array field.
+    /// param[o]: the container value
+    /// param[key]: the field name
+    /// return: the elements of the array
+    /// docs*
+    @host("json_get_array")
+    public static extern fn GetArray(o: Object, key: string) -> Array<Object>;
+
+    /// *docs
+    /// Writes a field.
+    /// param[o]: the container value
+    /// param[key]: the field name
+    /// param[value]: the value to store
+    /// docs*
+    @host("json_set")
+    public static extern fn Set(o: Object, key: string, value: Object) -> void;
+
+    /// *docs
+    /// Returns the JSON kind of a value.
+    /// param[o]: the value to inspect
+    /// return: one of `object`, `array`, `string`, `number`, `boolean`, `null`
+    /// docs*
+    @host("json_type_of")
+    public static extern fn TypeOf(o: Object) -> string;
+}

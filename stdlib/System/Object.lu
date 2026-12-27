@@ -1,0 +1,16 @@
+// System.Object — root of every reference type.
+
+namespace System;
+
+/// *docs
+/// Base class of every reference type.
+/// docs*
+public class Object {
+
+    /// *docs
+    /// Returns the runtime type of this object.
+    /// return: the `System.Type` object describing the runtime type
+    /// docs*
+    @host("object_get_type")
+    public extern fn GetType() -> Type;
+}

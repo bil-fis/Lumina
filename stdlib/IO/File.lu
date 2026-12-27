@@ -1,0 +1,56 @@
+// IO.File — file system operations.
+
+namespace IO;
+
+/// *docs
+/// File system operations.
+/// docs*
+public class File {
+
+    /// *docs
+    /// Reads a file as UTF-8 text.
+    /// param[path]: the file path
+    /// return: the file contents
+    /// docs*
+    @host("file_read_all_text")
+    public static extern fn ReadAllText(path: string) -> string;
+
+    /// *docs
+    /// Writes text to a file, creating or truncating it.
+    /// param[path]: the file path
+    /// param[content]: the text to write
+    /// docs*
+    @host("file_write_all_text")
+    public static extern fn WriteAllText(path: string, content: string) -> void;
+
+    /// *docs
+    /// Tests whether a file exists.
+    /// param[path]: the file path
+    /// return: `true` when the file exists
+    /// docs*
+    @host("file_exists")
+    public static extern fn Exists(path: string) -> bool;
+
+    /// *docs
+    /// Deletes a file.
+    /// param[path]: the file path
+    /// docs*
+    @host("file_delete")
+    public static extern fn Delete(path: string) -> void;
+
+    /// *docs
+    /// Copies a file.
+    /// param[src]: the source path
+    /// param[dst]: the destination path
+    /// docs*
+    @host("file_copy")
+    public static extern fn Copy(src: string, dst: string) -> void;
+
+    /// *docs
+    /// Moves or renames a file.
+    /// param[src]: the source path
+    /// param[dst]: the destination path
+    /// docs*
+    @host("file_move")
+    public static extern fn Move(src: string, dst: string) -> void;
+}

@@ -1,0 +1,53 @@
+// Lumina.Generic.Set — unordered collection of unique items.
+
+namespace Lumina.Generic;
+
+/// *docs
+/// Unordered collection that stores each item at most once.
+/// param[T]: element type
+/// docs*
+public class Set<T> {
+
+    /// *docs
+    /// Creates an empty set.
+    /// docs*
+    @host("set_init")
+    fn _init();
+
+    /// *docs
+    /// Adds `item` when it is not already present.
+    /// param[item]: the item to add
+    /// docs*
+    @host("set_add")
+    public extern fn Add(item: Object) -> void;
+
+    /// *docs
+    /// Tests whether `item` is present.
+    /// param[item]: the item to test
+    /// return: `true` when present
+    /// docs*
+    @host("set_contains")
+    public extern fn Contains(item: Object) -> bool;
+
+    /// *docs
+    /// Removes `item`.
+    /// param[item]: the item to remove
+    /// return: `true` when an item was removed
+    /// docs*
+    @host("set_remove")
+    public extern fn Remove(item: Object) -> bool;
+
+    /// *docs
+    /// Number of items currently stored.
+    /// docs*
+    @host("set_count")
+    public prop Count: int {
+        get { }
+    }
+
+    /// *docs
+    /// Removes every item.
+    /// docs*
+    @host("set_clear")
+    public extern fn Clear() -> void;
+}

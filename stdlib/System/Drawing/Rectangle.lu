@@ -1,0 +1,9 @@
+// System.Drawing.Rectangle — rectangle placeholder.
+
+namespace System.Drawing;
+
+/// *docs
+/// Rectangle shape (placeholder type).
+/// docs*
+public class Rectangle {
+}

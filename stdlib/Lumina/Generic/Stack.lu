@@ -1,0 +1,53 @@
+// Lumina.Generic.Stack — last-in, first-out collection.
+
+namespace Lumina.Generic;
+
+/// *docs
+/// Last-in, first-out stack.
+/// param[T]: element type
+/// docs*
+public class Stack<T> {
+
+    /// *docs
+    /// Creates an empty stack.
+    /// docs*
+    @host("stack_init")
+    fn _init();
+
+    /// *docs
+    /// Pushes `item` on top of the stack.
+    /// param[item]: the item to push
+    /// docs*
+    @host("stack_push")
+    public extern fn Push(item: Object) -> void;
+
+    /// *docs
+    /// Removes and returns the top item.
+    /// return: the top item
+    /// docs*
+    @host("stack_pop")
+    public extern fn Pop() -> Object;
+
+    /// *docs
+    /// Returns the top item without removing it.
+    /// return: the top item
+    /// docs*
+    @host("stack_peek")
+    public extern fn Peek() -> Object;
+
+    /// *docs
+    /// Number of items currently stored.
+    /// docs*
+    @host("stack_count")
+    public prop Count: int {
+        get { }
+    }
+
+    /// *docs
+    /// Whether the stack holds no items.
+    /// docs*
+    @host("stack_is_empty")
+    public prop IsEmpty: bool {
+        get { }
+    }
+}

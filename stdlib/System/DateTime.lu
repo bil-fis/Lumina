@@ -1,0 +1,40 @@
+// System.DateTime — a point in time.
+
+namespace System;
+
+/// *docs
+/// A point in time.
+/// docs*
+public class DateTime {
+
+    /// *docs
+    /// Current local date and time.
+    /// docs*
+    @host("datetime_now")
+    public static prop Now: DateTime {
+        get { }
+    }
+
+    /// *docs
+    /// Current UTC date and time.
+    /// docs*
+    @host("datetime_utcnow")
+    public static prop UtcNow: DateTime {
+        get { }
+    }
+
+    /// *docs
+    /// Formats the value for display.
+    /// return: the textual form of this instant
+    /// docs*
+    @host("datetime_to_string")
+    public extern fn ToString() -> string;
+
+    /// *docs
+    /// Computes the difference to another instant.
+    /// param[other]: the instant to subtract
+    /// return: the elapsed time between both instants
+    /// docs*
+    @host("datetime_sub")
+    public extern fn Sub(other: DateTime) -> TimeSpan;
+}

@@ -1,0 +1,18 @@
+// System.Random — pseudo-random numbers.
+
+namespace System;
+
+/// *docs
+/// Pseudo-random number generator.
+/// docs*
+public class Random {
+
+    /// *docs
+    /// Returns a random integer in `[min, max)`.
+    /// param[min]: inclusive lower bound
+    /// param[max]: exclusive upper bound
+    /// return: the generated value
+    /// docs*
+    @host("random_next")
+    public static extern fn Next(min: int, max: int) -> int;
+}

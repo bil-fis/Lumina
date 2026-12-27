@@ -1,0 +1,79 @@
+// Lumina.Generic.Map — key/value dictionary.
+
+namespace Lumina.Generic;
+
+/// *docs
+/// Dictionary mapping keys to values.
+/// param[K]: key type
+/// param[V]: value type
+/// docs*
+public class Map<K, V> {
+
+    /// *docs
+    /// Creates an empty map.
+    /// docs*
+    @host("map_init")
+    fn _init();
+
+    /// *docs
+    /// Returns the value stored under `key`.
+    /// param[key]: the key to look up
+    /// return: the stored value, or `null` when absent
+    /// docs*
+    @host("map_get")
+    public extern fn Get(key: Object) -> Object;
+
+    /// *docs
+    /// Stores `value` under `key`, replacing any previous value.
+    /// param[key]: the key to write
+    /// param[value]: the value to store
+    /// docs*
+    @host("map_set")
+    public extern fn Set(key: Object, value: Object) -> void;
+
+    /// *docs
+    /// Tests whether `key` is present.
+    /// param[key]: the key to test
+    /// return: `true` when present
+    /// docs*
+    @host("map_contains_key")
+    public extern fn ContainsKey(key: Object) -> bool;
+
+    /// *docs
+    /// Removes `key` and its value.
+    /// param[key]: the key to remove
+    /// return: `true` when an entry was removed
+    /// docs*
+    @host("map_remove")
+    public extern fn Remove(key: Object) -> bool;
+
+    /// *docs
+    /// Number of entries currently stored.
+    /// docs*
+    @host("map_count")
+    public prop Count: int {
+        get { }
+    }
+
+    /// *docs
+    /// Removes every entry.
+    /// docs*
+    @host("map_clear")
+    public extern fn Clear() -> void;
+
+    /// *docs
+    /// Snapshot of all keys.
+    /// docs*
+    @host("map_keys")
+    public prop Keys: Array<Object> {
+        get { }
+    }
+
+    /// *docs
+    /// Snapshot of all values.
+    /// docs*
+    @host("map_values")
+    public prop Values: Array<Object> {
+        get { }
+    }
+}

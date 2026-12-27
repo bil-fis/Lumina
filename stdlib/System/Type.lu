@@ -1,0 +1,33 @@
+// System.Type — runtime type descriptor.
+
+namespace System;
+
+/// *docs
+/// Describes a runtime type.
+/// docs*
+public class Type {
+
+    /// *docs
+    /// Simple type name.
+    /// docs*
+    @host("type_name")
+    public prop Name: string {
+        get { }
+    }
+
+    /// *docs
+    /// Fully qualified type name.
+    /// docs*
+    @host("type_full_name")
+    public prop FullName: string {
+        get { }
+    }
+
+    /// *docs
+    /// Tests whether a value is an instance of this type.
+    /// param[o]: the value to test
+    /// return: `true` when `o` is assignable to this type
+    /// docs*
+    @host("type_is_instance_of")
+    public extern fn IsInstanceOfType(o: Object) -> bool;
+}
