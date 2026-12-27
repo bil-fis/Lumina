@@ -141,13 +141,9 @@ impl LanguageServer for Backend {
         let Some(offset) = position_to_offset(cache.sm.text(FileId(0)), position.position) else {
             return Ok(None);
         };
-        let definition =
-            crate::navigation::definition_at(analysis, &cache.sm, offset).map(|span| {
-                GotoDefinitionResponse::Scalar(Location {
-                    uri,
-                    range: span_to_range(span, &cache.sm),
-                })
-            });
+        let definition = crate::navigation::definition_at(analysis, &cache.sm, offset)
+            .and_then(|span| span_to_location(span, &cache.sm, &uri))
+            .map(GotoDefinitionResponse::Scalar);
         Ok(definition)
     }
 
@@ -252,6 +248,22 @@ fn to_lsp_diagnostic(diagnostic: &Diagnostic, sm: &SourceMap) -> LspDiagnostic {
         message: diagnostic.message.clone(),
         ..Default::default()
     }
+}
+
+/// Converts a declaration span into an LSP location.
+///
+/// Spans inside injected stdlib sources are exposed through the virtual
+/// `lumina-stdlib:///` scheme; every other span points at `document`.
+fn span_to_location(span: Span, sm: &SourceMap, document: &Url) -> Option<Location> {
+    let file = sm.file(span.file);
+    let uri = match file.name.strip_prefix("stdlib/") {
+        Some(path) => Url::parse(&format!("lumina-stdlib:///{path}")).ok()?,
+        None => document.clone(),
+    };
+    Some(Location {
+        uri,
+        range: span_to_range(span, sm),
+    })
 }
 
 pub(crate) fn span_to_range(span: Span, sm: &SourceMap) -> Range {
@@ -452,7 +464,11 @@ mod tests {
         let definition = crate::navigation::definition_at(analysis, &analyzed.cache.sm, offset);
 
         assert!(hover_text(hover).contains("WriteLine"));
-        assert_eq!(definition, None);
+        let definition = definition.expect("stdlib definitions resolve through lumina-stdlib");
+        assert_eq!(
+            analyzed.cache.sm.file(definition.file).name,
+            "stdlib/System/Console.lu"
+        );
     }
 
     #[test]
@@ -566,17 +582,50 @@ public class Program {
     }
 
     #[test]
-    fn test_definition_stdlib_symbol_is_none() {
+    fn test_definition_stdlib_console_writeline() {
         let source = "class P { static fn Main() -> int { Console.WriteLine(\"hi\"); return 0; } }";
         let analyzed = analyze_document("test.lu", source);
         let analysis = analyzed.cache.analysis.as_ref().unwrap();
         let offset = source.find("WriteLine").unwrap() as u32 + 2;
 
-        let definition = crate::navigation::definition_at(analysis, &analyzed.cache.sm, offset);
-        assert_eq!(
-            definition, None,
-            "stdlib definitions stay unresolved in v0.1"
+        let span = crate::navigation::definition_at(analysis, &analyzed.cache.sm, offset)
+            .expect("WriteLine resolves to the stdlib declaration");
+        let file = analyzed.cache.sm.file(span.file);
+        assert_eq!(file.name, "stdlib/System/Console.lu");
+        let text = file
+            .text
+            .get(span.start as usize..span.end as usize)
+            .unwrap();
+        assert!(text.contains("WriteLine"), "span text: {text}");
+
+        let document = Url::parse("file:///test.lu").unwrap();
+        let location = span_to_location(span, &analyzed.cache.sm, &document).unwrap();
+        assert_eq!(location.uri.as_str(), "lumina-stdlib:///System/Console.lu");
+    }
+
+    #[test]
+    fn test_definition_stdlib_console_type() {
+        let source = "class P { static fn Main() -> int { Console.WriteLine(\"hi\"); return 0; } }";
+        let analyzed = analyze_document("test.lu", source);
+        let analysis = analyzed.cache.analysis.as_ref().unwrap();
+        let offset = source.find("Console").unwrap() as u32 + 1;
+
+        let span = crate::navigation::definition_at(analysis, &analyzed.cache.sm, offset)
+            .expect("Console resolves to the stdlib type declaration");
+        let file = analyzed.cache.sm.file(span.file);
+        assert_eq!(file.name, "stdlib/System/Console.lu");
+        let text = file
+            .text
+            .get(span.start as usize..span.end as usize)
+            .unwrap();
+        assert!(
+            text.starts_with("class Console"),
+            "the definition covers the type declaration, got: {text}"
         );
+
+        let document = Url::parse("file:///test.lu").unwrap();
+        let location = span_to_location(span, &analyzed.cache.sm, &document).unwrap();
+        assert_eq!(location.uri.as_str(), "lumina-stdlib:///System/Console.lu");
     }
 
     #[test]

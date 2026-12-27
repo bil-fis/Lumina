@@ -49,6 +49,11 @@
           "type": "string",
           "default": "",
           "description": "Path to the lumina-lsp executable. Leave empty to resolve lumina-lsp from PATH."
+        },
+        "lumina.stdlibPath": {
+          "type": "string",
+          "default": "",
+          "description": "Path to the directory that contains stdlib/. Used to open stdlib sources for go-to-definition. Leave empty to search the workspace and the language server directory."
         }
       }
     }

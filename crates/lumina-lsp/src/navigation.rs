@@ -395,12 +395,11 @@ pub(crate) fn definition_at(
     offset: u32,
 ) -> Option<Span> {
     let table = &analysis.table;
-    let file = FileId(0);
 
     if let Some((name, _)) = identifier_at(sm, offset) {
         if let Some(ty) = table.name_to_ty.get(&name) {
             if let Some(info) = type_id(ty).and_then(|id| table.types.get(id.0 as usize)) {
-                if local_definition(info.span, file) {
+                if is_navigable(info.span, sm) {
                     return Some(info.span);
                 }
             }
@@ -408,7 +407,7 @@ pub(crate) fn definition_at(
     }
 
     if let Some((method, _)) = method_at(analysis, sm, offset) {
-        if local_definition(method.span, file) {
+        if is_navigable(method.span, sm) {
             return Some(method.span);
         }
     }
@@ -419,7 +418,7 @@ pub(crate) fn definition_at(
             Some(ResolvedMember::Property(property)) => Some(property.span),
             None => None,
         };
-        if let Some(span) = definition.filter(|span| local_definition(*span, file)) {
+        if let Some(span) = definition.filter(|span| is_navigable(*span, sm)) {
             return Some(span);
         }
     }
@@ -427,7 +426,7 @@ pub(crate) fn definition_at(
     let (span, _) = smallest_entry(&analysis.resolved_consts, offset)?;
     constant_at(table, span, sm, offset)
         .map(|constant| constant.span)
-        .filter(|span| local_definition(*span, file))
+        .filter(|span| is_navigable(*span, sm))
 }
 
 enum ResolvedMember<'a> {
@@ -804,8 +803,13 @@ fn type_id(ty: &SemTy) -> Option<TypeId> {
     }
 }
 
-fn local_definition(span: Span, file: FileId) -> bool {
-    span.file == file && span.end > span.start
+/// Returns true for spans that can be navigated to.
+///
+/// Declarations in the current file and in injected stdlib sources are
+/// navigable; stdlib spans are served through the `lumina-stdlib` scheme.
+fn is_navigable(span: Span, sm: &SourceMap) -> bool {
+    span.end > span.start
+        && (span.file == FileId(0) || sm.file(span.file).name.starts_with("stdlib/"))
 }
 
 fn smallest_entry<T>(entries: &HashMap<Span, T>, offset: u32) -> Option<(Span, &T)> {
