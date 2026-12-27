@@ -157,6 +157,8 @@ pub enum Op {
     NewArraySized,
     /// Invoke a registered host function by index.
     CallHost(u32),
+    /// Invoke a dynamically loaded `extern fn` by index into `Program::extern_functions`.
+    CallExtern(u32),
     /// Pop a key and map, then push the value (or null when absent).
     MapGet,
     /// Pop a value, key and map, then write the entry.
@@ -244,6 +246,7 @@ impl Op {
             Op::ArrayLength => "ArrayLength",
             Op::NewArraySized => "NewArraySized",
             Op::CallHost(_) => "CallHost",
+            Op::CallExtern(_) => "CallExtern",
             Op::MapGet => "MapGet",
             Op::MapSet => "MapSet",
             Op::MapContains => "MapContains",

@@ -1,5 +1,7 @@
 use std::fmt;
 
+use lumina_lir::ValueType;
+
 use crate::value::Value;
 
 /// One frame of a user exception's call stack (method-level, no line numbers).
@@ -122,6 +124,27 @@ pub enum RuntimeError {
         /// Number of host functions registered with the interpreter.
         got: usize,
     },
+    /// A dynamic library required by an `extern fn` could not be loaded.
+    FfiLoadFailed {
+        /// Library name from `@import("...")`.
+        dll: String,
+        /// Platform error details.
+        message: String,
+    },
+    /// The exported symbol was not found in the dynamic library.
+    FfiSymbolNotFound {
+        /// Library name from `@import("...")`.
+        dll: String,
+        /// Missing symbol name.
+        symbol: String,
+    },
+    /// An `extern fn` parameter or return type cannot be marshalled.
+    FfiUnsupportedType(ValueType),
+    /// The C function call could not be performed.
+    FfiCallFailed {
+        /// Error details.
+        message: String,
+    },
 }
 
 impl fmt::Display for RuntimeError {
@@ -190,6 +213,16 @@ impl fmt::Display for RuntimeError {
                 f,
                 "host function count mismatch: program expects {expected}, registered {got}"
             ),
+            RuntimeError::FfiLoadFailed { dll, message } => {
+                write!(f, "failed to load dynamic library {dll}: {message}")
+            }
+            RuntimeError::FfiSymbolNotFound { dll, symbol } => {
+                write!(f, "symbol {symbol} not found in dynamic library {dll}")
+            }
+            RuntimeError::FfiUnsupportedType(ty) => {
+                write!(f, "unsupported FFI value type: {ty:?}")
+            }
+            RuntimeError::FfiCallFailed { message } => write!(f, "FFI call failed: {message}"),
         }
     }
 }

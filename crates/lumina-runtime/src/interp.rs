@@ -7,6 +7,7 @@ use std::sync::Arc;
 use lumina_lir::{CatchType, Constant, Op, Program, ReturnKind, ValueType, VerifiedChunk};
 
 use crate::error::{RuntimeError, TraceEntry};
+use crate::ffi::FfiRuntime;
 use crate::value::{DelegateInstance, ObjectInstance, Value};
 
 /// A native function implemented by the embedding runtime.
@@ -22,6 +23,8 @@ pub struct Interpreter {
     call_stack: Vec<String>,
     /// Types whose static initializer has already run.
     initialized_types: HashSet<u32>,
+    /// Dynamic library loader and C ABI marshaller for `extern fn` calls.
+    ffi: FfiRuntime,
 }
 
 /// Ensures a type's static initializer has run, at most once per type.
@@ -58,6 +61,7 @@ impl Interpreter {
             program: None,
             call_stack: Vec::new(),
             initialized_types: HashSet::new(),
+            ffi: FfiRuntime::new(),
         }
     }
 
@@ -305,6 +309,7 @@ impl Interpreter {
                 | Op::ArrayLength
                 | Op::NewArraySized
                 | Op::CallHost(_)
+                | Op::CallExtern(_)
                 | Op::MapGet
                 | Op::MapSet
                 | Op::MapContains
@@ -1086,6 +1091,34 @@ impl Interpreter {
                     let ret = f(&args, self)?;
                     if meta.returns_value {
                         push(&mut stack, ret, capacity)?;
+                    }
+                }
+                Op::CallExtern(index) => {
+                    let extern_fn = program.extern_functions.get(index as usize).ok_or(
+                        RuntimeError::FfiCallFailed {
+                            message: format!("invalid extern function index {index}"),
+                        },
+                    )?;
+                    let n = extern_fn.param_tys.len();
+                    if stack.len() < n {
+                        return Err(RuntimeError::StackUnderflow);
+                    }
+                    let mut args = vec![Value::Null; n];
+                    for i in (0..n).rev() {
+                        args[i] = pop(&mut stack)?;
+                    }
+                    let result = unsafe {
+                        self.ffi.call(
+                            program,
+                            &extern_fn.dll_name,
+                            &extern_fn.fn_name,
+                            &args,
+                            &extern_fn.param_tys,
+                            extern_fn.return_ty.as_ref(),
+                        )
+                    }?;
+                    if extern_fn.return_ty.is_some() {
+                        push(&mut stack, result, capacity)?;
                     }
                 }
                 Op::RetVoid => return Ok(Value::Null),

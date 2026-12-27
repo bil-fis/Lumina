@@ -323,6 +323,12 @@ pub struct MethodInfo {
     pub host_fn_idx: Option<u32>,
     /// `@host("...")` name declared on the method, resolved into [`Self::host_fn_idx`].
     pub host_fn_name: Option<String>,
+    /// Dynamic library named by `@import("...")` on an `extern fn`.
+    pub import_dll: Option<String>,
+    /// Exported symbol name for an `extern fn` (defaults to the method name).
+    pub extern_name: Option<String>,
+    /// String encoding requested by `@marshal(encoding: "...")`.
+    pub marshal_encoding: Option<String>,
     /// Attached documentation comment.
     pub doc: Option<DocComment>,
 }

@@ -269,6 +269,13 @@ fn check_basic(program: &Program, chunk: &Chunk, diags: &mut Vec<Diagnostic>) {
                     pc,
                 ));
             }
+            Op::CallExtern(index) if *index as usize >= program.extern_functions.len() => {
+                diags.push(diagnostic(
+                    "LUM0618",
+                    format!("extern function index {} out of bounds", index),
+                    pc,
+                ));
+            }
             Op::LoadType(index) if *index as usize >= program.types.len() => {
                 diags.push(diagnostic(
                     "LUM0616",
@@ -276,16 +283,18 @@ fn check_basic(program: &Program, chunk: &Chunk, diags: &mut Vec<Diagnostic>) {
                     pc,
                 ));
             }
-            Op::IsPrimitive(vt) if !matches!(
-                vt,
-                crate::ValueType::Bool
-                    | crate::ValueType::Int
-                    | crate::ValueType::Long
-                    | crate::ValueType::Float
-                    | crate::ValueType::Double
-                    | crate::ValueType::Char
-                    | crate::ValueType::String
-            ) => {
+            Op::IsPrimitive(vt)
+                if !matches!(
+                    vt,
+                    crate::ValueType::Bool
+                        | crate::ValueType::Int
+                        | crate::ValueType::Long
+                        | crate::ValueType::Float
+                        | crate::ValueType::Double
+                        | crate::ValueType::Char
+                        | crate::ValueType::String
+                ) =>
+            {
                 diags.push(diagnostic(
                     "LUM0617",
                     format!("IsPrimitive requires a primitive value type, got {vt:?}"),
@@ -456,6 +465,15 @@ fn effective_stack_effect(program: &Program, op: &Op) -> (u16, u16) {
                 return (0, 0);
             };
             (meta.arg_count, u16::from(meta.returns_value))
+        }
+        Op::CallExtern(index) => {
+            let Some(extern_fn) = program.extern_functions.get(*index as usize) else {
+                return (0, 0);
+            };
+            (
+                extern_fn.param_tys.len() as u16,
+                u16::from(extern_fn.return_ty.is_some()),
+            )
         }
         _ => stack_effect(op),
     }

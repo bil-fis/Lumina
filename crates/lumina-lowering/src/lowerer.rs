@@ -131,6 +131,8 @@ pub struct MethodLowerer<'a> {
     pub program_fields: &'a [LirField],
     /// LIR method metadata.
     pub program_methods: &'a [LirMethod],
+    /// Maps flat method indices to `Program::extern_functions` indices.
+    pub extern_map: HashMap<u32, u32>,
     /// Monomorphization metadata (type instances and method remaps).
     pub mono_plan: Option<&'a MonoPlan>,
     /// Current instantiation being lowered, if any.
@@ -195,6 +197,7 @@ impl<'a> MethodLowerer<'a> {
             program_types,
             program_fields,
             program_methods,
+            extern_map: crate::link::collect_extern_functions(table).1,
             mono_plan,
             current_instantiation: None,
             type_subst: HashMap::new(),
@@ -1843,6 +1846,19 @@ impl<'a> MethodLowerer<'a> {
     }
 
     fn lower_call(&mut self, value: &CallExpr) {
+        // `extern fn` declarations have no LIR chunk: dispatch through the FFI table.
+        if let Some(extern_idx) = self
+            .resolved_calls
+            .get(&value.span)
+            .and_then(|handle| self.extern_map.get(&handle.flat_index))
+            .copied()
+        {
+            for arg in &value.args {
+                self.lower_expr(arg);
+            }
+            self.emit(Op::CallExtern(extern_idx));
+            return;
+        }
         if let Expr::Path(path) = value.callee.as_ref() {
             if path.path.segments.len() >= 2 {
                 let Some(handle) = self.resolved_calls.get(&value.span).copied() else {

@@ -249,6 +249,7 @@ mod tests {
                     returns_value: false,
                 })
                 .collect(),
+            extern_functions: Vec::new(),
             type_init_chunks: Vec::new(),
         }
     }

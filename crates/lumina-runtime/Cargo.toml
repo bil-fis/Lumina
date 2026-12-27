@@ -6,3 +6,4 @@ edition = "2021"
 [dependencies]
 lumina-lir = { path = "../lumina-lir" }
 lumina-diag = { path = "../lumina-diag" }
+libffi = "3"

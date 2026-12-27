@@ -29,6 +29,8 @@ pub struct Program {
     pub methods: Vec<LirMethod>,
     /// Metadata for host functions, indexed by `Op::CallHost`.
     pub host_functions: Vec<HostFnMeta>,
+    /// Metadata for dynamically loaded `extern fn` declarations, indexed by `Op::CallExtern`.
+    pub extern_functions: Vec<LirExternFn>,
     /// Per-type static initialization chunk index (index = TypeId).
     /// `None` means the type has no static initializer.
     pub type_init_chunks: Vec<Option<u32>>,
@@ -43,6 +45,19 @@ pub struct HostFnMeta {
     pub arg_count: u16,
     /// Whether a return value is pushed onto the operand stack.
     pub returns_value: bool,
+}
+
+/// Metadata for one `extern fn` resolved through dynamic library loading.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct LirExternFn {
+    /// Dynamic library name from `@import("...")`.
+    pub dll_name: String,
+    /// Exported C symbol name.
+    pub fn_name: String,
+    /// LIR types of the parameters, in declaration order.
+    pub param_tys: Vec<ValueType>,
+    /// LIR return type, or `None` for `void`.
+    pub return_ty: Option<ValueType>,
 }
 
 /// Runtime metadata for one LIR type.

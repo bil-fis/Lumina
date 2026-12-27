@@ -1,6 +1,7 @@
 //! Minimal LIR runtime for the Lumina interpreter.
 
 mod error;
+pub mod ffi;
 mod interp;
 pub mod runtime_metadata;
 mod value;

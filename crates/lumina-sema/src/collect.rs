@@ -226,6 +226,46 @@ fn host_fn_name(annotations: &[Annotation]) -> Option<String> {
         })
 }
 
+/// Returns the library name passed to an `@import("...")` annotation.
+fn import_dll(annotations: &[Annotation]) -> Option<String> {
+    annotations
+        .iter()
+        .find(|annotation| {
+            annotation
+                .name
+                .segments
+                .last()
+                .is_some_and(|segment| segment.name == "import")
+        })
+        .and_then(|annotation| annotation.args.first())
+        .and_then(|arg| match arg {
+            AnnotationArg::Positional(Expr::String(value)) => Some(value.raw.clone()),
+            _ => None,
+        })
+}
+
+/// Returns the encoding passed to `@marshal(encoding: "...")`.
+fn marshal_encoding(annotations: &[Annotation]) -> Option<String> {
+    annotations
+        .iter()
+        .find(|annotation| {
+            annotation
+                .name
+                .segments
+                .last()
+                .is_some_and(|segment| segment.name == "marshal")
+        })
+        .and_then(|annotation| {
+            annotation.args.iter().find_map(|arg| match arg {
+                AnnotationArg::Named {
+                    name,
+                    value: Expr::String(text),
+                } if name.name == "encoding" => Some(text.raw.clone()),
+                _ => None,
+            })
+        })
+}
+
 fn collect_names_in_items(
     items: &[Item],
     current_ns: &[Ident],
@@ -604,6 +644,27 @@ fn collect_decl_members(
                         method.span,
                     );
                 }
+                let dll_name = import_dll(&method.annotations);
+                let host_name = host_fn_name(&method.annotations);
+                // `@import` extern functions are C functions with no `this`;
+                // `@host` extern methods may still be instance methods.
+                let is_static = method.is_static || dll_name.is_some();
+                if method.is_extern && dll_name.is_none() && host_name.is_none() {
+                    error(
+                        diags,
+                        "LUM0706",
+                        "extern fn requires an @import(\"library.dll\") annotation",
+                        method.span,
+                    );
+                }
+                let extern_name = if method.is_extern {
+                    match &method.name {
+                        MethodName::Named(ident) => Some(ident.name.clone()),
+                        _ => None,
+                    }
+                } else {
+                    None
+                };
                 let index_in_type = bucket.len();
                 let flat_index = table.flat_methods.len() as u32;
                 table.flat_methods.push(FlatMethod {
@@ -631,7 +692,7 @@ fn collect_decl_members(
                     declaring_ty: id,
                     flat_index,
                     name: method.name.clone(),
-                    is_static: method.is_static,
+                    is_static,
                     is_extern: method.is_extern,
                     is_async: method.is_async,
                     params,
@@ -642,7 +703,10 @@ fn collect_decl_members(
                     has_body: method.body.is_some(),
                     span: method.span,
                     host_fn_idx: None,
-                    host_fn_name: host_fn_name(&method.annotations),
+                    host_fn_name: host_name,
+                    import_dll: dll_name,
+                    extern_name,
+                    marshal_encoding: marshal_encoding(&method.annotations),
                     doc: method.doc.clone(),
                 });
             }
@@ -713,6 +777,9 @@ fn collect_decl_members(
                             span: property.span,
                             host_fn_idx: None,
                             host_fn_name: host_fn_name(&property.annotations),
+                            import_dll: None,
+                            extern_name: None,
+                            marshal_encoding: None,
                             doc: property.doc.clone(),
                         });
                     getter_flat_index = Some(flat);
@@ -763,6 +830,9 @@ fn collect_decl_members(
                             span: property.span,
                             host_fn_idx: None,
                             host_fn_name: host_fn_name(&property.annotations),
+                            import_dll: None,
+                            extern_name: None,
+                            marshal_encoding: None,
                             doc: property.doc.clone(),
                         });
                     setter_flat_index = Some(flat);

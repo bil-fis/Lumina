@@ -192,6 +192,7 @@ pub fn lookup(code: &str) -> Option<&'static str> {
         "LUM0615" => "LIR verification failed: invalid delegate or method reference.",
         "LUM0616" => "LIR verification failed: unknown type pattern operand.",
         "LUM0617" => "LIR verification failed: primitive type pattern used with a non-primitive value.",
+        "LUM0618" => "LIR verification failed: extern function index out of bounds.",
 
         // ---- LUM07xx: entry point / CLI build ----
         "LUM0700" => "Lowering could not generate code for an expression or statement. The construct is parsed but has no LIR lowering yet.\nExample: an unsupported expression in a method body.",
@@ -203,6 +204,8 @@ pub fn lookup(code: &str) -> Option<&'static str> {
                       during type collection, so the standard-library declaration stays the only \
                       one. The annotation is reserved for `stdlib/**/*.lu` files; \
                       `lumina build --build-std` compiles those sources.",
+        "LUM0706" => "An `extern fn` declaration requires `@import(\"library.dll\")` naming the dynamic library that exports the symbol.",
+        "LUM0707" => "FFI supports primitive types, `string` and `System.IntPtr` only; struct/class parameters or return types cannot be marshalled.",
         _ => return None,
     })
 }
@@ -227,17 +230,16 @@ mod tests {
     #[test]
     fn test_all_codes_documented() {
         let codes = [
-            "LUM0001", "LUM0002", "LUM0003", "LUM0101", "LUM0102", "LUM0200", "LUM0201",
-            "LUM0202", "LUM0203", "LUM0204", "LUM0205", "LUM0206", "LUM0207", "LUM0208",
-            "LUM0301", "LUM0302", "LUM0303", "LUM0304", "LUM0305", "LUM0306", "LUM0307",
-            "LUM0308", "LUM0309", "LUM0311", "LUM0312", "LUM0313", "LUM0314", "LUM0315",
-            "LUM0316", "LUM0320", "LUM0321", "LUM0322", "LUM0402", "LUM0410", "LUM0411",
-            "LUM0420", "LUM0430", "LUM0501", "LUM0502", "LUM0503", "LUM0504", "LUM0510",
-            "LUM0511", "LUM0512", "LUM0513", "LUM0514", "LUM0515", "LUM0520", "LUM0521",
-            "LUM0522", "LUM0530", "LUM0600", "LUM0601", "LUM0602", "LUM0603", "LUM0604",
-            "LUM0605", "LUM0606", "LUM0607", "LUM0608", "LUM0609", "LUM0610", "LUM0611",
-            "LUM0612", "LUM0613", "LUM0614", "LUM0615", "LUM0616", "LUM0617", "LUM0700",
-            "LUM0701", "LUM0702", "LUM0703", "LUM0705",
+            "LUM0001", "LUM0002", "LUM0003", "LUM0101", "LUM0102", "LUM0200", "LUM0201", "LUM0202",
+            "LUM0203", "LUM0204", "LUM0205", "LUM0206", "LUM0207", "LUM0208", "LUM0301", "LUM0302",
+            "LUM0303", "LUM0304", "LUM0305", "LUM0306", "LUM0307", "LUM0308", "LUM0309", "LUM0311",
+            "LUM0312", "LUM0313", "LUM0314", "LUM0315", "LUM0316", "LUM0320", "LUM0321", "LUM0322",
+            "LUM0402", "LUM0410", "LUM0411", "LUM0420", "LUM0430", "LUM0501", "LUM0502", "LUM0503",
+            "LUM0504", "LUM0510", "LUM0511", "LUM0512", "LUM0513", "LUM0514", "LUM0515", "LUM0520",
+            "LUM0521", "LUM0522", "LUM0530", "LUM0600", "LUM0601", "LUM0602", "LUM0603", "LUM0604",
+            "LUM0605", "LUM0606", "LUM0607", "LUM0608", "LUM0609", "LUM0610", "LUM0611", "LUM0612",
+            "LUM0613", "LUM0614", "LUM0615", "LUM0616", "LUM0617", "LUM0618", "LUM0700", "LUM0701",
+            "LUM0702", "LUM0703", "LUM0705", "LUM0706", "LUM0707",
         ];
         for code in codes {
             assert!(lookup(code).is_some(), "missing explanation for {code}");

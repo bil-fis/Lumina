@@ -3,7 +3,8 @@ use std::collections::{HashMap, HashSet};
 use lumina_ast::{MethodName, OperatorKind};
 use lumina_diag::{Diagnostic, FileId, Span};
 use lumina_lir::{
-    BuiltinKind, HostFnMeta, LirField, LirMethod, LirTypeInfo, LirTypeKind, Program, ValueType,
+    BuiltinKind, HostFnMeta, LirExternFn, LirField, LirMethod, LirTypeInfo, LirTypeKind, Program,
+    ValueType,
 };
 use lumina_sema::{SemTy, StdlibInfo, SymbolTable, TypeId};
 
@@ -43,6 +44,51 @@ pub struct MonoPlan {
     pub instance_methods: Vec<InstantiationMethodInfo>,
 }
 
+/// Collects `extern fn` declarations into the LIR extern table and maps each
+/// method's `flat_index` to its index in that table.
+pub(crate) fn collect_extern_functions(
+    table: &SymbolTable,
+) -> (Vec<LirExternFn>, HashMap<u32, u32>) {
+    let mut functions = Vec::new();
+    let mut map = HashMap::new();
+    for (flat_index, _) in table.flat_methods.iter().enumerate() {
+        let Some(method) = table
+            .types
+            .iter()
+            .flat_map(|ty| ty.members.methods.values().flatten())
+            .find(|method| method.flat_index as usize == flat_index)
+        else {
+            continue;
+        };
+        if !method.is_extern {
+            continue;
+        }
+        let Some(dll_name) = method.import_dll.clone() else {
+            continue;
+        };
+        let extern_idx = functions.len() as u32;
+        functions.push(LirExternFn {
+            dll_name,
+            fn_name: method
+                .extern_name
+                .clone()
+                .unwrap_or_else(|| method_display_name(&method.name)),
+            param_tys: method
+                .params
+                .iter()
+                .map(|(_, ty)| value_type_of(ty))
+                .collect(),
+            return_ty: if method.ret == SemTy::Void {
+                None
+            } else {
+                sem_ty_to_value_type(&method.ret, dummy_span()).ok()
+            },
+        });
+        map.insert(method.flat_index, extern_idx);
+    }
+    (functions, map)
+}
+
 /// Builds type/field/method metadata for a program without emitting chunks.
 pub fn build_program_metadata(
     table: &SymbolTable,
@@ -60,6 +106,7 @@ pub fn build_program_metadata(
             })
             .collect()
     });
+    let (extern_functions, _) = collect_extern_functions(table);
     let mut program = Program {
         chunks: Vec::new(),
         entry: None,
@@ -67,6 +114,7 @@ pub fn build_program_metadata(
         fields: Vec::new(),
         methods: Vec::new(),
         host_functions,
+        extern_functions,
         type_init_chunks: Vec::new(),
     };
 
@@ -208,11 +256,15 @@ pub fn build_program_metadata(
     let (method_remap, instance_methods) =
         build_instantiation_methods(table, &mut program, &instantiation_map);
 
-    (program, diags, MonoPlan {
-        instantiation_map,
-        method_remap,
-        instance_methods,
-    })
+    (
+        program,
+        diags,
+        MonoPlan {
+            instantiation_map,
+            method_remap,
+            instance_methods,
+        },
+    )
 }
 
 /// Appends `LirMethod` entries for each monomorphized method and inherits
@@ -242,7 +294,9 @@ fn build_instantiation_methods(
         for methods in base_info.members.methods.values() {
             for method in methods {
                 // Skip static constructors; they are type-level, not instances.
-                if method.is_static && matches!(&method.name, MethodName::Named(n) if n.name == *base_name) {
+                if method.is_static
+                    && matches!(&method.name, MethodName::Named(n) if n.name == *base_name)
+                {
                     continue;
                 }
                 let base_flat = method.flat_index;
@@ -413,17 +467,27 @@ pub fn substitute_generic_params(ty: &SemTy, subst: &HashMap<String, SemTy>) -> 
         SemTy::GenericParam(name) => subst.get(name).cloned().unwrap_or_else(|| ty.clone()),
         SemTy::GenericInstance(id, args) => SemTy::GenericInstance(
             *id,
-            args.iter().map(|arg| substitute_generic_params(arg, subst)).collect(),
+            args.iter()
+                .map(|arg| substitute_generic_params(arg, subst))
+                .collect(),
         ),
         SemTy::Array(inner) => SemTy::Array(Box::new(substitute_generic_params(inner, subst))),
-        SemTy::Nullable(inner) => SemTy::Nullable(Box::new(substitute_generic_params(inner, subst))),
+        SemTy::Nullable(inner) => {
+            SemTy::Nullable(Box::new(substitute_generic_params(inner, subst)))
+        }
         SemTy::Function { params, ret } => SemTy::Function {
-            params: params.iter().map(|p| substitute_generic_params(p, subst)).collect(),
+            params: params
+                .iter()
+                .map(|p| substitute_generic_params(p, subst))
+                .collect(),
             ret: Box::new(substitute_generic_params(ret, subst)),
         },
-        SemTy::Tuple(items) => {
-            SemTy::Tuple(items.iter().map(|item| substitute_generic_params(item, subst)).collect())
-        }
+        SemTy::Tuple(items) => SemTy::Tuple(
+            items
+                .iter()
+                .map(|item| substitute_generic_params(item, subst))
+                .collect(),
+        ),
         _ => ty.clone(),
     }
 }
