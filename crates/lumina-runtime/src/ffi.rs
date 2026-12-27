@@ -341,3 +341,78 @@ fn get_symbol(
     }
     Ok(symbol)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lumina_lir::{Chunk, ChunkKind, Op, ReturnKind};
+
+    fn empty_program() -> Program {
+        Program {
+            chunks: vec![Chunk {
+                id: 0,
+                name: "test".to_owned(),
+                ops: vec![Op::RetVoid],
+                constants: Vec::new(),
+                locals: Vec::new(),
+                arg_count: 0,
+                return_kind: ReturnKind::Void,
+                kind: ChunkKind::Method,
+                max_stack: 0,
+                is_static: true,
+                exception_table: Vec::new(),
+            }],
+            entry: Some(0),
+            types: Vec::new(),
+            fields: Vec::new(),
+            methods: Vec::new(),
+            host_functions: Vec::new(),
+            extern_functions: Vec::new(),
+            type_init_chunks: Vec::new(),
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn test_module_handle_is_cached() {
+        let program = empty_program();
+        let mut ffi = FfiRuntime::new();
+        for _ in 0..2 {
+            let pid = unsafe {
+                ffi.call(
+                    &program,
+                    "kernel32.dll",
+                    "GetCurrentProcessId",
+                    &[],
+                    &[],
+                    Some(&ValueType::Int),
+                )
+            }
+            .expect("GetCurrentProcessId");
+            assert!(pid.as_int().expect("int") > 0);
+        }
+        assert_eq!(ffi.modules.len(), 1);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn test_failed_load_is_not_cached() {
+        let program = empty_program();
+        let mut ffi = FfiRuntime::new();
+        let error = unsafe {
+            ffi.call(
+                &program,
+                "nonexistent_xyz.dll",
+                "Foo",
+                &[],
+                &[],
+                Some(&ValueType::Int),
+            )
+        }
+        .expect_err("load should fail");
+        assert!(
+            matches!(error, RuntimeError::FfiLoadFailed { ref message, .. } if !message.is_empty())
+        );
+        assert!(ffi.modules.is_empty());
+    }
+}

@@ -333,6 +333,34 @@ fn test_callhost_idx_out_of_bounds() {
 }
 
 #[test]
+fn test_callextern_idx_out_of_bounds() {
+    let diags = verify(&program(vec![Op::CallExtern(5), Op::RetVoid])).unwrap_err();
+    assert!(has_code(&diags, "LUM0618"));
+}
+
+#[test]
+fn test_callextern_stack_effect() {
+    let mut target = program(vec![
+        Op::PushInt(1),
+        Op::PushInt(2),
+        Op::CallExtern(0),
+        Op::RetValue,
+    ]);
+    target.extern_functions.push(lumina_lir::LirExternFn {
+        dll_name: "test.dll".to_owned(),
+        fn_name: "Add".to_owned(),
+        param_tys: vec![ValueType::Int, ValueType::Int],
+        return_ty: Some(ValueType::Int),
+    });
+    assert!(verify(&target).is_ok());
+
+    let mut underflow = target.clone();
+    underflow.chunks[0].ops = vec![Op::PushInt(1), Op::CallExtern(0), Op::RetValue];
+    let diags = verify(&underflow).unwrap_err();
+    assert!(has_code(&diags, "LUM0602"));
+}
+
+#[test]
 fn test_callhost_stack_underflow() {
     let mut target = program(vec![Op::PushInt(1), Op::CallHost(0), Op::RetValue]);
     target.host_functions.push(lumina_lir::HostFnMeta {
@@ -373,6 +401,10 @@ fn test_verify_isprimitive_object() {
 
 #[test]
 fn test_verify_isprimitive_int_ok() {
-    let target = program(vec![Op::PushInt(1), Op::IsPrimitive(ValueType::Int), Op::RetVoid]);
+    let target = program(vec![
+        Op::PushInt(1),
+        Op::IsPrimitive(ValueType::Int),
+        Op::RetVoid,
+    ]);
     assert!(verify(&target).is_ok());
 }
