@@ -319,6 +319,8 @@ pub struct MethodInfo {
     pub host_fn_idx: Option<u32>,
     /// `@host("...")` name declared on the method, resolved into [`Self::host_fn_idx`].
     pub host_fn_name: Option<String>,
+    /// Attached documentation comment.
+    pub doc: Option<DocComment>,
 }
 
 /// A collected property.
@@ -346,6 +348,8 @@ pub struct PropertyInfo {
     pub backing_field_idx: Option<u32>,
     /// Whether the property is static.
     pub is_static: bool,
+    /// Attached documentation comment.
+    pub doc: Option<DocComment>,
 }
 
 /// One node of the namespace tree.

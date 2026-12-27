@@ -489,6 +489,74 @@ public class Program {
 }"#
     }
 
+    #[test]
+    fn test_hover_stdlib_console_writeline() {
+        let source = "class P { static fn Main() -> int { Console.WriteLine(\"hi\"); return 0; } }";
+        let analyzed = analyze_document("test.lu", source);
+        let ast = analyzed.cache.ast.as_ref().unwrap();
+        let analysis = analyzed.cache.analysis.as_ref().unwrap();
+        let offset = source.find("WriteLine").unwrap() as u32 + 2;
+
+        let hover = crate::navigation::hover_at(ast, analysis, &analyzed.cache.sm, offset).unwrap();
+        let text = hover_text(hover);
+
+        assert!(
+            text.contains("fn WriteLine(msg: string) -> void"),
+            "hover: {text}"
+        );
+        assert!(
+            text.contains("Writes a string followed by a newline."),
+            "hover: {text}"
+        );
+    }
+
+    #[test]
+    fn test_hover_stdlib_console_type_docs() {
+        let source = "class P { static fn Main() -> int { Console.WriteLine(\"hi\"); return 0; } }";
+        let analyzed = analyze_document("test.lu", source);
+        let ast = analyzed.cache.ast.as_ref().unwrap();
+        let analysis = analyzed.cache.analysis.as_ref().unwrap();
+        let offset = source.find("Console").unwrap() as u32 + 1;
+
+        let hover = crate::navigation::hover_at(ast, analysis, &analyzed.cache.sm, offset).unwrap();
+        let text = hover_text(hover);
+
+        assert!(text.contains("class System.Console"), "hover: {text}");
+        assert!(
+            text.contains("Access to the standard output stream."),
+            "hover: {text}"
+        );
+    }
+
+    #[test]
+    fn test_hover_stdlib_rect_area() {
+        let source = navigation_source();
+        let analyzed = analyze_document("test.lu", source);
+        let ast = analyzed.cache.ast.as_ref().unwrap();
+        let analysis = analyzed.cache.analysis.as_ref().unwrap();
+        let offset = source.find("Area();").unwrap() as u32 + 2;
+
+        let hover = crate::navigation::hover_at(ast, analysis, &analyzed.cache.sm, offset).unwrap();
+        let text = hover_text(hover);
+
+        assert!(text.contains("fn Area() -> float"), "hover: {text}");
+        assert!(text.contains("面积"), "hover: {text}");
+    }
+
+    #[test]
+    fn test_definition_stdlib_symbol_is_none() {
+        let source = "class P { static fn Main() -> int { Console.WriteLine(\"hi\"); return 0; } }";
+        let analyzed = analyze_document("test.lu", source);
+        let analysis = analyzed.cache.analysis.as_ref().unwrap();
+        let offset = source.find("WriteLine").unwrap() as u32 + 2;
+
+        let definition = crate::navigation::definition_at(analysis, &analyzed.cache.sm, offset);
+        assert_eq!(
+            definition, None,
+            "stdlib definitions stay unresolved in v0.1"
+        );
+    }
+
     fn hover_text(hover: Hover) -> String {
         match hover.contents {
             HoverContents::Markup(content) => content.value,

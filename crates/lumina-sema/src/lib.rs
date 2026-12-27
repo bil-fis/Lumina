@@ -24,7 +24,7 @@ pub use collect::{collect_members, collect_type_names, resolve_extends_and_const
 pub use const_eval::eval_const_expr;
 pub use convert::{is_implicitly_convertible, numeric_promote};
 pub use doc::{
-    extract_docs, extract_docs_with_diags, DocParsed, FileDoc, MemberDoc,
+    extract_docs, extract_docs_with_diags, parse_doc_comment, DocParsed, FileDoc, MemberDoc,
     MemberKind as DocMemberKind, TypeDoc,
 };
 pub use generics_check::check_generic_constraints;

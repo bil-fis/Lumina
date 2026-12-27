@@ -95,6 +95,7 @@ fn register_aliases(table: &mut SymbolTable) {
     }
 
     let aliases = [
+        ("System.Exception", "Exception"),
         ("System.IO.Console", "System.Console"),
         ("System.Collections.Generic.List", "Lumina.Generic.List"),
         (
@@ -147,5 +148,39 @@ fn fill_host_fn_idx(table: &mut SymbolTable, diags: &mut Vec<Diagnostic>) {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_unknown_host_fn_reports_lum0530() {
+        let mut table = SymbolTable::new();
+        let mut sm = SourceMap::new();
+        let mut diags = Vec::new();
+        inject_builtins(&mut table, &mut sm, &mut diags);
+        assert!(diags.is_empty(), "injection diagnostics: {diags:#?}");
+
+        let console = table
+            .types
+            .iter_mut()
+            .find(|info| info.full_name == "System.Console")
+            .expect("System.Console");
+        let method = console
+            .members
+            .methods
+            .values_mut()
+            .flatten()
+            .next()
+            .expect("at least one Console method");
+        method.host_fn_name = Some("nope".to_owned());
+
+        let mut diags = Vec::new();
+        fill_host_fn_idx(&mut table, &mut diags);
+        assert_eq!(diags.len(), 1);
+        assert_eq!(diags[0].code, "LUM0530");
+        assert!(diags[0].message.contains("nope"));
     }
 }

@@ -280,6 +280,11 @@ fn member_name(name: &MethodName) -> String {
     }
 }
 
+/// Parses a single documentation comment, ignoring malformed tags.
+pub fn parse_doc_comment(comment: &DocComment) -> DocParsed {
+    parse_doc(comment, &mut Vec::new())
+}
+
 fn parse_doc(comment: &DocComment, diags: &mut Vec<Diagnostic>) -> DocParsed {
     let mut text = comment.raw.trim().to_owned();
     if let Some(rest) = text.strip_prefix("*docs") {

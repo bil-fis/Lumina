@@ -602,6 +602,7 @@ fn collect_decl_members(
                     span: method.span,
                     host_fn_idx: None,
                     host_fn_name: host_fn_name(&method.annotations),
+                    doc: method.doc.clone(),
                 });
             }
             ClassMember::Property(property) => {
@@ -671,6 +672,7 @@ fn collect_decl_members(
                             span: property.span,
                             host_fn_idx: None,
                             host_fn_name: host_fn_name(&property.annotations),
+                            doc: property.doc.clone(),
                         });
                     getter_flat_index = Some(flat);
                 }
@@ -720,6 +722,7 @@ fn collect_decl_members(
                             span: property.span,
                             host_fn_idx: None,
                             host_fn_name: host_fn_name(&property.annotations),
+                            doc: property.doc.clone(),
                         });
                     setter_flat_index = Some(flat);
                 }
@@ -739,6 +742,7 @@ fn collect_decl_members(
                         setter_flat_index,
                         backing_field_idx,
                         is_static: property.is_static,
+                        doc: property.doc.clone(),
                     });
             }
         }

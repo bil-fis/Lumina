@@ -174,15 +174,20 @@ crates/
 ├── lumina-lir           LIR 中间表示、序列化（.lumina）与验证
 ├── lumina-lowering      AST → LIR 降级
 ├── lumina-runtime       LIR 解释器
-├── lumina-stdlib        内置类型与原生函数（Console/IO/Text/Random/…）
+├── lumina-stdlib        内置类型注入与原生函数（Console/IO/Text/Random/…）
 ├── lumina-codegen       PE/ELF 容器、ECMA-335 元数据、资源节
 ├── lumina-runtime-dll   原生运行时 DLL（C ABI 导出）
 ├── lumina-bootstrap     引导程序模板（luminabase）
 ├── lumina-packager      把引导 EXE 打包为 luminabase.dll
 └── lumina-cli           lumina 命令行工具
+stdlib/                   标准库声明源码（`.lu` + `@host` 绑定原生实现）
 docs/设计文档.md          语言与编译器设计文档
 tests/                   示例与测试脚本
 ```
+
+标准库的类型与方法声明用 Lumina 自己书写在 `stdlib/**/*.lu`，编译时解析后注入语义分析；
+原生实现由 `lumina-stdlib` 的 host 函数表提供，二者通过 `@host("...")` 注解绑定。
+约定见 [stdlib/README.md](stdlib/README.md)。
 
 ## 开发
 

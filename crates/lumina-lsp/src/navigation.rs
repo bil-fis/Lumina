@@ -3,9 +3,9 @@ use std::collections::HashMap;
 use lumina_ast::{MethodName, OperatorKind, SourceFile, Visibility};
 use lumina_diag::{FileId, SourceMap, Span};
 use lumina_sema::{
-    extract_docs, AnalysisResult, ConstInfo, DocParsed, FieldInfo, FileDoc, MemberHandle,
-    MemberKind, MethodHandle, MethodInfo, PropertyInfo, SemTy, SymbolTable, TypeId, TypeInfo,
-    TypeKind,
+    extract_docs, parse_doc_comment, AnalysisResult, ConstInfo, DocParsed, FieldInfo, FileDoc,
+    MemberHandle, MemberKind, MethodHandle, MethodInfo, PropertyInfo, SemTy, SymbolTable, TypeId,
+    TypeInfo, TypeKind,
 };
 use tower_lsp::lsp_types::{Hover, HoverContents, MarkupContent, MarkupKind};
 
@@ -29,26 +29,41 @@ pub(crate) fn hover_at(
             let signature = type_reference_signature(ty, table);
             let doc = type_id(ty)
                 .and_then(|id| table.types.get(id.0 as usize))
-                .and_then(|info| type_doc(&docs, &info.full_name));
-            return Some(make_hover(signature, doc, span, sm));
+                .and_then(|info| {
+                    type_doc(&docs, &info.full_name)
+                        .cloned()
+                        .or_else(|| info.doc.as_ref().map(parse_doc_comment))
+                });
+            return Some(make_hover(signature, doc.as_ref(), span, sm));
         }
     }
 
     if let Some((method, span)) = method_at(analysis, sm, offset) {
-        let doc = member_doc(&docs, method.span);
-        return Some(make_hover(method_signature(method, table), doc, span, sm));
+        let doc = member_doc(&docs, method.span)
+            .cloned()
+            .or_else(|| method.doc.as_ref().map(parse_doc_comment));
+        return Some(make_hover(
+            method_signature(method, table),
+            doc.as_ref(),
+            span,
+            sm,
+        ));
     }
 
     if let Some((span, handle)) = smallest_entry(&analysis.resolved_members, offset) {
         if let Some(member) = member_for_handle(table, handle, span, sm, offset) {
-            let (signature, definition_span) = match member {
-                ResolvedMember::Field(field) => (field_signature(field, table), field.span),
-                ResolvedMember::Property(property) => {
-                    (property_signature(property, table), property.span)
-                }
+            let (signature, definition_span, own_doc) = match member {
+                ResolvedMember::Field(field) => (field_signature(field, table), field.span, None),
+                ResolvedMember::Property(property) => (
+                    property_signature(property, table),
+                    property.span,
+                    property.doc.as_ref(),
+                ),
             };
-            let doc = member_doc(&docs, definition_span);
-            return Some(make_hover(signature, doc, span, sm));
+            let doc = member_doc(&docs, definition_span)
+                .cloned()
+                .or_else(|| own_doc.map(parse_doc_comment));
+            return Some(make_hover(signature, doc.as_ref(), span, sm));
         }
     }
 
