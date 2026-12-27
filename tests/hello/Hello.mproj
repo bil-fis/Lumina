@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project>
+  <PropertyGroup>
+    <Name>HelloApp</Name>
+    <Version>1.0.0</Version>
+    <Edition>2026</Edition>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>HelloApp</AssemblyName>
+    <Sources>hello.lu</Sources>
+    <SingleFile>false</SingleFile>
+  </PropertyGroup>
+  <PropertyGroup>
+    <ExecutableVersion>1.2.3.4</ExecutableVersion>
+    <ExecutableCompany>My Company</ExecutableCompany>
+    <ExecutableProduct>My App</ExecutableProduct>
+    <ExecutableDescription>Test application</ExecutableDescription>
+    <ExecutableCopyright>Copyright 2026</ExecutableCopyright>
+  </PropertyGroup>
+</Project>

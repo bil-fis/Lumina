@@ -108,36 +108,39 @@ cargo run -p lumina-cli -- build tests/hello/hello.lu --output tests/hello/out
 
 分发时把这三个文件放在同一目录即可。程序集名按以下优先级确定：
 
-1. `lumina.toml` 的 `[assembly] name`
-2. `lumina.toml` 的 `[package] name`
-3. 源文件顶层命名空间的最后一段
-4. 源文件名
+1. `.mproj` 的 `<AssemblyName>`（或 `<Name>`）
+2. 源文件顶层命名空间的最后一段
+3. 源文件名
 
-### `lumina.toml` 示例
+### `.mproj` 项目文件示例
 
-放在源文件所在目录（或向上逐级查找），所有段均可省略：
+`lumina build`（无参数）在当前目录查找唯一的 `*.mproj`；`lumina build <dir>` 在指定目录查找；
+`lumina build <file.mproj>` 显式构建；`lumina build <file.lu>` 仍为单文件模式（会向上查找 `.mproj` 读取元数据）。
 
-```toml
-[package]
-name = "HelloApp"
-version = "1.0.0"
-
-[assembly]
-name = "HelloApp"
-version = "1.2.3.4"
-informational_version = "1.2.3.4+lumina-0.1.1"
-
-[executable]
-version = "1.2.3.4"
-company = "My Company"
-product = "My App"
-description = "Test application"
-copyright = "Copyright 2026"
-icon = "assets/app.ico"          # 可选
-manifest = "assets/app.manifest" # 可选
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<Project>
+  <PropertyGroup>
+    <Name>HelloApp</Name>
+    <Version>1.0.0</Version>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>HelloApp</AssemblyName>
+    <Sources>src</Sources>
+    <SingleFile>false</SingleFile>
+  </PropertyGroup>
+  <PropertyGroup>
+    <ExecutableIcon>assets/app.ico</ExecutableIcon>
+    <ExecutableVersion>1.2.3.4</ExecutableVersion>
+    <ExecutableCompany>My Company</ExecutableCompany>
+    <ExecutableProduct>My App</ExecutableProduct>
+    <ExecutableDescription>Test application</ExecutableDescription>
+    <ExecutableCopyright>Copyright 2026</ExecutableCopyright>
+  </PropertyGroup>
+</Project>
 ```
 
-`[executable]` 的内容写入 EXE 的 `VS_VERSIONINFO` 资源，其中还包含编译器信息（`CompilerName`、`CompilerVersion`、`TargetFramework`）。
+`Executable*` 的内容写入 EXE 的 `VS_VERSIONINFO` 资源，其中还包含编译器信息（`CompilerName`、`CompilerVersion`、`TargetFramework`）。
+旧版 `lumina.toml` 仍可作为单文件模式的元数据回退格式。
 
 ## 示例程序
 

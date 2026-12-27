@@ -8,6 +8,7 @@ name = "lumina"
 path = "src/main.rs"
 
 [dependencies]
+lumina-ast = { path = "../lumina-ast" }
 lumina-diag = { path = "../lumina-diag" }
 lumina-lexer = { path = "../lumina-lexer" }
 lumina-parser = { path = "../lumina-parser" }
@@ -17,6 +18,7 @@ lumina-lowering = { path = "../lumina-lowering" }
 lumina-runtime = { path = "../lumina-runtime" }
 lumina-stdlib = { path = "../lumina-stdlib" }
 lumina-codegen = { path = "../lumina-codegen" }
+roxmltree = "0.20"
 
 [dev-dependencies]
 object = { version = "0.36", features = ["read", "pe", "std"] }

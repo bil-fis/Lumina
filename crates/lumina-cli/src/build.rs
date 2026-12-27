@@ -1,11 +1,22 @@
-//! Native build command implementation.
+//! Native build command implementation (single-file and `.mproj` project mode).
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use lumina_ast::{ClassMember, Item, MethodName, SourceFile};
 use lumina_diag::{render, Diagnostic, Severity, SourceMap};
 use lumina_lexer::{Lexer, Preprocessor};
 use lumina_parser::parse_source_file;
+
+use crate::mproj::{parse_mproj, OutputType, ProjectManifest};
+
+/// Resolved metadata used to emit a native executable.
+struct BuildSettings {
+    assembly_name: String,
+    assembly_version: [u16; 4],
+    manifest: lumina_codegen::ExecutableManifest,
+}
 
 fn print_diags(diags: &[Diagnostic], sm: &SourceMap) {
     for diagnostic in diags {
@@ -15,7 +26,9 @@ fn print_diags(diags: &[Diagnostic], sm: &SourceMap) {
 }
 
 fn has_errors(diags: &[Diagnostic]) -> bool {
-    diags.iter().any(|diagnostic| diagnostic.severity == Severity::Error)
+    diags
+        .iter()
+        .any(|diagnostic| diagnostic.severity == Severity::Error)
 }
 
 fn print_warnings(diags: &[Diagnostic], sm: &SourceMap) {
@@ -57,37 +70,55 @@ fn compute_assembly_name(file: &Path, config: &lumina_codegen::AssemblyConfig) -
         .into_owned()
 }
 
-/// Compiles `file` into a LIR program, reusing the `run` pipeline.
+/// Compiles `files` together into a LIR program.
 ///
 /// Returns the program and the number of injected standard-library types that
 /// occupy its leading `types` entries.
-fn compile_file(file: &Path) -> Result<(lumina_lir::Program, usize), i32> {
-    let src = match fs::read_to_string(file) {
-        Ok(text) => text,
-        Err(error) => {
-            eprintln!("error: cannot read '{}': {}", file.display(), error);
-            return Err(1);
-        }
-    };
+fn compile_sources(files: &[PathBuf]) -> Result<(lumina_lir::Program, usize), i32> {
     let mut sm = SourceMap::new();
-    let pre = match Preprocessor::run(&src, &[]) {
-        Ok(value) => value,
-        Err(diags) => {
-            print_diags(&diags, &sm);
-            return Err(1);
-        }
-    };
-    let fid = sm.add(file.display().to_string(), pre.text.clone());
-    let mut lexer = Lexer::new(&pre.text, fid);
-    let (tokens, lex_diags) = lexer.tokenize();
-    let (ast, parse_diags) = parse_source_file(tokens, fid, &sm);
-    let mut diags = lex_diags;
-    diags.extend(parse_diags);
+    let mut asts: Vec<SourceFile> = Vec::new();
+    let mut diags: Vec<Diagnostic> = Vec::new();
+    for file in files {
+        let src = match fs::read_to_string(file) {
+            Ok(text) => text,
+            Err(error) => {
+                eprintln!("error: cannot read '{}': {}", file.display(), error);
+                return Err(1);
+            }
+        };
+        let pre = match Preprocessor::run(&src, &[]) {
+            Ok(value) => value,
+            Err(pre_diags) => {
+                print_diags(&pre_diags, &sm);
+                return Err(1);
+            }
+        };
+        let fid = sm.add(file.display().to_string(), pre.text.clone());
+        let mut lexer = Lexer::new(&pre.text, fid);
+        let (tokens, lex_diags) = lexer.tokenize();
+        let (ast, parse_diags) = parse_source_file(tokens, fid, &sm);
+        diags.extend(lex_diags);
+        diags.extend(parse_diags);
+        asts.push(ast);
+    }
     if has_errors(&diags) {
         print_diags(&diags, &sm);
         return Err(1);
     }
-    let analyzed = lumina_sema::analyze(&ast, &mut sm, Some(lumina_stdlib::inject_builtins));
+    // `analyze_files` only type-checks bodies in its main file, so pick the
+    // entry file (`@EntryMain`, else `Main`) before running semantic analysis.
+    let main_index = (0..asts.len())
+        .find(|&index| ast_has_entry(&asts[index], true))
+        .or_else(|| (0..asts.len()).find(|&index| ast_has_entry(&asts[index], false)))
+        .unwrap_or(0);
+    asts.swap(0, main_index);
+    let refs: Vec<&SourceFile> = asts.iter().collect();
+    let analyzed = lumina_sema::analyze_files(
+        refs[0],
+        &refs[1..],
+        &mut sm,
+        Some(lumina_stdlib::inject_builtins),
+    );
     diags.extend(analyzed.diags.iter().cloned());
     if has_errors(&diags) {
         print_diags(&diags, &sm);
@@ -95,8 +126,8 @@ fn compile_file(file: &Path) -> Result<(lumina_lir::Program, usize), i32> {
     }
     // Warnings such as `LUM0705` are reported without blocking the build.
     print_warnings(&diags, &sm);
-    let (program, lower_diags) = lumina_lowering::lower_program(
-        &ast,
+    let (program, lower_diags) = lumina_lowering::lower_program_files(
+        &refs,
         &analyzed.table,
         analyzed.stdlib.as_ref(),
         &analyzed.resolved_calls,
@@ -124,6 +155,81 @@ fn compile_file(file: &Path) -> Result<(lumina_lir::Program, usize), i32> {
     Ok((program, stdlib_count))
 }
 
+/// Whether `items` declare an entry method (`@EntryMain`, or `Main` when
+/// `entry_main_only` is false).
+fn items_have_entry(items: &[Item], entry_main_only: bool) -> bool {
+    for item in items {
+        match item {
+            Item::Class(class) => {
+                for member in &class.members {
+                    if let ClassMember::Method(method) = member {
+                        let entry_main = method.annotations.iter().any(|annotation| {
+                            annotation
+                                .name
+                                .segments
+                                .last()
+                                .is_some_and(|segment| segment.name == "EntryMain")
+                        });
+                        if entry_main {
+                            return true;
+                        }
+                        if !entry_main_only
+                            && matches!(&method.name, MethodName::Named(ident) if ident.name == "Main")
+                        {
+                            return true;
+                        }
+                    }
+                }
+            }
+            Item::Namespace(block) if items_have_entry(&block.items, entry_main_only) => {
+                return true;
+            }
+            _ => {}
+        }
+    }
+    false
+}
+
+fn ast_has_entry(ast: &SourceFile, entry_main_only: bool) -> bool {
+    items_have_entry(&ast.items, entry_main_only)
+}
+
+/// Collects `.lu` source files from project-relative file or directory entries.
+fn collect_sources(project_dir: &Path, entries: &[String]) -> Vec<PathBuf> {
+    let mut seen = BTreeSet::new();
+    let mut files = Vec::new();
+    for entry in entries {
+        let path = project_dir.join(entry);
+        if path.is_file() {
+            if path.extension().is_some_and(|ext| ext == "lu") && seen.insert(path.clone()) {
+                files.push(path);
+            }
+        } else if path.is_dir() {
+            collect_lu_dir(&path, &mut seen, &mut files);
+        }
+    }
+    files.sort();
+    files
+}
+
+fn collect_lu_dir(dir: &Path, seen: &mut BTreeSet<PathBuf>, out: &mut Vec<PathBuf>) {
+    let Ok(read_dir) = fs::read_dir(dir) else {
+        return;
+    };
+    let mut entries: Vec<PathBuf> = read_dir
+        .filter_map(|entry| entry.ok())
+        .map(|e| e.path())
+        .collect();
+    entries.sort();
+    for path in entries {
+        if path.is_dir() {
+            collect_lu_dir(&path, seen, out);
+        } else if path.extension().is_some_and(|ext| ext == "lu") && seen.insert(path.clone()) {
+            out.push(path);
+        }
+    }
+}
+
 /// Locates the bootstrap template and runtime DLL near the compiler binary.
 fn toolchain_paths() -> (PathBuf, PathBuf) {
     let exe_dir = std::env::current_exe()
@@ -132,11 +238,23 @@ fn toolchain_paths() -> (PathBuf, PathBuf) {
         .unwrap_or_else(|| PathBuf::from("."));
     let candidates = [
         exe_dir.clone(),
-        exe_dir.parent().map_or(exe_dir.clone(), |parent| parent.join("release")),
-        exe_dir.parent().map_or(exe_dir.clone(), |parent| parent.join("debug")),
+        exe_dir
+            .parent()
+            .map_or(exe_dir.clone(), |parent| parent.join("release")),
+        exe_dir
+            .parent()
+            .map_or(exe_dir.clone(), |parent| parent.join("debug")),
     ];
-    let template_name = if cfg!(windows) { "luminabase.dll" } else { "libluminabase.so" };
-    let runtime_name = if cfg!(windows) { "luminart.dll" } else { "libluminart.so" };
+    let template_name = if cfg!(windows) {
+        "luminabase.dll"
+    } else {
+        "libluminabase.so"
+    };
+    let runtime_name = if cfg!(windows) {
+        "luminart.dll"
+    } else {
+        "libluminart.so"
+    };
     let template = candidates
         .iter()
         .map(|dir| dir.join(template_name))
@@ -237,53 +355,267 @@ fn write_single_file(
     0
 }
 
-/// Finds `lumina.toml` from the source directory upward, falling back to CWD.
-fn find_project_toml(file: &Path) -> PathBuf {
+/// Project configuration discovered for a source file.
+enum ProjectFile {
+    Mproj(PathBuf),
+    Toml(PathBuf),
+}
+
+/// Finds `.mproj` (preferred) or `lumina.toml` from `file`'s directory upward.
+fn find_project_file(file: &Path) -> Option<ProjectFile> {
     let mut dir = file.parent().unwrap_or(Path::new(".")).to_path_buf();
     loop {
-        let candidate = dir.join("lumina.toml");
-        if candidate.exists() {
-            return candidate;
+        let candidates: Vec<PathBuf> = fs::read_dir(&dir)
+            .ok()
+            .into_iter()
+            .flatten()
+            .filter_map(|entry| entry.ok())
+            .map(|entry| entry.path())
+            .filter(|path| path.is_file() && path.extension().is_some_and(|ext| ext == "mproj"))
+            .collect();
+        if let Some(path) = candidates.into_iter().next() {
+            return Some(ProjectFile::Mproj(path));
+        }
+        let toml = dir.join("lumina.toml");
+        if toml.exists() {
+            return Some(ProjectFile::Toml(toml));
         }
         if !dir.pop() {
             break;
         }
     }
-    PathBuf::from("lumina.toml")
+    let toml = PathBuf::from("lumina.toml");
+    toml.exists().then_some(ProjectFile::Toml(toml))
 }
 
-/// Builds a native executable for `file`, returning an exit code.
+/// Resolves build settings from a parsed `.mproj` manifest.
+fn settings_from_mproj(
+    manifest: &ProjectManifest,
+    base: &Path,
+    fallback_name: &str,
+) -> Result<BuildSettings, crate::mproj::ManifestError> {
+    let assembly_name = if manifest.assembly_name().is_empty() {
+        fallback_name.to_owned()
+    } else {
+        manifest.assembly_name().to_owned()
+    };
+    let version_text = manifest
+        .executable
+        .version
+        .as_deref()
+        .unwrap_or(&manifest.package.version);
+    let assembly_version = lumina_codegen::parse_version(version_text)
+        .map_err(|error| crate::mproj::ManifestError::InvalidValue(error.to_string()))?;
+    Ok(BuildSettings {
+        assembly_name,
+        assembly_version,
+        manifest: manifest.to_executable_manifest(base)?,
+    })
+}
+
+/// Finds the single `.mproj` file in `dir`.
+fn find_mproj_in_dir(dir: &Path) -> Result<Option<PathBuf>, String> {
+    let mut found: Vec<PathBuf> = fs::read_dir(dir)
+        .map_err(|error| error.to_string())?
+        .filter_map(|entry| entry.ok())
+        .map(|entry| entry.path())
+        .filter(|path| path.is_file() && path.extension().is_some_and(|ext| ext == "mproj"))
+        .collect();
+    found.sort();
+    match found.len() {
+        0 => Ok(None),
+        1 => Ok(Some(found.remove(0))),
+        _ => {
+            let list = found
+                .iter()
+                .map(|path| format!("  - {}", path.display()))
+                .collect::<Vec<_>>()
+                .join("\n");
+            Err(format!(
+                "multiple .mproj files found in {}: [{list}]",
+                dir.display()
+            ))
+        }
+    }
+}
+
+/// Dispatches `lumina build [path]`.
+pub fn build_dispatch(files: &[PathBuf], output: Option<&Path>, single_file: bool) -> i32 {
+    let project = match files.len() {
+        0 => match find_mproj_in_dir(Path::new(".")) {
+            Ok(Some(path)) => Some(path),
+            Ok(None) => {
+                eprintln!("error: no .mproj found in current directory");
+                return 2;
+            }
+            Err(message) => {
+                eprintln!("error: {message}");
+                return 2;
+            }
+        },
+        1 => {
+            let path = &files[0];
+            if path.is_dir() {
+                match find_mproj_in_dir(path) {
+                    Ok(Some(mproj)) => Some(mproj),
+                    Ok(None) => {
+                        eprintln!("error: no .mproj found in {}", path.display());
+                        return 2;
+                    }
+                    Err(message) => {
+                        eprintln!("error: {message}");
+                        return 2;
+                    }
+                }
+            } else if path.extension().is_some_and(|ext| ext == "mproj") {
+                Some(path.clone())
+            } else {
+                return build_file(path, output, single_file);
+            }
+        }
+        _ => {
+            eprintln!("error: build accepts at most one path");
+            return 2;
+        }
+    };
+    build_project(
+        project.as_deref().expect("project path"),
+        output,
+        single_file,
+    )
+}
+
+/// Builds an `.mproj` project, returning an exit code.
+fn build_project(mproj_path: &Path, output: Option<&Path>, single_file: bool) -> i32 {
+    let manifest = match parse_mproj(mproj_path) {
+        Ok(manifest) => manifest,
+        Err(error) => {
+            eprintln!("{error}");
+            return 1;
+        }
+    };
+    if manifest.project.output_type == OutputType::Library {
+        eprintln!("error: Library output type is not supported yet");
+        return 1;
+    }
+    let project_dir = mproj_path.parent().unwrap_or(Path::new("."));
+    let sources = collect_sources(project_dir, &manifest.project.sources);
+    if sources.is_empty() {
+        eprintln!(
+            "error: no .lu sources found for project {}",
+            mproj_path.display()
+        );
+        return 1;
+    }
+    let (program, stdlib_count) = match compile_sources(&sources) {
+        Ok(compiled) => compiled,
+        Err(code) => return code,
+    };
+    let fallback_name = sources[0]
+        .file_stem()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned();
+    let settings = match settings_from_mproj(&manifest, project_dir, &fallback_name) {
+        Ok(settings) => settings,
+        Err(error) => {
+            eprintln!("error: {error}");
+            return 1;
+        }
+    };
+    let output_dir = output
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| project_dir.join("target"));
+    emit_build(
+        &program,
+        stdlib_count,
+        settings,
+        Some(&output_dir),
+        single_file || manifest.build.single_file,
+    )
+}
+
+/// Builds a native executable for a single `file`, returning an exit code.
 ///
 /// With `single_file` the runtime is linked into the executable and the program
 /// is appended to it, so no companion DLLs are produced.
 pub fn build_file(file: &Path, output: Option<&Path>, single_file: bool) -> i32 {
-    let (program, stdlib_count) = match compile_file(file) {
+    let (program, stdlib_count) = match compile_sources(&[file.to_path_buf()]) {
         Ok(compiled) => compiled,
         Err(code) => return code,
     };
-    let toml_path = find_project_toml(file);
-    let manifest = match lumina_codegen::parse_manifest(&toml_path) {
-        Ok(manifest) => manifest,
-        Err(error) => {
-            eprintln!("error: {error}");
-            return 1;
+    let settings = match find_project_file(file) {
+        Some(ProjectFile::Mproj(path)) => {
+            let manifest = match parse_mproj(&path) {
+                Ok(manifest) => manifest,
+                Err(error) => {
+                    eprintln!("error: {error}");
+                    return 1;
+                }
+            };
+            let base = path.parent().unwrap_or(Path::new("."));
+            match settings_from_mproj(&manifest, base, "") {
+                Ok(settings) => settings,
+                Err(error) => {
+                    eprintln!("error: {error}");
+                    return 1;
+                }
+            }
+        }
+        Some(ProjectFile::Toml(toml_path)) => {
+            let manifest = match lumina_codegen::parse_manifest(&toml_path) {
+                Ok(manifest) => manifest,
+                Err(error) => {
+                    eprintln!("error: {error}");
+                    return 1;
+                }
+            };
+            let assembly_config = match lumina_codegen::parse_assembly_config(&toml_path) {
+                Ok(config) => config,
+                Err(error) => {
+                    eprintln!("error: {error}");
+                    return 1;
+                }
+            };
+            let name = compute_assembly_name(file, &assembly_config);
+            BuildSettings {
+                assembly_name: name,
+                assembly_version: assembly_config.version,
+                manifest,
+            }
+        }
+        None => {
+            let name = compute_assembly_name(file, &Default::default());
+            BuildSettings {
+                assembly_name: name,
+                assembly_version: [0, 0, 0, 0],
+                manifest: lumina_codegen::ExecutableManifest::default(),
+            }
         }
     };
-    let assembly_config = match lumina_codegen::parse_assembly_config(&toml_path) {
-        Ok(config) => config,
-        Err(error) => {
-            eprintln!("error: {error}");
-            return 1;
-        }
-    };
-    let assembly_name = compute_assembly_name(file, &assembly_config);
+    emit_build(&program, stdlib_count, settings, output, single_file)
+}
+
+/// Emits the managed assembly, bootstrap executable and runtime DLL.
+fn emit_build(
+    program: &lumina_lir::Program,
+    stdlib_count: usize,
+    settings: BuildSettings,
+    output: Option<&Path>,
+    single_file: bool,
+) -> i32 {
+    let BuildSettings {
+        assembly_name,
+        assembly_version,
+        manifest,
+    } = settings;
     let asm = lumina_codegen::AssemblyInfo {
         name: assembly_name.clone(),
-        version: assembly_config.version,
+        version: assembly_version,
     };
 
     if single_file {
-        return write_single_file(output, &assembly_name, &manifest, &program);
+        return write_single_file(output, &assembly_name, &manifest, program);
     }
 
     // app.dll: managed assembly with ECMA-335 metadata and .lumina section.
@@ -299,7 +631,7 @@ pub fn build_file(file: &Path, output: Option<&Path>, single_file: bool) -> i32 
             stdlib_count,
             metadata,
         });
-    let app_dll = match lumina_codegen::PeImageBuilder::build(&program, &asm, binding.as_ref()) {
+    let app_dll = match lumina_codegen::PeImageBuilder::build(program, &asm, binding.as_ref()) {
         Ok(bytes) => bytes,
         Err(error) => {
             eprintln!("error: cannot build app dll: {error}");
@@ -311,7 +643,10 @@ pub fn build_file(file: &Path, output: Option<&Path>, single_file: bool) -> i32 
     let template_bytes = match fs::read(&template) {
         Ok(bytes) => bytes,
         Err(error) => {
-            eprintln!("error: cannot read bootstrap template '{:?}': {}", template, error);
+            eprintln!(
+                "error: cannot read bootstrap template '{:?}': {}",
+                template, error
+            );
             return 1;
         }
     };
@@ -350,7 +685,11 @@ pub fn build_file(file: &Path, output: Option<&Path>, single_file: bool) -> i32 
         eprintln!("error: cannot write '{}': {}", dll_path.display(), error);
         return 1;
     }
-    let runtime_path = output_dir.join(if cfg!(windows) { "luminart.dll" } else { "libluminart.so" });
+    let runtime_path = output_dir.join(if cfg!(windows) {
+        "luminart.dll"
+    } else {
+        "libluminart.so"
+    });
     if runtime.exists() {
         if let Err(error) = fs::copy(&runtime, &runtime_path) {
             eprintln!("error: cannot copy runtime DLL: {error}");

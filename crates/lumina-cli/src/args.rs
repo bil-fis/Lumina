@@ -1,4 +1,4 @@
-﻿use std::path::PathBuf;
+use std::path::PathBuf;
 
 /// Parsed command-line invocation.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -201,12 +201,9 @@ pub fn parse_args(args: impl Iterator<Item = String>) -> Result<Cli, String> {
                     _ => return Err(format!("unexpected argument '{argument}'")),
                 }
             }
-            let Some(file) = file else {
-                return Err("build requires a file".to_owned());
-            };
             Ok(Cli {
                 command: Command::Build,
-                files: vec![file],
+                files: file.into_iter().collect(),
                 dump_ast: false,
                 dump_doc: false,
                 deny_warnings: false,
@@ -381,19 +378,34 @@ mod tests {
     #[test]
     fn test_parse_explain_long() {
         let cli = parse(&["--explain", "LUM0304"]).unwrap();
-        assert_eq!(cli.command, Command::Explain { code: "LUM0304".to_owned() });
+        assert_eq!(
+            cli.command,
+            Command::Explain {
+                code: "LUM0304".to_owned()
+            }
+        );
     }
 
     #[test]
     fn test_parse_explain_short() {
         let cli = parse(&["-e", "LUM0304"]).unwrap();
-        assert_eq!(cli.command, Command::Explain { code: "LUM0304".to_owned() });
+        assert_eq!(
+            cli.command,
+            Command::Explain {
+                code: "LUM0304".to_owned()
+            }
+        );
     }
 
     #[test]
     fn test_parse_explain_no_dash() {
         let cli = parse(&["explain", "LUM0304"]).unwrap();
-        assert_eq!(cli.command, Command::Explain { code: "LUM0304".to_owned() });
+        assert_eq!(
+            cli.command,
+            Command::Explain {
+                code: "LUM0304".to_owned()
+            }
+        );
     }
 
     #[test]
@@ -416,7 +428,9 @@ mod tests {
     }
 
     #[test]
-    fn test_build_requires_file() {
-        assert!(parse(&["build"]).is_err());
+    fn test_build_without_path_uses_project_mode() {
+        let cli = parse(&["build"]).expect("build without path is valid project mode");
+        assert_eq!(cli.command, Command::Build);
+        assert!(cli.files.is_empty());
     }
 }

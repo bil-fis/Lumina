@@ -206,6 +206,7 @@ pub fn lookup(code: &str) -> Option<&'static str> {
                       `lumina build --build-std` compiles those sources.",
         "LUM0706" => "An `extern fn` declaration requires `@import(\"library.dll\")` naming the dynamic library that exports the symbol.",
         "LUM0707" => "FFI supports primitive types, `string` and `System.IntPtr` only; struct/class parameters or return types cannot be marshalled.",
+        "LUM0709" => "Versioned `<PackageReference>` in a `.mproj` file is not supported; use `<ProjectReference Include=\"path/to/Lib.mproj\" />` instead.",
         _ => return None,
     })
 }
@@ -239,7 +240,7 @@ mod tests {
             "LUM0521", "LUM0522", "LUM0530", "LUM0600", "LUM0601", "LUM0602", "LUM0603", "LUM0604",
             "LUM0605", "LUM0606", "LUM0607", "LUM0608", "LUM0609", "LUM0610", "LUM0611", "LUM0612",
             "LUM0613", "LUM0614", "LUM0615", "LUM0616", "LUM0617", "LUM0618", "LUM0700", "LUM0701",
-            "LUM0702", "LUM0703", "LUM0705", "LUM0706", "LUM0707",
+            "LUM0702", "LUM0703", "LUM0705", "LUM0706", "LUM0707", "LUM0709",
         ];
         for code in codes {
             assert!(lookup(code).is_some(), "missing explanation for {code}");

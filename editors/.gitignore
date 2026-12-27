@@ -1,5 +1,6 @@
 node_modules/
 *.vsix
+!visualstudio/Lumina.Vsix/
 out/
 build/
 dist/

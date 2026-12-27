@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project>
+  <PropertyGroup>
+    <Name>GuessNumber</Name>
+    <Version>1.0.0</Version>
+    <Edition>2026</Edition>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>GuessNumber</AssemblyName>
+    <Sources>guess.lu</Sources>
+    <SingleFile>false</SingleFile>
+  </PropertyGroup>
+  <PropertyGroup>
+    <ExecutableVersion>1.0.0.0</ExecutableVersion>
+    <ExecutableCompany>Lumina</ExecutableCompany>
+    <ExecutableProduct>GuessNumber</ExecutableProduct>
+    <ExecutableDescription>猜数字游戏</ExecutableDescription>
+    <ExecutableCopyright>Copyright 2026</ExecutableCopyright>
+  </PropertyGroup>
+</Project>

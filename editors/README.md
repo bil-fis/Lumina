@@ -5,7 +5,7 @@ Syntax highlighting and editor support for the Lumina programming language.
 | IDE | Directory | Status |
 |-----|-----------|--------|
 | Visual Studio Code | [`vscode/`](vscode/) | Available |
-| Visual Studio | `visualstudio/` | Planned |
+| Visual Studio | [`visualstudio/`](visualstudio/) | Available |
 | JetBrains IDEs | `jetbrains/` | Planned |
 
 ## Installation

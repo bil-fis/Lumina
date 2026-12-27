@@ -9,7 +9,7 @@ mod map;
 
 pub use link::{
     build_program_metadata, collect_generic_instances, mangle_generic_name,
-    substitute_generic_params, GenericInstanceKey, InstantiationMethodInfo, InstantiationMap,
+    substitute_generic_params, GenericInstanceKey, InstantiationMap, InstantiationMethodInfo,
     MonoPlan,
 };
 pub use lowerer::{InstantiationContext, MethodLowerer, PendingLambda};
@@ -89,40 +89,69 @@ pub fn lower_program(
     expr_types: &HashMap<Span, SemTy>,
     resolved_method_refs: &HashMap<Span, MethodHandle>,
 ) -> (Program, Vec<Diagnostic>) {
+    lower_program_files(
+        &[file],
+        table,
+        stdlib,
+        resolved_calls,
+        resolved_members,
+        resolved_consts,
+        expr_types,
+        resolved_method_refs,
+    )
+}
+
+/// Lowers a multi-file program whose ASTs have been analyzed together.
+///
+/// `files` contains the main source followed by its dependencies; each file
+/// contributes its items and namespace declarations to the same [`Program`].
+#[allow(clippy::too_many_arguments)]
+pub fn lower_program_files(
+    files: &[&SourceFile],
+    table: &SymbolTable,
+    stdlib: Option<&StdlibInfo>,
+    resolved_calls: &HashMap<Span, MethodHandle>,
+    resolved_members: &HashMap<Span, MemberHandle>,
+    resolved_consts: &HashMap<Span, ConstValue>,
+    expr_types: &HashMap<Span, SemTy>,
+    resolved_method_refs: &HashMap<Span, MethodHandle>,
+) -> (Program, Vec<Diagnostic>) {
     let (mut program, mut diags, mono_plan) = build_program_metadata(table, stdlib, expr_types);
     let _ = &mono_plan; // consumed in 6c-2 method chunk generation
     let methods_snapshot = program.methods.clone();
     let types_snapshot = program.types.clone();
     let fields_snapshot = program.fields.clone();
 
-    let mut ns_path: Vec<Ident> = file
-        .namespaces
-        .iter()
-        .flat_map(|decl| decl.path.iter().cloned())
-        .collect();
-    let file_ns = ns_path.clone();
     let mut pending_lambdas: Vec<PendingLambda> = Vec::new();
     let mut lambda_counter = 0u32;
     let mut pending_delegates: Vec<(u32, u32, u32)> = Vec::new();
-    lower_items(
-        &mut pending_delegates,
-        &file.items,
-        &mut ns_path,
-        &file_ns,
-        table,
-        &mut program,
-        &mut diags,
-        resolved_calls,
-        resolved_members,
-        resolved_consts,
-        expr_types,
-        resolved_method_refs,
-        &mut pending_lambdas,
-        &mut lambda_counter,
-        &types_snapshot,
-        &fields_snapshot,
-        &methods_snapshot,
-    );
+    for file in files {
+        let mut ns_path: Vec<Ident> = file
+            .namespaces
+            .iter()
+            .flat_map(|decl| decl.path.iter().cloned())
+            .collect();
+        let file_ns = ns_path.clone();
+        lower_items(
+            &mut pending_delegates,
+            &file.items,
+            &mut ns_path,
+            &file_ns,
+            table,
+            &mut program,
+            &mut diags,
+            resolved_calls,
+            resolved_members,
+            resolved_consts,
+            expr_types,
+            resolved_method_refs,
+            &mut pending_lambdas,
+            &mut lambda_counter,
+            &types_snapshot,
+            &fields_snapshot,
+            &methods_snapshot,
+        );
+    }
 
     while !pending_lambdas.is_empty() {
         let batch = std::mem::take(&mut pending_lambdas);
@@ -174,20 +203,32 @@ pub fn lower_program(
             .zip(info.type_args.iter())
             .map(|(param, arg)| (param.name.clone(), arg.clone()))
             .collect();
-        let Some(method_decl) = find_method_decl(
-            &file.items,
-            &mut ns_path.clone(),
-            &file_ns,
-            &base_info.full_name,
-            &info.method_name,
-        ) else {
+        let mut found = None;
+        for file in files {
+            let mut ns_path: Vec<Ident> = file
+                .namespaces
+                .iter()
+                .flat_map(|decl| decl.path.iter().cloned())
+                .collect();
+            let file_ns = ns_path.clone();
+            if let Some(decl) = find_method_decl(
+                &file.items,
+                &mut ns_path,
+                &file_ns,
+                &base_info.full_name,
+                &info.method_name,
+            ) {
+                found = Some(decl);
+                break;
+            }
+        }
+        let Some(method_decl) = found else {
             continue;
         };
         let chunk_idx = program.chunks.len() as u32;
         let chunk_name = format!(
             "{}.{}",
-            program.types[info.new_type_id as usize].short_name,
-            info.method_name
+            program.types[info.new_type_id as usize].short_name, info.method_name
         );
         let ctx = crate::InstantiationContext {
             base_type_id: info.base_type_id,
@@ -231,12 +272,21 @@ pub fn lower_program(
 
     // Generate per-type static initializer chunks from field initializers.
     // These run on first use of each type (see `ensure_type_initialized`).
-    let mut static_types = collect_static_field_initializers(
-        &file.items,
-        &mut ns_path.clone(),
-        &file_ns,
-        table,
-    );
+    let mut static_types = Vec::new();
+    for file in files {
+        let mut ns_path: Vec<Ident> = file
+            .namespaces
+            .iter()
+            .flat_map(|decl| decl.path.iter().cloned())
+            .collect();
+        let file_ns = ns_path.clone();
+        static_types.extend(collect_static_field_initializers(
+            &file.items,
+            &mut ns_path,
+            &file_ns,
+            table,
+        ));
+    }
     let mut type_init_chunks = vec![None; program.types.len()];
     for (type_id, inits) in static_types.drain(..) {
         if type_id.0 as usize >= type_init_chunks.len() {
@@ -251,9 +301,7 @@ pub fn lower_program(
             .methods
             .iter()
             .position(|method| {
-                method.name == type_name
-                    && method.is_static
-                    && method.declaring_type == type_id.0
+                method.name == type_name && method.is_static && method.declaring_type == type_id.0
             })
             .map(|index| index as u32);
         let chunk = {
@@ -302,11 +350,84 @@ pub fn lower_program(
         }
     }
 
-    if let Ok(entry) = find_entry(&program, table) {
-        program.entry = Some(entry);
+    let mut entry_main = Vec::new();
+    for file in files {
+        let mut ns_path: Vec<Ident> = file
+            .namespaces
+            .iter()
+            .flat_map(|decl| decl.path.iter().cloned())
+            .collect();
+        let file_ns = ns_path.clone();
+        collect_entry_main(&file.items, &mut ns_path, &file_ns, &mut entry_main);
+    }
+    if entry_main.len() == 1 {
+        let wanted = &entry_main[0];
+        if let Some(method) = program.methods.iter().find(|method| {
+            method.is_static
+                && method.chunk_idx != u32::MAX
+                && program
+                    .types
+                    .get(method.declaring_type as usize)
+                    .is_some_and(|ty| format!("{}.{}", ty.name, method.name) == *wanted)
+        }) {
+            program.entry = Some(method.chunk_idx);
+        }
+    }
+    if program.entry.is_none() {
+        if let Ok(entry) = find_entry(&program, table) {
+            program.entry = Some(entry);
+        }
     }
 
     (program, diags)
+}
+
+/// Collects fully qualified `Type.Method` names marked with `@EntryMain`.
+fn collect_entry_main(
+    items: &[Item],
+    ns_path: &mut Vec<Ident>,
+    file_ns: &[Ident],
+    out: &mut Vec<String>,
+) {
+    for item in items {
+        match item {
+            Item::Class(class) => {
+                let full = full_type_name(ns_path, &class.name.name);
+                for member in &class.members {
+                    if let ClassMember::Method(method) = member {
+                        let marked = method.annotations.iter().any(|annotation| {
+                            annotation
+                                .name
+                                .segments
+                                .last()
+                                .is_some_and(|segment| segment.name == "EntryMain")
+                        });
+                        if marked {
+                            if let lumina_ast::MethodName::Named(ident) = &method.name {
+                                out.push(format!("{full}.{}", ident.name));
+                            }
+                        }
+                    }
+                }
+            }
+            Item::Namespace(block) => {
+                let is_absolute = !file_ns.is_empty()
+                    && block
+                        .path
+                        .first()
+                        .is_some_and(|first| first.name == file_ns[0].name);
+                let saved_len = ns_path.len();
+                if is_absolute {
+                    *ns_path = block.path.clone();
+                } else {
+                    ns_path.extend(block.path.iter().cloned());
+                }
+                collect_entry_main(&block.items, ns_path, file_ns, out);
+                ns_path.truncate(saved_len);
+            }
+            _ => {}
+        }
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -808,7 +929,10 @@ fn collect_static_field_initializers(
                     ns_path.extend(block.path.iter().cloned());
                 }
                 result.extend(collect_static_field_initializers(
-                    &block.items, ns_path, file_ns, table,
+                    &block.items,
+                    ns_path,
+                    file_ns,
+                    table,
                 ));
                 ns_path.truncate(saved_len);
             }
@@ -897,13 +1021,8 @@ fn find_method_decl<'a>(
                 } else {
                     ns_path.extend(block.path.iter().cloned());
                 }
-                let found = find_method_decl(
-                    &block.items,
-                    ns_path,
-                    file_ns,
-                    target_type,
-                    method_name,
-                );
+                let found =
+                    find_method_decl(&block.items, ns_path, file_ns, target_type, method_name);
                 ns_path.truncate(saved_len);
                 if found.is_some() {
                     return found;
