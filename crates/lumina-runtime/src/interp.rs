@@ -69,6 +69,13 @@ impl Interpreter {
         }
     }
 
+    /// Creates an interpreter with a custom GC collection threshold in bytes.
+    pub fn with_gc_threshold(threshold: usize) -> Self {
+        let mut interp = Self::new();
+        interp.heap = Heap::with_threshold(threshold);
+        interp
+    }
+
     /// Allocates a GC-managed object instance.
     pub fn alloc_object(&mut self, type_idx: u32, fields: Vec<Value>) -> Value {
         Value::Object(self.heap.alloc(ObjectInstance {

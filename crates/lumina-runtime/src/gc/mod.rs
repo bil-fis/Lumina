@@ -191,6 +191,7 @@ pub struct Heap {
     objects: Vec<GcBoxPtr>,
     bytes_allocated: usize,
     threshold: usize,
+    collections: usize,
 }
 
 impl Default for Heap {
@@ -211,6 +212,7 @@ impl Heap {
             objects: Vec::new(),
             bytes_allocated: 0,
             threshold: threshold.max(1),
+            collections: 0,
         }
     }
 
@@ -257,6 +259,11 @@ impl Heap {
         self.bytes_allocated >= self.threshold
     }
 
+    /// Number of mark-sweep collections performed by this heap.
+    pub fn collection_count(&self) -> usize {
+        self.collections
+    }
+
     /// Runs a mark-sweep collection using `roots` as the root set.
     ///
     /// Every object reachable from `roots` survives; all others are dropped.
@@ -290,6 +297,7 @@ impl Heap {
             }
         }
         self.objects = retained;
+        self.collections += 1;
         self.threshold = self.bytes_allocated.saturating_mul(2).max(MIN_THRESHOLD);
     }
 }
