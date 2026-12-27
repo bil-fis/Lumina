@@ -84,6 +84,12 @@ lumina <SUBCOMMAND> [OPTIONS] [FILES...]
 | `--output <dir>` | `build` | 输出目录，默认 `target` |
 | `--explain <LUMxxxx>` | 通用 | 查看诊断说明，例如 `lumina --explain LUM0304` |
 
+## 标准库
+
+标准库的类型与方法声明写在 `stdlib/**/*.lu`（34 个文件）。每个方法都是 `extern fn`，用
+`@host("name")` 注解绑定到运行时的 host 函数表；`lumina-stdlib` 在 `analyze` 时解析这些
+文件来填充符号表，不再有硬编码的注册表。约定见 [stdlib/README.md](stdlib/README.md)。
+
 ## 原生构建（Windows）
 
 `lumina build` 将源码编译为三个文件：
@@ -161,6 +167,25 @@ cargo run -p lumina-cli -- run tests/guess/guess.lu
 # 或打包后运行
 cargo run -p lumina-cli -- build tests/guess/guess.lu --output tests/guess/out
 ```
+
+## IDE 支持
+
+- **VSCode 插件**：`editors/vscode/` —— 语法高亮 + LSP 客户端
+- **LSP 服务器**：`lumina-lsp` —— hover（类型 / 签名 / 标准库 `/// *docs`）、goto definition（用户类型）、文档大纲
+
+插件默认从 `PATH` 查找 `lumina-lsp`；也可以把发行包里的 `dist/` 加入 `PATH`，或在设置中
+指定 `lumina.languageServer.path` 为 `lumina-lsp.exe` 的绝对路径。
+
+## 发行包
+
+`lumina-alpha-v0.2.0-windows-x64.zip` 包含：
+
+| 文件 | 说明 |
+|---|---|
+| `lumina.exe` | 编译器 / 命令行工具 |
+| `luminabase.dll` | 引导程序模板 |
+| `luminart.dll` | 原生运行时 |
+| `lumina-lsp.exe` | LSP 服务器 |
 
 ## 项目结构
 

@@ -2,6 +2,42 @@
 
 All notable changes to Lumina are documented in this file.
 
+## [0.2.0] - 2026-12-27
+
+### Highlights
+
+**Standard library is now `.lu` source files.** `stdlib/**/*.lu` (34 files) declares every stdlib type and 135 host methods via `extern fn` + `@host("name")` annotations. `lumina-stdlib`'s `registry.rs` (-974 lines) and `types.rs` (-65 lines) are gone — `inject_builtins` reads `STDLIB_FILES` through `lumina-lexer` / `lumina-parser` / `lumina-sema`.
+
+**LSP hover shows stdlib docs.** `/// *docs ... docs*` from `.lu` files is rendered in hover for stdlib types and methods (e.g. `Console.WriteLine`, `Rect.Area`).
+
+### Added
+
+- `stdlib/**/*.lu` — 34 files, 135/135 host coverage (System / IO / Text / Json / Time / Lumina.Generic / Exception / CompareTo)
+- `lumina-lsp.exe` — LSP server (stdio JSON-RPC)
+- `MethodInfo.host_fn_name` / `PropertyInfo.doc` / `MethodInfo.doc` — filled from `@host` annotations and `/// *docs`
+- `lumina_sema::parse_doc_comment(&DocComment) -> DocParsed`
+- `lumina-lsp` hover falls back to declaration-level doc (stdlib symbols work without per-file `FileDoc`)
+- `SourceMap::find_by_name` — idempotent stdlib file registration
+- `lumina-sema` `collect_type_names` / `collect_members` / `resolve_extends_and_constraints` are `pub`
+
+### Changed
+
+- `BuiltinInjector` = `fn(&mut SymbolTable, &mut SourceMap, &mut Vec<Diagnostic>)` (was 5-arg fn pointer)
+- `analyze(file, sm: &mut SourceMap, inject_builtins)` — `sm` is now `&mut` (43 call sites updated)
+- `System.Exception` / `Exception` aliases — `Exception` is root-namespace (`full_name == "Exception"`), `System.Exception` is an alias
+- `_init` visibility is `Public` (`.lu` defaults to `Private`; `fill_host_fn_idx` normalizes to `Public`)
+- VSCode extension version 0.1.0 → 0.2.0
+
+### Removed
+
+- `lumina-stdlib/src/registry.rs` (-974 lines)
+- `lumina-stdlib/src/types.rs` (-65 lines)
+
+### Known limitations
+
+- `goto_definition` for stdlib symbols returns `None` (v0.1 convention — stdlib paths are relative, `Url::from_file_path` needs absolute paths). v0.2 will add a `lumina-stdlib://` virtual URI scheme.
+- Type-reference expressions in function bodies (e.g. `var Zzz<int> l;`) do not emit `LUM0501` — only declaration-level type positions are checked. Pre-existing issue, unrelated to `.lu` migration.
+
 ## [0.1.2] - 2026-12-20
 
 ### Changed
