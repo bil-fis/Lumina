@@ -1,0 +1,9 @@
+namespace ClrHello;
+
+public class Program {
+    @EntryMain
+    public static fn Main() -> int {
+        DotNet.System.Console.WriteLine("Hello from .NET");
+        return 0;
+    }
+}
