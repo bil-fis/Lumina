@@ -3,7 +3,20 @@ name = "lumina-bootstrap"
 version = "0.2.0"
 edition = "2021"
 
+[features]
+# Links the runtime into the executable (`--single-file` builds).
+static-runtime = ["dep:lumina-runtime-dll"]
+
+[dependencies]
+lumina-runtime-dll = { path = "../lumina-runtime-dll", optional = true }
+
 [[bin]]
 name = "luminabase"
 path = "src/main.rs"
+test = false
+
+[[bin]]
+name = "luminabase-static"
+path = "src/bin/luminabase_static.rs"
+required-features = ["static-runtime"]
 test = false

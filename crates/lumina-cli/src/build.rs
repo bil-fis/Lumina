@@ -156,6 +156,87 @@ fn toolchain_paths() -> (PathBuf, PathBuf) {
     (template, runtime)
 }
 
+/// Locates a toolchain file next to `lumina.exe` (or in a sibling profile dir).
+fn toolchain_file(name: &str) -> Option<PathBuf> {
+    let exe_dir = std::env::current_exe()
+        .ok()
+        .and_then(|path| path.parent().map(Path::to_path_buf))
+        .unwrap_or_else(|| PathBuf::from("."));
+    let mut candidates = vec![exe_dir.clone()];
+    if let Some(parent) = exe_dir.parent() {
+        candidates.push(parent.join("release"));
+        candidates.push(parent.join("debug"));
+    }
+    candidates
+        .into_iter()
+        .map(|dir| dir.join(name))
+        .find(|path| path.exists())
+}
+
+/// Writes a single self-contained executable.
+///
+/// The static bootstrap already links the runtime; this fills its resources and
+/// appends the serialized program, so the result needs no companion files.
+fn write_single_file(
+    output: Option<&Path>,
+    assembly_name: &str,
+    manifest: &lumina_codegen::ExecutableManifest,
+    program: &lumina_lir::Program,
+) -> i32 {
+    let template_name = if cfg!(windows) {
+        "luminabase-static.exe"
+    } else {
+        "luminabase-static"
+    };
+    let Some(template) = toolchain_file(template_name) else {
+        eprintln!("error: single-file template `{template_name}` not found");
+        eprintln!(
+            "hint: cargo build -p lumina-bootstrap --features static-runtime --bin luminabase-static"
+        );
+        return 1;
+    };
+    let mut exe = match fs::read(&template) {
+        Ok(bytes) => bytes,
+        Err(error) => {
+            eprintln!("error: cannot read '{}': {}", template.display(), error);
+            return 1;
+        }
+    };
+    match lumina_codegen::build_resource_section(manifest) {
+        Ok(resource) => {
+            if let Err(error) = lumina_codegen::fill_resource_section(&mut exe, &resource) {
+                eprintln!("error: cannot fill resource section: {error}");
+                return 1;
+            }
+        }
+        Err(error) => {
+            eprintln!("error: cannot build resource section: {error}");
+            return 1;
+        }
+    }
+    let blob = match lumina_codegen::program_blob(program) {
+        Ok(blob) => blob,
+        Err(error) => {
+            eprintln!("error: cannot serialize program: {error}");
+            return 1;
+        }
+    };
+    lumina_codegen::append_blob(&mut exe, &blob);
+
+    let output_dir = output.map_or_else(|| PathBuf::from("target"), Path::to_path_buf);
+    if let Err(error) = fs::create_dir_all(&output_dir) {
+        eprintln!("error: cannot create output directory: {error}");
+        return 1;
+    }
+    let exe_path = output_dir.join(format!("{assembly_name}.exe"));
+    if let Err(error) = fs::write(&exe_path, &exe) {
+        eprintln!("error: cannot write '{}': {}", exe_path.display(), error);
+        return 1;
+    }
+    println!("built: {} (single file)", exe_path.display());
+    0
+}
+
 /// Finds `lumina.toml` from the source directory upward, falling back to CWD.
 fn find_project_toml(file: &Path) -> PathBuf {
     let mut dir = file.parent().unwrap_or(Path::new(".")).to_path_buf();
@@ -172,7 +253,10 @@ fn find_project_toml(file: &Path) -> PathBuf {
 }
 
 /// Builds a native executable for `file`, returning an exit code.
-pub fn build_file(file: &Path, output: Option<&Path>) -> i32 {
+///
+/// With `single_file` the runtime is linked into the executable and the program
+/// is appended to it, so no companion DLLs are produced.
+pub fn build_file(file: &Path, output: Option<&Path>, single_file: bool) -> i32 {
     let (program, stdlib_count) = match compile_file(file) {
         Ok(compiled) => compiled,
         Err(code) => return code,
@@ -197,6 +281,10 @@ pub fn build_file(file: &Path, output: Option<&Path>) -> i32 {
         name: assembly_name.clone(),
         version: assembly_config.version,
     };
+
+    if single_file {
+        return write_single_file(output, &assembly_name, &manifest, &program);
+    }
 
     // app.dll: managed assembly with ECMA-335 metadata and .lumina section.
     // Standard-library types are referenced through `Lumina.Runtime` when the

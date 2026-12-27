@@ -5,7 +5,7 @@ edition = "2021"
 
 [lib]
 name = "luminart"
-crate-type = ["cdylib"]
+crate-type = ["cdylib", "staticlib", "rlib"]
 doc = false
 
 [dependencies]

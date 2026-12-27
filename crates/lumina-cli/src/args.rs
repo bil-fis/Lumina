@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+﻿use std::path::PathBuf;
 
 /// Parsed command-line invocation.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -20,6 +20,8 @@ pub struct Cli {
     pub program_args: Vec<String>,
     /// Output directory for `build`.
     pub output: Option<PathBuf>,
+    /// Whether to build one self-contained executable.
+    pub single_file: bool,
 }
 
 /// Execution tier for the `run` subcommand.
@@ -66,6 +68,7 @@ pub fn parse_args(args: impl Iterator<Item = String>) -> Result<Cli, String> {
             tier: Tier::Auto,
             program_args: Vec::new(),
             output: None,
+            single_file: false,
         });
     };
 
@@ -83,6 +86,7 @@ pub fn parse_args(args: impl Iterator<Item = String>) -> Result<Cli, String> {
                 tier: Tier::Auto,
                 program_args: Vec::new(),
                 output: None,
+                single_file: false,
             })
         }
         "help" | "--help" | "-h" => Ok(Cli {
@@ -94,6 +98,7 @@ pub fn parse_args(args: impl Iterator<Item = String>) -> Result<Cli, String> {
             tier: Tier::Auto,
             program_args: Vec::new(),
             output: None,
+            single_file: false,
         }),
         "--version" | "-V" => Ok(Cli {
             command: Command::Version,
@@ -104,6 +109,7 @@ pub fn parse_args(args: impl Iterator<Item = String>) -> Result<Cli, String> {
             tier: Tier::Auto,
             program_args: Vec::new(),
             output: None,
+            single_file: false,
         }),
         "check" => {
             let mut files = Vec::new();
@@ -133,6 +139,7 @@ pub fn parse_args(args: impl Iterator<Item = String>) -> Result<Cli, String> {
                 tier: Tier::Auto,
                 program_args: Vec::new(),
                 output: None,
+                single_file: false,
             })
         }
         "run" => {
@@ -174,11 +181,13 @@ pub fn parse_args(args: impl Iterator<Item = String>) -> Result<Cli, String> {
                 tier,
                 program_args,
                 output: None,
+                single_file: false,
             })
         }
         "build" => {
             let mut file: Option<PathBuf> = None;
             let mut output = None;
+            let mut single_file = false;
             while let Some(argument) = args.next() {
                 match argument.as_str() {
                     "--output" => {
@@ -187,6 +196,7 @@ pub fn parse_args(args: impl Iterator<Item = String>) -> Result<Cli, String> {
                         };
                         output = Some(PathBuf::from(value));
                     }
+                    "--single-file" => single_file = true,
                     _ if file.is_none() => file = Some(PathBuf::from(argument)),
                     _ => return Err(format!("unexpected argument '{argument}'")),
                 }
@@ -203,6 +213,7 @@ pub fn parse_args(args: impl Iterator<Item = String>) -> Result<Cli, String> {
                 tier: Tier::Auto,
                 program_args: Vec::new(),
                 output,
+                single_file,
             })
         }
         other if other.starts_with('-') => Err(format!("unknown flag '{other}'")),

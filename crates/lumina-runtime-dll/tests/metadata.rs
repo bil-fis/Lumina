@@ -177,6 +177,8 @@ fn test_runtime_dll_methoddef_rva_zero() {
 fn test_runtime_dll_hostmap_section() {
     let metadata = runtime_metadata(&dll_bytes());
     let payload = section(&metadata, ".hostmap").expect("embedded image has .hostmap");
+    let top_level = section(&dll_bytes(), ".hostmap").expect("DLL exposes .hostmap");
+    assert_eq!(top_level, payload, "sections agree with the embedded image");
     let entries = host_entries(&payload);
     assert!(
         entries.len() >= 100,

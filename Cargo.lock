@@ -451,6 +451,9 @@ dependencies = [
 [[package]]
 name = "lumina-bootstrap"
 version = "0.2.0"
+dependencies = [
+ "lumina-runtime-dll",
+]
 
 [[package]]
 name = "lumina-cli"

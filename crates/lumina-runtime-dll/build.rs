@@ -43,13 +43,23 @@ fn write_runtime_metadata(out_dir: &Path) {
     let bin_path = out_dir.join("runtime_metadata.bin");
     fs::write(&bin_path, &metadata).expect("cannot write runtime metadata image");
 
-    // The generated static lives in its own `.meta` section so the linker keeps
-    // the image at a fixed, addressable location inside the DLL.
-    let source = format!(
+    // The generated statics live in their own sections so the linker keeps the
+    // images at fixed, addressable locations inside the DLL (and inside any
+    // executable that links the runtime for `--single-file`).
+    let mut source = format!(
         "#[used]\n#[link_section = \".meta\"]\npub static RUNTIME_METADATA: [u8; {}] = *include_bytes!({:?});\n",
         metadata.len(),
         bin_path.display().to_string()
     );
+    if let Some(hostmap) = lumina_codegen::pe_section(&metadata, ".hostmap") {
+        let hostmap_path = out_dir.join("runtime_hostmap.bin");
+        fs::write(&hostmap_path, &hostmap).expect("cannot write hostmap payload");
+        source.push_str(&format!(
+            "#[used]\n#[link_section = \".hostmap\"]\npub static RUNTIME_HOSTMAP: [u8; {}] = *include_bytes!({:?});\n",
+            hostmap.len(),
+            hostmap_path.display().to_string()
+        ));
+    }
     fs::write(out_dir.join("runtime_metadata.rs"), source)
         .expect("cannot write runtime metadata section source");
 }

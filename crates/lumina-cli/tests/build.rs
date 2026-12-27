@@ -39,6 +39,95 @@ fn ensure_built() -> PathBuf {
     output
 }
 
+/// Builds the static bootstrap used by `--single-file`.
+fn ensure_static_bootstrap() {
+    static BUILD: std::sync::Once = std::sync::Once::new();
+    BUILD.call_once(|| {
+        let status = Command::new("cargo")
+            .args([
+                "build",
+                "-p",
+                "lumina-bootstrap",
+                "--features",
+                "static-runtime",
+                "--bin",
+                "luminabase-static",
+            ])
+            .current_dir(repo_path(""))
+            .status()
+            .expect("spawn cargo build should succeed");
+        assert!(status.success(), "static bootstrap build failed");
+    });
+}
+
+/// Builds `hello.lu` as a single file into `tests/hello/single`.
+fn ensure_single_built() -> PathBuf {
+    let output = repo_path("tests/hello/single");
+    let _ = std::fs::remove_dir_all(&output);
+    let result = lumina()
+        .arg("build")
+        .arg(repo_path("tests/hello/hello.lu"))
+        .arg("--single-file")
+        .arg("--output")
+        .arg(&output)
+        .output()
+        .expect("run lumina build --single-file");
+    assert_eq!(
+        result.status.code(),
+        Some(0),
+        "stderr: {}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    output
+}
+
+#[test]
+fn test_build_single_file_one_exe() {
+    let _guard = BUILD_LOCK.lock().unwrap();
+    ensure_static_bootstrap();
+    let output = ensure_single_built();
+    let entries: Vec<String> = std::fs::read_dir(&output)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(entries, vec!["HelloApp.exe".to_owned()]);
+}
+
+#[test]
+fn test_build_single_file_sections() {
+    let _guard = BUILD_LOCK.lock().unwrap();
+    ensure_static_bootstrap();
+    let output = ensure_single_built();
+    let bytes = std::fs::read(output.join("HelloApp.exe")).unwrap();
+    let file = object::File::parse(&bytes[..]).expect("parse HelloApp.exe");
+    // The runtime image and its host bindings ship in dedicated sections, so the
+    // executable carries the same metadata as `luminart.dll` did.
+    assert!(file.section_by_name(".meta").is_some(), ".meta missing");
+    assert!(
+        file.section_by_name(".hostmap").is_some(),
+        ".hostmap missing"
+    );
+}
+
+#[test]
+fn test_build_single_file_runs_alone() {
+    let _guard = BUILD_LOCK.lock().unwrap();
+    ensure_static_bootstrap();
+    let output = ensure_single_built();
+    let isolated = repo_path("tests/hello/single-run");
+    let _ = std::fs::remove_dir_all(&isolated);
+    std::fs::create_dir_all(&isolated).unwrap();
+    std::fs::copy(output.join("HelloApp.exe"), isolated.join("HelloApp.exe")).unwrap();
+    let result = Command::new(isolated.join("HelloApp.exe"))
+        .current_dir(&isolated)
+        .output()
+        .expect("run single-file executable");
+    let _ = std::fs::remove_dir_all(&isolated);
+    assert_eq!(result.status.code(), Some(0));
+    let stdout = String::from_utf8_lossy(&result.stdout);
+    assert!(stdout.contains("Hello"), "unexpected output: {stdout}");
+}
+
 #[test]
 fn test_build_produces_exe_dll_runtime() {
     let _guard = BUILD_LOCK.lock().unwrap();

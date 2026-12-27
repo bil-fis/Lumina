@@ -35,7 +35,7 @@ fn main() {
         }
         Command::Check => run_check(&cli.files, cli.dump_ast, cli.dump_doc, cli.deny_warnings),
         Command::Run => run_file(&cli.files[0], cli.tier, &cli.program_args),
-        Command::Build => build_file(&cli.files[0], cli.output.as_deref()),
+        Command::Build => build_file(&cli.files[0], cli.output.as_deref(), cli.single_file),
         Command::Explain { code } => match lumina_diag::explain::lookup(&code) {
             Some(description) => {
                 println!("{code}");
