@@ -268,3 +268,27 @@ fn test_example_lu_no_errors() {
         .collect();
     assert!(errors.is_empty(), "unexpected errors: {errors:#?}");
 }
+
+#[test]
+fn test_sema_dotnet_type_no_lum0501() {
+    let result = analyze_source(
+        "class C { public fn F() -> int { var DotNet.System.String s; return 0; } }",
+    );
+    assert!(
+        !has_warning(&result.diags, "LUM0501") && !has_error(&result.diags, "LUM0501"),
+        "diags: {:#?}",
+        result.diags
+    );
+}
+
+#[test]
+fn test_sema_dotnet_call_no_lum0302() {
+    let result = analyze_source(
+        "class C { public static fn Main() -> int { DotNet.System.Console.WriteLine(\"Hi\"); return 0; } }",
+    );
+    assert!(
+        !has_error(&result.diags, "LUM0302") && !has_warning(&result.diags, "LUM0501"),
+        "diags: {:#?}",
+        result.diags
+    );
+}

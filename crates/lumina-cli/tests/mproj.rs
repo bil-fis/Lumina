@@ -232,3 +232,27 @@ fn test_build_single_file_still_works() {
     );
     assert!(Path::new("target/Example.exe").exists());
 }
+
+#[test]
+fn test_build_dotnet_disabled_error() {
+    let dir = temp_dir("dotnet_disabled");
+    fs::create_dir_all(dir.join("src")).unwrap();
+    fs::write(
+        dir.join("src/main.lu"),
+        "public class Program { public static fn Main() -> int { DotNet.System.Console.WriteLine(\"Hi\"); return 0; } }",
+    )
+    .unwrap();
+    fs::write(
+        dir.join("App.mproj"),
+        "<Project><PropertyGroup><Name>App</Name><Sources>src</Sources><EnableDotNet>false</EnableDotNet></PropertyGroup></Project>",
+    )
+    .unwrap();
+    let output = lumina().arg("build").arg(&dir).output().unwrap();
+    let _ = fs::remove_dir_all(&dir);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(
+        output_text(&output.stderr).contains("LUM0710"),
+        "stderr: {}",
+        output_text(&output.stderr)
+    );
+}

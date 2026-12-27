@@ -58,6 +58,11 @@ fn resolve_named(
     table: &SymbolTable,
     diags: &mut Vec<Diagnostic>,
 ) -> SemTy {
+    if path.first().is_some_and(|segment| segment.name == "DotNet") {
+        // CLR type references are lowered to `Op::CallClr`; they are resolved
+        // by the host runtime, not by Lumina's symbol table.
+        return SemTy::Error;
+    }
     let Some(name) = path.last() else {
         warning(diags, "LUM0501", "undefined type", span);
         return SemTy::Error;

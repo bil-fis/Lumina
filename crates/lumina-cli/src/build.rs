@@ -74,7 +74,10 @@ fn compute_assembly_name(file: &Path, config: &lumina_codegen::AssemblyConfig) -
 ///
 /// Returns the program and the number of injected standard-library types that
 /// occupy its leading `types` entries.
-fn compile_sources(files: &[PathBuf]) -> Result<(lumina_lir::Program, usize), i32> {
+fn compile_sources(
+    files: &[PathBuf],
+    allow_dotnet: bool,
+) -> Result<(lumina_lir::Program, usize), i32> {
     let mut sm = SourceMap::new();
     let mut asts: Vec<SourceFile> = Vec::new();
     let mut diags: Vec<Diagnostic> = Vec::new();
@@ -96,6 +99,25 @@ fn compile_sources(files: &[PathBuf]) -> Result<(lumina_lir::Program, usize), i3
         let fid = sm.add(file.display().to_string(), pre.text.clone());
         let mut lexer = Lexer::new(&pre.text, fid);
         let (tokens, lex_diags) = lexer.tokenize();
+        if !allow_dotnet {
+            if let Some(token) = tokens
+                .iter()
+                .find(|token| token.kind == lumina_lexer::TokenKind::KwDotNet)
+            {
+                diags.push(Diagnostic {
+                    code: "LUM0710",
+                    severity: Severity::Error,
+                    message: "CLR usage requires `<EnableDotNet>true</EnableDotNet>`".to_owned(),
+                    span: token.span,
+                    labels: vec![lumina_diag::Label {
+                        span: token.span,
+                        message: "CLR usage requires `<EnableDotNet>true</EnableDotNet>`".to_owned(),
+                    }],
+                    notes: Vec::new(),
+                    suggestions: Vec::new(),
+                });
+            }
+        }
         let (ast, parse_diags) = parse_source_file(tokens, fid, &sm);
         diags.extend(lex_diags);
         diags.extend(parse_diags);
@@ -507,7 +529,7 @@ fn build_project(mproj_path: &Path, output: Option<&Path>, single_file: bool) ->
         );
         return 1;
     }
-    let (program, stdlib_count) = match compile_sources(&sources) {
+    let (program, stdlib_count) = match compile_sources(&sources, manifest.dotnet.enabled) {
         Ok(compiled) => compiled,
         Err(code) => return code,
     };
@@ -540,7 +562,7 @@ fn build_project(mproj_path: &Path, output: Option<&Path>, single_file: bool) ->
 /// With `single_file` the runtime is linked into the executable and the program
 /// is appended to it, so no companion DLLs are produced.
 pub fn build_file(file: &Path, output: Option<&Path>, single_file: bool) -> i32 {
-    let (program, stdlib_count) = match compile_sources(&[file.to_path_buf()]) {
+    let (program, stdlib_count) = match compile_sources(&[file.to_path_buf()], false) {
         Ok(compiled) => compiled,
         Err(code) => return code,
     };
