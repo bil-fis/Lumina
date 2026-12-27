@@ -1,3 +1,4 @@
+#nullable enable
 using System;
 using System.Collections.Generic;
 using System.ComponentModel.Composition;
@@ -20,13 +21,17 @@ namespace Lumina.Vsix.LSP
 
         public IEnumerable<string> ConfigurationSections => new[] { "lumina" };
 
-        public object InitializationOptions => null;
+        public object? InitializationOptions => null;
 
         public IEnumerable<string> FilesToWatch => new[] { "**/*.lu", "**/*.mproj" };
 
         public bool ShowNotificationOnInitializeFailed => true;
 
-        public event AsyncEventHandler<EventArgs> StartAsync;
+#pragma warning disable CS0067 // MEF event consumed by the VS language client host
+        public event AsyncEventHandler<EventArgs>? StartAsync;
+
+        public event AsyncEventHandler<EventArgs>? StopAsync;
+#pragma warning restore CS0067
 
         public Task OnLoadedAsync()
         {
@@ -40,12 +45,12 @@ namespace Lumina.Vsix.LSP
             return Task.CompletedTask;
         }
 
-        public Task OnServerInitializeFailedAsync(Exception e)
+        public Task<InitializationFailureContext?> OnServerInitializeFailedAsync(ILanguageClientInitializationInfo initializationInfo)
         {
-            return Task.CompletedTask;
+            return Task.FromResult<InitializationFailureContext?>(null);
         }
 
-        public async Task<Connection> ActivateAsync(CancellationToken token)
+        public async Task<Connection?> ActivateAsync(CancellationToken token)
         {
             string serverPath = Environment.GetEnvironmentVariable("LUMINA_LSP_PATH");
             if (string.IsNullOrEmpty(serverPath))
