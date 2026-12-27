@@ -478,21 +478,21 @@ dependencies = [
 
 [[package]]
 name = "lumina-ast"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "lumina-diag",
 ]
 
 [[package]]
 name = "lumina-bootstrap"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "lumina-runtime-dll",
 ]
 
 [[package]]
 name = "lumina-cli"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "lumina-ast",
  "lumina-codegen",
@@ -512,7 +512,7 @@ dependencies = [
 
 [[package]]
 name = "lumina-codegen"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "ico",
  "lumina-ast",
@@ -526,18 +526,18 @@ dependencies = [
 
 [[package]]
 name = "lumina-diag"
-version = "0.2.0"
+version = "0.2.1"
 
 [[package]]
 name = "lumina-lexer"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "lumina-diag",
 ]
 
 [[package]]
 name = "lumina-lir"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "bincode",
  "crc32fast",
@@ -547,7 +547,7 @@ dependencies = [
 
 [[package]]
 name = "lumina-lowering"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "lumina-ast",
  "lumina-diag",
@@ -561,7 +561,7 @@ dependencies = [
 
 [[package]]
 name = "lumina-lsp"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "lsp-types",
  "lumina-ast",
@@ -576,14 +576,14 @@ dependencies = [
 
 [[package]]
 name = "lumina-packager"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "object",
 ]
 
 [[package]]
 name = "lumina-parser"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "lumina-ast",
  "lumina-diag",
@@ -592,7 +592,7 @@ dependencies = [
 
 [[package]]
 name = "lumina-runtime"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "libffi",
  "lumina-diag",
@@ -601,7 +601,7 @@ dependencies = [
 
 [[package]]
 name = "lumina-runtime-dll"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "libloading",
  "lumina-codegen",
@@ -617,7 +617,7 @@ dependencies = [
 
 [[package]]
 name = "lumina-sema"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "lumina-ast",
  "lumina-diag",
@@ -627,7 +627,7 @@ dependencies = [
 
 [[package]]
 name = "lumina-stdlib"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "lumina-ast",
  "lumina-diag",

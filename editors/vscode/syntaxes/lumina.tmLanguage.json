@@ -136,7 +136,7 @@
         },
         {
           "name": "keyword.declaration.lumina",
-          "match": "\\b(fn|class|struct|enum|extends|interface|Interface|prop|const|var|namespace|import|from)\\b"
+          "match": "\\b(fn|class|struct|enum|extends|interface|Interface|prop|const|var|namespace|import|from|DotNet)\\b"
         },
         {
           "name": "keyword.modifier.lumina",
@@ -160,7 +160,7 @@
       "patterns": [
         {
           "name": "keyword.operator.lumina",
-          "match": "(\\?\\?=|\\?\\.|\\?\\?|\\.\\.=|<<=|>>=|->|=>|==|!=|<=|>=|&&|\\|\\||\\+\\+|--|\\+=|-=|\\*=|/=|%=|&=|\\|=|\\^=|<<|>>|\\.\\.)"
+          "match": "(\\?\\?=|\\?\\.|\\?\\?|\\.\\.=|<<=|>>=|->|=>|==|!=|<=|>=|&&|\\|\\||\\+\\+|--|\\+=|-=|\\*=|/=|%=|&=|\\|=|\\^=|<<|>>|::|\\.\\.)"
         },
         {
           "name": "keyword.operator.lumina",

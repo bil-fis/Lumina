@@ -238,6 +238,7 @@ impl ClrRuntime {
         // Build the native call frame with libffi, marshalling `System.String`
         // as a UTF-16 pointer. Storage outlives `call_args`.
         let mut wide_storage: Vec<Vec<u16>> = Vec::with_capacity(args.len());
+        let mut bool_storage: Vec<i32> = vec![0; args.len()];
         let mut c_param_tys: Vec<Type> = Vec::with_capacity(param_tys.len());
         for (arg, ty) in args.iter().zip(param_tys.iter()) {
             match (arg, ty) {
@@ -278,11 +279,13 @@ impl ClrRuntime {
                 }
             })
             .collect();
+        let bridge_length = wide_storage
+            .first()
+            .map_or(0, |wide| wide.len().saturating_sub(1) as i32);
         let (c_param_tys, call_args) = if use_bridge {
-            let length = wide_storage[0].len().saturating_sub(1) as i32;
             (
                 vec![Type::pointer(), Type::i32()],
-                vec![ffi_arg(&ptr_storage[0]), ffi_arg(&length)],
+                vec![ffi_arg(&ptr_storage[0]), ffi_arg(&bridge_length)],
             )
         } else {
             let mut call_args: Vec<Arg> = Vec::with_capacity(args.len());
@@ -292,7 +295,10 @@ impl ClrRuntime {
                         ffi_arg(&ptr_storage[index])
                     }
                     (Value::Int(value), ValueType::Int) => ffi_arg(value),
-                    (Value::Bool(value), ValueType::Bool) => ffi_arg(&i32::from(*value)),
+                    (Value::Bool(value), ValueType::Bool) => {
+                        bool_storage[index] = i32::from(*value);
+                        ffi_arg(&bool_storage[index])
+                    }
                     (Value::Long(value), ValueType::Long) => ffi_arg(value),
                     (Value::Double(value), ValueType::Double) => ffi_arg(value),
                     _ => {

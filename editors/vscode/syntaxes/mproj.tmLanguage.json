@@ -1,0 +1,54 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Lumina Project",
+  "scopeName": "text.xml.lumina-project",
+  "patterns": [
+    { "include": "#comment" },
+    { "include": "#xml-declaration" },
+    { "include": "#tags" }
+  ],
+  "repository": {
+    "comment": {
+      "name": "comment.block.xml",
+      "begin": "<!--",
+      "end": "-->"
+    },
+    "xml-declaration": {
+      "name": "meta.tag.metadata.xml",
+      "match": "<\\?xml.*\\?>"
+    },
+    "tags": {
+      "patterns": [
+        {
+          "name": "entity.name.tag.lumina-project",
+          "match": "</?(Project|PropertyGroup|ItemGroup|Import|Choose|When|Otherwise)>"
+        },
+        {
+          "name": "support.type.property-name.lumina-project",
+          "match": "</?(Name|Version|Edition|OutputType|AssemblyName|Sources|SingleFile|RootNamespace|EnableDotNet|TargetFramework|ExecutableIcon|ExecutableVersion|ExecutableCompany|ExecutableProduct|ExecutableDescription|ExecutableCopyright|ExecutableManifest)>"
+        },
+        {
+          "name": "entity.name.tag.reference.lumina-project",
+          "match": "</?(ProjectReference|PackageReference|DotNetReference|Compile|Content|None)>"
+        },
+        {
+          "name": "entity.other.attribute-name.lumina-project",
+          "match": "\\b(Include|Version|Condition|Update|Remove|Path)\\b(?==)"
+        },
+        {
+          "name": "constant.language.boolean.lumina-project",
+          "match": "\\b(true|false)\\b"
+        },
+        {
+          "name": "string.quoted.double.lumina-project",
+          "begin": "\"",
+          "end": "\""
+        },
+        {
+          "name": "entity.name.tag.other.lumina-project",
+          "match": "</?[A-Za-z_][A-Za-z0-9_.-]*"
+        }
+      ]
+    }
+  }
+}

@@ -177,5 +177,12 @@
       "import ${1:System.IO};"
     ],
     "description": "Import statement"
+  },
+  "DotNet.WriteLine": {
+    "prefix": "dotnet",
+    "body": [
+      "DotNet.${1:System.Console}.WriteLine(${2:\"Hello from .NET\"});"
+    ],
+    "description": "Call a void .NET CLR method"
   }
 }

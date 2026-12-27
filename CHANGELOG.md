@@ -2,6 +2,52 @@
 
 All notable changes to Lumina are documented in this file.
 
+## [0.2.1] - 2026-12-27
+
+### Highlights
+
+**`.mproj` project mode and .NET CLR interop.** `lumina build` now builds XML `.mproj` projects
+(multi-file sources, project references, executable resources, `<EnableDotNet>`), and `DotNet.` /
+`DotNet::` calls invoke .NET methods through `hostfxr` with an `UnmanagedCallersOnly` C# bridge.
+The PoC `tests/clr_hello` prints `Hello from .NET`.
+
+### Added
+
+- `.mproj` XML project files (`crates/lumina-cli/src/mproj.rs`): `<PropertyGroup>` / `<ItemGroup>`,
+  `<Sources>` (file or directory, recursive), `<AssemblyName>`, `<OutputType>`, `<SingleFile>`,
+  `<Executable*>` resources, `<EnableDotNet>`, `<TargetFramework>`, `<ProjectReference>`, `<DotNetReference>`
+- `lumina build` project mode: no argument (current dir), `<dir>`, `<file.mproj>`; `<file.lu>`
+  remains single-file mode with `.mproj` metadata discovery and `lumina.toml` fallback
+- Multi-file compilation: `analyze_files` + `lower_program_files`, `@EntryMain` entry priority
+- FFI (`@import` / `extern fn`, `libffi` marshalling via `LoadLibraryW` / `dlopen`, `Op::CallExtern`)
+- GC (`Gc<T>` / `Heap` / `GcTrace`, single-generation mark-and-sweep, `GC.Collect`)
+- Threading (`Thread.Start` / `Join` / `Sleep` / `CurrentId`), independent interpreter per thread
+- .NET CLR calls: `KwDotNet` keyword, `ColonColon` (`::`) token, `Op::CallClr`,
+  `Program.clr_methods`, `LirClrMethod`, `ClrRuntime` via `hostfxr`, generated
+  `runtime_config.json` + `LuminaClrBridge.dll` (`UnmanagedCallersOnly`)
+- Diagnostics: `LUM0619` (CLR index out of bounds), `LUM0710` (`<EnableDotNet>true</EnableDotNet>`
+  required), `LUM0711` (non-void CLR returns unsupported)
+- Visual Studio extension v0.0.1 (`editors/visualstudio/`): `.lu` TextMate grammar, `.mproj` XML
+  editor association, optional `lumina-lsp` client
+- VSCode extension v0.2.1: `.mproj` language/grammar/configuration, `DotNet` and `::` highlighting,
+  `dotnet` snippet
+- `tests/clr_hello` PoC and 19 new tests (parser / sema / lowering / runtime / CLI)
+
+### Changed
+
+- `.lumina` format version `3` → `4` (`Program::clr_methods`)
+- Project manifests migrated from `tests/hello/lumina.toml` and `tests/guess/lumina.toml` to
+  `Hello.mproj` and `GuessNumber.mproj`
+- `README.md` updated for `alpha-v0.2.1`, `.mproj`, CLR preview, and IDE plugins
+- All crates bumped to `0.2.1`
+
+### Known limitations
+
+- `<PackageReference>` (versioned packages) is not supported (`LUM0709`); use `<ProjectReference>`
+- CLR calls are limited to void-returning methods (`ReadLine` reports `LUM0711`); building the
+  bridge requires the .NET SDK and .NET 8+ runtime
+- `goto_definition` for stdlib symbols still returns `None` (carried over from 0.2.0)
+
 ## [0.2.0] - 2026-12-27
 
 ### Highlights

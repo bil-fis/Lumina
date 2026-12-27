@@ -1,11 +1,11 @@
-# Lumina for Visual Studio
+# Lumina for Visual Studio (v0.0.1)
 
-Visual Studio 2022 extension for the Lumina programming language.
+Visual Studio 2022 / 2026 extension for the Lumina programming language.
 
 ## Features
 
-- Syntax highlighting for `.lu` files (via the VSCode TextMate grammar)
-- Native XML highlighting for `.mproj` project files
+- Syntax highlighting for `.lu` files (via the VSCode TextMate grammar, including `DotNet.` / `DotNet::`)
+- Native XML editor for `.mproj` project files (tags, properties, references and completion)
 - LSP client for `lumina-lsp` (optional; requires the language server on `PATH` or `LUMINA_LSP_PATH`)
 
 ## Installation

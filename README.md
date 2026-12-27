@@ -2,7 +2,7 @@
 
 Lumina 是一门实验性的静态类型编程语言，配套自研编译器、解释器和原生构建工具链。编译器完全使用 Rust 实现，源码见 [`docs/设计文档.md`](docs/设计文档.md)。
 
-> 当前版本：`0.1.2` · 许可证：[Apache-2.0](LICENSE) · 目标平台：Windows x86_64（`build` 子命令），`check` / `run` 跨平台可用。
+> 当前版本：`alpha-v0.2.1` · 许可证：[Apache-2.0](LICENSE) · 目标平台：Windows x86_64（`build` 子命令），`check` / `run` 跨平台可用。
 
 ## 当前状态
 
@@ -19,7 +19,8 @@ lumina build example.lu --output build # → Example.exe + Example.dll + luminar
 - **现代类型系统**：类、接口、泛型（含 `where` 约束）、枚举、struct、可空类型（`int?`）、属性、运算符重载、方法重载。
 - **表达力强的语法**：模式匹配 `switch`（常量 / 类型 / `null` / 守卫 / `or` 模式）、`for-in`、lambda、方法引用、委托、`is` / `as`、插值字符串、逐字字符串、多行字符串。
 - **异常处理**：`try` / `catch` / `finally` / `throw`，以及 `assert if (...)`。
-- **元编程与互操作**：文档注释、注解（`@construct`、`@test`、`@import`、`@marshal`、`@implicit`）、`typeof` / `sizeof` / `nameof`、FFI。
+- **元编程与互操作**：文档注释、注解（`@construct`、`@test`、`@import`、`@marshal`、`@implicit`）、`typeof` / `sizeof` / `nameof`、FFI（`extern fn` + `libffi`）、.NET CLR 调用（`DotNet.` / `DotNet::` 前缀）。
+- **托管执行**：单代标记-清除 GC（`Gc<T>` / `GC.Collect`）、多线程（`Thread.Start` / `Join` / `Sleep` / `CurrentId`）、`.mproj` 项目文件（多源文件、项目引用、原生资源）。
 - **完整工具链**：词法 → 解析 → 语义分析 → LIR 降级与验证 → 解释执行 或 原生打包，各阶段独立成 crate。
 - **原生产物**：`lumina build` 生成三文件应用（EXE 引导程序 + 托管 DLL + 运行时 DLL），EXE 带版本 / 图标 / 公司等 Windows 资源。
 
@@ -127,6 +128,8 @@ cargo run -p lumina-cli -- build tests/hello/hello.lu --output tests/hello/out
     <AssemblyName>HelloApp</AssemblyName>
     <Sources>src</Sources>
     <SingleFile>false</SingleFile>
+    <EnableDotNet>false</EnableDotNet>
+    <TargetFramework>net8.0</TargetFramework>
   </PropertyGroup>
   <PropertyGroup>
     <ExecutableIcon>assets/app.ico</ExecutableIcon>
@@ -136,18 +139,34 @@ cargo run -p lumina-cli -- build tests/hello/hello.lu --output tests/hello/out
     <ExecutableDescription>Test application</ExecutableDescription>
     <ExecutableCopyright>Copyright 2026</ExecutableCopyright>
   </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../OtherLib/OtherLib.mproj" />
+  </ItemGroup>
 </Project>
 ```
 
 `Executable*` 的内容写入 EXE 的 `VS_VERSIONINFO` 资源，其中还包含编译器信息（`CompilerName`、`CompilerVersion`、`TargetFramework`）。
+`<PackageReference>`（版本化包引用）暂不支持，会报 `LUM0709`。
 旧版 `lumina.toml` 仍可作为单文件模式的元数据回退格式。
+
+### .NET CLR 互操作（预览）
+
+设置 `<EnableDotNet>true</EnableDotNet>` 后可用 `DotNet.` / `DotNet::` 前缀调用 .NET 方法（当前仅支持 void 返回，非 void 返回报 `LUM0711`）：
+
+```lumina
+DotNet.System.Console.WriteLine("Hello from .NET");
+DotNet::System.Console.WriteLine("Hello from .NET"); // 等价
+```
+
+`lumina build` 会生成 `runtime_config.json` 及 C# `UnmanagedCallersOnly` 桥接 `LuminaClrBridge.dll`（需本机安装 .NET SDK 与 .NET 8+ 运行时）。参见 [`tests/clr_hello`](tests/clr_hello)。
 
 ## 示例程序
 
 | 源文件 | 说明 |
 |---|---|
 | [`example.lu`](example.lu) | 语言特性全览（约 700 行） |
-| [`tests/hello/hello.lu`](tests/hello/hello.lu) | 最小 Hello World，含原生构建配置 |
+| [`tests/hello/hello.lu`](tests/hello/hello.lu) | 最小 Hello World，含 `.mproj` 原生构建配置 |
+| [`tests/clr_hello/src/Main.lu`](tests/clr_hello/src/Main.lu) | .NET CLR 互操作 PoC（`Hello from .NET`） |
 | [`tests/guess/guess.lu`](tests/guess/guess.lu) | 交互式猜数字游戏（随机数 + 用户输入 + 范围选择） |
 | [`tests/todo.lu`](tests/todo.lu) | 命令行待办事项 |
 | [`tests/word_count.lu`](tests/word_count.lu) | 文本统计 |
@@ -173,7 +192,8 @@ cargo run -p lumina-cli -- build tests/guess/guess.lu --output tests/guess/out
 
 ## IDE 支持
 
-- **VSCode 插件**：`editors/vscode/` —— 语法高亮 + LSP 客户端
+- **VSCode 插件**（v0.2.1）：`editors/vscode/` —— `.lu` 语法高亮（含 `DotNet.` / `::`）、`.mproj` XML 高亮与片段、LSP 客户端
+- **Visual Studio 插件**（v0.0.1）：`editors/visualstudio/` —— `.lu` TextMate 语法高亮、`.mproj` XML 编辑器、LSP 客户端
 - **LSP 服务器**：`lumina-lsp` —— hover（类型 / 签名 / 标准库 `/// *docs`）、goto definition（用户类型）、文档大纲
 
 插件默认从 `PATH` 查找 `lumina-lsp`；也可以把发行包里的 `dist/` 加入 `PATH`，或在设置中
@@ -181,7 +201,7 @@ cargo run -p lumina-cli -- build tests/guess/guess.lu --output tests/guess/out
 
 ## 发行包
 
-`lumina-alpha-v0.2.0-windows-x64.zip` 包含：
+`lumina-alpha-v0.2.1-windows-x64.zip` 包含：
 
 | 文件 | 说明 |
 |---|---|
