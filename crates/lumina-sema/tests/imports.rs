@@ -16,16 +16,32 @@ fn dummy_span() -> Span {
 }
 
 fn injector(table: &mut SymbolTable, _sm: &mut SourceMap, _diags: &mut Vec<Diagnostic>) {
-    for (name, generics) in [("List", vec!["T"]), ("Map", vec!["K", "V"])] {
+    let entries: [(&str, &str, Vec<&str>, &str); 3] = [
+        ("List", "Lumina.Generic.List", vec!["T"], "Lumina.Generic"),
+        (
+            "Map",
+            "Lumina.Generic.Map",
+            vec!["K", "V"],
+            "Lumina.Generic",
+        ),
+        ("File", "IO.File", Vec::new(), "IO"),
+    ];
+    for (name, full_name, generics, namespace) in entries {
         let id = TypeId(table.types.len() as u32);
         table.types.push(TypeInfo {
             id,
             name: Ident::new(name, dummy_span()),
-            full_name: format!("Lumina.Generic.{name}"),
+            full_name: full_name.to_owned(),
             kind: TypeKind::Class,
-            parent_ns: vec![Ident::new("Lumina", dummy_span()), Ident::new("Generic", dummy_span())],
+            parent_ns: namespace
+                .split('.')
+                .map(|part| Ident::new(part, dummy_span()))
+                .collect(),
             visibility: Visibility::Public,
-            generics: generics.iter().map(|g| Ident::new(*g, dummy_span())).collect(),
+            generics: generics
+                .iter()
+                .map(|param| Ident::new(*param, dummy_span()))
+                .collect(),
             extends: Vec::new(),
             members: MemberTable::default(),
             doc: None,
@@ -35,7 +51,7 @@ fn injector(table: &mut SymbolTable, _sm: &mut SourceMap, _diags: &mut Vec<Diagn
         });
         table
             .name_to_ty
-            .insert(format!("Lumina.Generic.{name}"), SemTy::Class(id));
+            .insert(full_name.to_owned(), SemTy::Class(id));
     }
 }
 
@@ -94,4 +110,43 @@ fn test_import_dictionary_alias() {
 fn test_import_unrelated_shortname() {
     let result = analyze_source("import Foo; class C {}");
     assert!(!result.table.name_to_ty.contains_key("Foo"));
+}
+
+#[test]
+fn test_var_undefined_type_in_body() {
+    let result = analyze_source("class P { static fn F() { var Zzz<int> l; } }");
+    assert!(
+        result.diags.iter().any(|d| d.code == "LUM0501"),
+        "expected LUM0501 for `var Zzz<int> l;` inside a body, got {:?}",
+        result.diags.iter().map(|d| d.code).collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn test_expr_undefined_type_in_body() {
+    let result = analyze_source("class P { static fn F() { File.Exists(\"a\"); } }");
+    assert!(
+        result.diags.iter().any(|d| d.code == "LUM0501"),
+        "expected LUM0501 for `File.Exists` without `import IO;`, got {:?}",
+        result.diags.iter().map(|d| d.code).collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn test_var_defined_type_in_body() {
+    let result = analyze_source("class P { static fn F() { var Array<int> a = []; } }");
+    assert!(
+        result.diags.iter().all(|d| d.code != "LUM0501"),
+        "`Array<int>` is builtin and must resolve"
+    );
+}
+
+#[test]
+fn test_import_gates_types() {
+    let result = analyze_source("import IO; class P { static fn F() { File.Exists(\"a\"); } }");
+    assert!(
+        result.diags.iter().all(|d| d.code != "LUM0501"),
+        "`File` must resolve after `import IO;`, got {:?}",
+        result.diags.iter().map(|d| d.code).collect::<Vec<_>>()
+    );
 }

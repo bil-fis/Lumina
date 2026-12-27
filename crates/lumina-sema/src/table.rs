@@ -134,6 +134,10 @@ fn builtin_aliases() -> Vec<(&'static str, SemTy)> {
         ("array", SemTy::Array(Box::new(SemTy::Error))),
         ("Range", SemTy::Range),
         ("range", SemTy::Range),
+        // `Delegate` is the documented base of delegate values; the runtime
+        // stores them as `Value::Delegate`, so it has no symbol-table type and
+        // stays loosely typed instead of being reported as undefined.
+        ("Delegate", SemTy::Error),
     ]
 }
 

@@ -334,7 +334,7 @@ fn check_method_body(
         && matches!(&method.name, MethodName::Named(name) if name.name == type_name.name);
     fn_ctx.scopes.push();
     for param in &method.params {
-        let ty = fn_ctx.resolve_ty(&param.ty);
+        let ty = fn_ctx.resolve_ty_quiet(&param.ty);
         fn_ctx.scopes.insert(param.name.name.clone(), ty);
     }
     if let Some(body) = &method.body {
@@ -443,8 +443,69 @@ impl<'a> FnCtx<'a> {
             current_ns: &self.ns,
             current_generics: &self.generics,
         };
+        resolve_type_ref(ty, &ctx, self.table, self.diags)
+    }
+
+    /// Resolves a type reference without emitting diagnostics.
+    ///
+    /// Used for type positions that `collect_members` already resolved, so
+    /// reporting here would duplicate the `LUM0501` warning.
+    fn resolve_ty_quiet(&mut self, ty: &TypeRef) -> SemTy {
+        let ctx = ResolveCtx {
+            current_ns: &self.ns,
+            current_generics: &self.generics,
+        };
         let mut ignored = Vec::new();
         resolve_type_ref(ty, &ctx, self.table, &mut ignored)
+    }
+
+    /// Reports `LUM0501` when the qualifier of a qualified path does not name a
+    /// type (e.g. `File.Exists(...)` without `import IO;`).
+    ///
+    /// Locals and generic parameters shadow type names, and lowercase
+    /// qualifiers are not types, so both are skipped.
+    fn report_undefined_qualifier(&mut self, segments: &[Ident]) {
+        let Some(first) = segments.first() else {
+            return;
+        };
+        if self.scopes.lookup(&first.name).is_some() {
+            return;
+        }
+        if self.generics.iter().any(|param| param.name == first.name) {
+            return;
+        }
+        if !first
+            .name
+            .chars()
+            .next()
+            .is_some_and(|ch| ch.is_ascii_uppercase())
+        {
+            return;
+        }
+        let name = segments
+            .iter()
+            .map(|segment| segment.name.as_str())
+            .collect::<Vec<_>>()
+            .join(".");
+        let end = segments
+            .last()
+            .map(|segment| segment.span.end)
+            .unwrap_or(first.span.end);
+        let span = Span {
+            file: first.span.file,
+            start: first.span.start,
+            end,
+        };
+        let message = format!("undefined type `{name}`");
+        self.diags.push(Diagnostic {
+            code: "LUM0501",
+            severity: Severity::Warning,
+            message: message.clone(),
+            span,
+            labels: vec![Label { span, message }],
+            notes: Vec::new(),
+            suggestions: Vec::new(),
+        });
     }
 
     fn error(&mut self, code: &'static str, message: impl Into<String>, span: Span) {
@@ -929,12 +990,20 @@ impl<'a> FnCtx<'a> {
                 if !member.is_error() {
                     return member;
                 }
+                // A member whose declared type could not be resolved (for
+                // example an untyped `const`) is not an undefined type.
+                if self.class_member_exists(id, name) {
+                    return SemTy::Error;
+                }
             }
             if name
                 .chars()
                 .next()
                 .is_some_and(|ch| ch.is_ascii_uppercase())
             {
+                // Type names used as qualifiers (`File.Exists`) reach this
+                // branch through `Expr::Member`; an undeclared one is `LUM0501`.
+                self.report_undefined_qualifier(&segments[..1]);
                 return SemTy::Error;
             }
             self.error(
@@ -959,6 +1028,7 @@ impl<'a> FnCtx<'a> {
                 .collect::<Vec<_>>()
                 .join(".");
             let Some(ty) = self.table.name_to_ty.get(&type_name).cloned() else {
+                self.report_undefined_qualifier(&segments[..segments.len() - 1]);
                 return SemTy::Error;
             };
             let Some(id) = type_id_of(&ty) else {
@@ -985,6 +1055,23 @@ impl<'a> FnCtx<'a> {
             return self.lookup_member(id, member_name, value.span);
         }
         SemTy::Error
+    }
+
+    /// Returns true when `id` declares a member named `name`, regardless of
+    /// whether its declared type could be resolved.
+    fn class_member_exists(&self, id: TypeId, name: &str) -> bool {
+        let Some(info) = self.table.types.get(id.0 as usize) else {
+            return false;
+        };
+        info.members.consts.contains_key(name)
+            || info.members.fields.contains_key(name)
+            || info.members.properties.contains_key(name)
+            || info
+                .members
+                .methods
+                .values()
+                .flatten()
+                .any(|method| method_name_matches(method, name))
     }
 
     fn lookup_member(&mut self, id: TypeId, name: &str, span: Span) -> SemTy {
@@ -1462,6 +1549,9 @@ impl<'a> FnCtx<'a> {
                     .collect::<Vec<_>>()
                     .join(".");
                 let Some(ty) = self.table.name_to_ty.get(&type_name).cloned() else {
+                    self.report_undefined_qualifier(
+                        &path.path.segments[..path.path.segments.len() - 1],
+                    );
                     return SemTy::Error;
                 };
                 let Some(id) = type_id_of(&ty) else {
@@ -1482,10 +1572,8 @@ impl<'a> FnCtx<'a> {
                     if let Some((flat_index, ret)) =
                         self.generic_constraint_method(param_name, &member.name.name)
                     {
-                        self.resolved_calls.insert(
-                            value.span,
-                            MethodHandle { flat_index },
-                        );
+                        self.resolved_calls
+                            .insert(value.span, MethodHandle { flat_index });
                         return ret;
                     }
                     return SemTy::Error;
@@ -1512,7 +1600,9 @@ impl<'a> FnCtx<'a> {
                 } else if obj_ty == SemTy::Object {
                     // Methods on System.Object (e.g. GetType) are callable on any
                     // Object-typed value.
-                    if let Some(SemTy::Class(object_id)) = self.table.name_to_ty.get("Object").cloned() {
+                    if let Some(SemTy::Class(object_id)) =
+                        self.table.name_to_ty.get("Object").cloned()
+                    {
                         self.call_method(object_id, &member.name.name, &args, value.span)
                     } else {
                         SemTy::Error
