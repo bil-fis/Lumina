@@ -66,6 +66,9 @@ mod windows_impl {
         ) -> i32;
         fn CloseHandle(h: *mut u8) -> i32;
         fn GetCommandLineW() -> *const u16;
+        fn GetFileAttributesW(path: *const u16) -> u32;
+        fn GetEnvironmentVariableW(name: *const u16, buf: *mut u16, size: u32) -> u32;
+        fn GetSystemDirectoryW(buf: *mut u16, size: u32) -> u32;
         fn ExitProcess(code: u32) -> !;
     }
 
@@ -125,16 +128,11 @@ mod windows_impl {
             app_dll_name_len += 1;
         }
 
-        // Derive luminart.dll path (same directory as the EXE).
-        let mut dll_path = *exe_path;
-        let slash = exe_path[..n]
-            .iter()
-            .rposition(|unit| *unit == b'\\' as u16 || *unit == b'/' as u16)
-            .unwrap_or(0);
-        let name: &[u8] = b"luminart.dll\0";
-        for (index, byte) in name.iter().enumerate() {
-            dll_path[slash + 1 + index] = *byte as u16;
-        }
+        // Locate the runtime DLL: next to the EXE, then `LUMINA_ROOT`, then the
+        // system directory. Exit code 7 means it was not found anywhere.
+        let Some(dll_path) = find_luminart_dll(exe_path, n) else {
+            ExitProcess(7);
+        };
 
         let runtime = LoadLibraryW(dll_path.as_ptr());
         if runtime.is_null() {
@@ -204,6 +202,82 @@ mod windows_impl {
     ) -> i32 {
         eprintln!("luminabase: built without the static runtime");
         1
+    }
+
+    /// Windows `GetFileAttributesW` result for a missing path.
+    const INVALID_FILE_ATTRIBUTES: u32 = u32::MAX;
+
+    /// Windows `FILE_ATTRIBUTE_DIRECTORY`.
+    const FILE_ATTRIBUTE_DIRECTORY: u32 = 0x10;
+
+    /// Returns whether `path` names an existing file.
+    unsafe fn is_file(path: *const u16) -> bool {
+        let attributes = GetFileAttributesW(path);
+        attributes != INVALID_FILE_ATTRIBUTES && attributes & FILE_ATTRIBUTE_DIRECTORY == 0
+    }
+
+    /// Joins `dir` and `name` into a NUL-terminated UTF-16 path.
+    fn join_path(dir: &[u16], name: &str) -> Option<[u16; 512]> {
+        let mut path = [0u16; 512];
+        let mut at = 0;
+        for unit in dir {
+            if *unit == 0 || at + 2 >= path.len() {
+                break;
+            }
+            path[at] = *unit;
+            at += 1;
+        }
+        if at > 0 && path[at - 1] != b'\\' as u16 && path[at - 1] != b'/' as u16 {
+            path[at] = b'\\' as u16;
+            at += 1;
+        }
+        for byte in name.bytes() {
+            if at + 1 >= path.len() {
+                return None;
+            }
+            path[at] = byte as u16;
+            at += 1;
+        }
+        path[at] = 0;
+        Some(path)
+    }
+
+    /// Finds `luminart.dll`: EXE directory, `LUMINA_ROOT`, system directory.
+    unsafe fn find_luminart_dll(exe_path: &[u16; 512], n: usize) -> Option<[u16; 512]> {
+        let slash = exe_path[..n]
+            .iter()
+            .rposition(|unit| *unit == b'\\' as u16 || *unit == b'/' as u16)
+            .unwrap_or(0);
+        if let Some(candidate) = join_path(&exe_path[..slash], "luminart.dll") {
+            if is_file(candidate.as_ptr()) {
+                return Some(candidate);
+            }
+        }
+
+        let mut variable = [0u16; 16];
+        for (index, byte) in b"LUMINA_ROOT\0".iter().enumerate() {
+            variable[index] = *byte as u16;
+        }
+        let mut root = [0u16; 512];
+        let len = GetEnvironmentVariableW(variable.as_ptr(), root.as_mut_ptr(), root.len() as u32);
+        if len > 0 && (len as usize) < root.len() {
+            if let Some(candidate) = join_path(&root[..len as usize], "luminart.dll") {
+                if is_file(candidate.as_ptr()) {
+                    return Some(candidate);
+                }
+            }
+        }
+
+        let mut system = [0u16; 512];
+        let len = GetSystemDirectoryW(system.as_mut_ptr(), system.len() as u32);
+        if len > 0 && (len as usize) < system.len() {
+            if let Some(candidate) = join_path(&system[..len as usize], "luminart.dll") {
+                if is_file(candidate.as_ptr()) {
+                    return Some(candidate);
+                }
+            }
+        }
+        None
     }
 
     /// Reads a whole file.

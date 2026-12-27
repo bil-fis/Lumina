@@ -210,6 +210,57 @@ fn test_build_exe_without_dll() {
 }
 
 #[test]
+#[cfg(target_os = "windows")]
+fn test_runtime_found_via_lumina_root() {
+    let _guard = BUILD_LOCK.lock().unwrap();
+    let output = ensure_built();
+    let app_dir = repo_path("tests/hello/no-runtime");
+    let root_dir = repo_path("tests/hello/runtime-root");
+    for dir in [&app_dir, &root_dir] {
+        let _ = std::fs::remove_dir_all(dir);
+        std::fs::create_dir_all(dir).unwrap();
+    }
+    std::fs::copy(output.join("HelloApp.exe"), app_dir.join("HelloApp.exe")).unwrap();
+    std::fs::copy(output.join("HelloApp.dll"), app_dir.join("HelloApp.dll")).unwrap();
+    std::fs::copy(output.join("luminart.dll"), root_dir.join("luminart.dll")).unwrap();
+
+    let result = Command::new(app_dir.join("HelloApp.exe"))
+        .env("LUMINA_ROOT", &root_dir)
+        .output()
+        .expect("launch HelloApp.exe");
+    let _ = std::fs::remove_dir_all(&app_dir);
+    let _ = std::fs::remove_dir_all(&root_dir);
+    assert_eq!(
+        result.status.code(),
+        Some(0),
+        "stderr: {}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+}
+
+#[test]
+#[cfg(target_os = "windows")]
+fn test_runtime_missing_exits_seven() {
+    let _guard = BUILD_LOCK.lock().unwrap();
+    let output = ensure_built();
+    let app_dir = repo_path("tests/hello/no-runtime-anywhere");
+    let _ = std::fs::remove_dir_all(&app_dir);
+    std::fs::create_dir_all(&app_dir).unwrap();
+    std::fs::copy(output.join("HelloApp.exe"), app_dir.join("HelloApp.exe")).unwrap();
+    std::fs::copy(output.join("HelloApp.dll"), app_dir.join("HelloApp.dll")).unwrap();
+    let result = Command::new(app_dir.join("HelloApp.exe"))
+        .env_remove("LUMINA_ROOT")
+        .output()
+        .expect("launch HelloApp.exe");
+    let _ = std::fs::remove_dir_all(&app_dir);
+    assert_eq!(
+        result.status.code(),
+        Some(7),
+        "missing runtime should exit 7"
+    );
+}
+
+#[test]
 fn test_build_with_version_info() {
     let _guard = BUILD_LOCK.lock().unwrap();
     let output = ensure_built();
