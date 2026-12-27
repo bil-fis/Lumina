@@ -5,6 +5,7 @@ namespace System;
 /// *docs
 /// Boolean value. `bool` is an alias of `Boolean`.
 /// docs*
+@LuminaStd
 public class Boolean {
 
     /// *docs

@@ -5,6 +5,7 @@ namespace System;
 /// *docs
 /// Thrown when an integer division or modulo by zero occurs.
 /// docs*
+@LuminaStd
 public class DivideByZeroException extends Exception {
 
     /// *docs

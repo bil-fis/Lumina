@@ -371,6 +371,23 @@ fn test_run_semantic_error() {
 }
 
 #[test]
+fn test_cli_run_lumina_std_warning() {
+    let path = temp_path("lumina_std");
+    fs::write(
+        &path,
+        "@LuminaStd\nclass Foo {}\nclass P { static fn Main() -> int { return 0; } }",
+    )
+    .unwrap();
+
+    let output = lumina().arg("run").arg(&path).output().unwrap();
+    let _ = fs::remove_file(&path);
+
+    let stderr = output_text(&output.stderr);
+    assert_eq!(output.status.code(), Some(0), "stderr: {stderr}");
+    assert!(stderr.contains("LUM0705"), "stderr: {stderr}");
+}
+
+#[test]
 fn test_run_missing_main() {
     let path = temp_path("no_main");
     fs::write(&path, "class C { static fn F() -> int { return 0; } }").unwrap();

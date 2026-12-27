@@ -6,6 +6,7 @@ namespace Lumina.Generic;
 /// Last-in, first-out stack.
 /// param[T]: element type
 /// docs*
+@LuminaStd
 public class Stack<T> {
 
     /// *docs

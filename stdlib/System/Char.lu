@@ -5,6 +5,7 @@ namespace System;
 /// *docs
 /// A single character. `char` is an alias of `Char`.
 /// docs*
+@LuminaStd
 public class Char {
 
     /// *docs

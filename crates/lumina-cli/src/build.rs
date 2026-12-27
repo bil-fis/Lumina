@@ -18,6 +18,15 @@ fn has_errors(diags: &[Diagnostic]) -> bool {
     diags.iter().any(|diagnostic| diagnostic.severity == Severity::Error)
 }
 
+fn print_warnings(diags: &[Diagnostic], sm: &SourceMap) {
+    for diagnostic in diags {
+        if diagnostic.severity == Severity::Warning {
+            eprintln!("{}", render(diagnostic, sm));
+            eprintln!();
+        }
+    }
+}
+
 /// Computes the assembly name by priority: `[assembly]` name, `[package]` name,
 /// last segment of the top-level namespace, then the source file stem.
 fn compute_assembly_name(file: &Path, config: &lumina_codegen::AssemblyConfig) -> String {
@@ -81,6 +90,8 @@ fn compile_file(file: &Path) -> Result<lumina_lir::Program, i32> {
         print_diags(&diags, &sm);
         return Err(1);
     }
+    // Warnings such as `LUM0705` are reported without blocking the build.
+    print_warnings(&diags, &sm);
     let (program, lower_diags) = lumina_lowering::lower_program(
         &ast,
         &analyzed.table,

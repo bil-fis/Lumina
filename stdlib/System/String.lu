@@ -5,6 +5,7 @@ namespace System;
 /// *docs
 /// Immutable text value. `string` is an alias of `String`.
 /// docs*
+@LuminaStd
 public class String {
 
     /// *docs

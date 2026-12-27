@@ -5,6 +5,7 @@ namespace System;
 /// *docs
 /// Pseudo-random number generator.
 /// docs*
+@LuminaStd
 public class Random {
 
     /// *docs

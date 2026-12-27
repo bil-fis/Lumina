@@ -5,6 +5,7 @@ namespace System;
 /// *docs
 /// A point in time.
 /// docs*
+@LuminaStd
 public class DateTime {
 
     /// *docs

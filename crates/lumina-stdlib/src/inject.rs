@@ -38,16 +38,18 @@ const IMPORT_GATED_SHORT_NAMES: &[&str] = &[
 pub fn inject_builtins(table: &mut SymbolTable, sm: &mut SourceMap, diags: &mut Vec<Diagnostic>) {
     let mut files: Vec<AstFile> = Vec::with_capacity(STDLIB_FILES.len());
     for &(path, source) in STDLIB_FILES {
-        let fid = match sm.find_by_name(path) {
-            Some(fid) => fid,
-            None => sm.add(path, source),
-        };
         let pre = match Preprocessor::run(source, &[]) {
             Ok(pre) => pre,
             Err(errors) => {
                 diags.extend(errors);
                 continue;
             }
+        };
+        // The preprocessed text is what the spans refer to, so it is the text
+        // stored in the source map (the raw source may still contain `\r`).
+        let fid = match sm.find_by_name(path) {
+            Some(fid) => fid,
+            None => sm.add(path, &pre.text),
         };
         let mut lexer = Lexer::new(&pre.text, fid);
         let (tokens, lex_diags) = lexer.tokenize();
@@ -58,12 +60,13 @@ pub fn inject_builtins(table: &mut SymbolTable, sm: &mut SourceMap, diags: &mut 
     }
 
     // Two passes over all files, so a declaration may refer to a type that is
-    // declared in a different (also later) file.
+    // declared in a different (also later) file. The embedded declarations are
+    // all annotated `@LuminaStd`, so they must not be skipped here.
     for file in &files {
-        collect_type_names(file, table, diags);
+        collect_type_names(file, table, diags, false);
     }
     for file in &files {
-        collect_members(file, table, diags);
+        collect_members(file, table, diags, false);
     }
 
     hide_import_gated_short_names(table);

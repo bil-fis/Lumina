@@ -5,6 +5,7 @@ namespace System;
 /// *docs
 /// Thrown when an assertion fails.
 /// docs*
+@LuminaStd
 public class AssertionError extends Exception {
 
     /// *docs

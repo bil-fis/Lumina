@@ -230,6 +230,9 @@ fn analyze_document(name: &str, text: &str) -> DocumentAnalysis {
                 .diags
                 .iter()
                 .filter(|diagnostic| diagnostic.span.file == fid)
+                // `@LuminaStd` is how the stdlib sources are written; opening
+                // one of them in the editor must not raise a warning.
+                .filter(|diagnostic| diagnostic.code != "LUM0705")
                 .cloned(),
         );
         Some(analyzed)
@@ -918,6 +921,113 @@ class P { static fn Main() -> int { var Rect r = new Rect(); return r.Area(); } 
         );
         assert_eq!(definition, None);
         let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    fn stdlib_source(path: &str) -> &'static str {
+        lumina_stdlib::STDLIB_FILES
+            .iter()
+            .find(|(name, _)| *name == path)
+            .map(|(_, source)| *source)
+            .unwrap_or_else(|| panic!("missing stdlib file {path}"))
+    }
+
+    /// Opening a standard-library source must neither repeat its declarations
+    /// (the injector already registered them) nor warn about `@LuminaStd`.
+    fn assert_no_stdlib_diagnostics(path: &str) {
+        let analyzed = analyze_document(path, stdlib_source(path));
+
+        assert!(
+            analyzed.cache.analysis.is_some(),
+            "{path} should analyze cleanly"
+        );
+        let codes: Vec<String> = analyzed
+            .diagnostics
+            .iter()
+            .filter_map(|diagnostic| match &diagnostic.code {
+                Some(NumberOrString::String(code)) => Some(code.clone()),
+                _ => None,
+            })
+            .collect();
+        assert!(
+            !codes.contains(&"LUM0503".to_owned()),
+            "{path}: duplicate declaration: {codes:?}"
+        );
+        assert!(
+            !codes.contains(&"LUM0705".to_owned()),
+            "{path}: `@LuminaStd` warning must be filtered: {codes:?}"
+        );
+    }
+
+    #[test]
+    fn test_open_stdlib_json_no_duplicate() {
+        assert_no_stdlib_diagnostics("stdlib/Json.lu");
+    }
+
+    #[test]
+    fn test_open_stdlib_console_no_duplicate() {
+        assert_no_stdlib_diagnostics("stdlib/System/Console.lu");
+    }
+
+    #[test]
+    fn test_open_stdlib_string_no_duplicate() {
+        assert_no_stdlib_diagnostics("stdlib/System/String.lu");
+    }
+
+    #[test]
+    fn test_open_stdlib_list_no_duplicate() {
+        assert_no_stdlib_diagnostics("stdlib/Lumina/Generic/List.lu");
+    }
+
+    #[test]
+    fn test_hover_stdlib_json_parse() {
+        let source = "class P { static fn Main() -> int { Json.Parse(\"{}\"); return 0; } }";
+        let analyzed = analyze_document("test.lu", source);
+        let ast = analyzed.cache.ast.as_ref().unwrap();
+        let analysis = analyzed.cache.analysis.as_ref().unwrap();
+        let offset = source.find("Parse").unwrap() as u32 + 2;
+
+        let hover = crate::navigation::hover_at(ast, analysis, &analyzed.cache.sm, offset).unwrap();
+        let text = hover_text(hover);
+
+        assert!(
+            text.contains("fn Parse(s: string) -> object"),
+            "hover: {text}"
+        );
+        assert!(text.contains("Parses a JSON document."), "hover: {text}");
+    }
+
+    #[test]
+    fn test_definition_stdlib_json_parse() {
+        let source = "class P { static fn Main() -> int { Json.Parse(\"{}\"); return 0; } }";
+        let analyzed = analyze_document("test.lu", source);
+        let analysis = analyzed.cache.analysis.as_ref().unwrap();
+        let offset = source.find("Parse").unwrap() as u32 + 2;
+
+        let span = crate::navigation::definition_at(analysis, &analyzed.cache.sm, offset)
+            .expect("Json.Parse resolves to the stdlib declaration");
+        assert_eq!(analyzed.cache.sm.file(span.file).name, "stdlib/Json.lu");
+
+        let document = Url::parse("file:///test.lu").unwrap();
+        let location = span_to_location(span, &analyzed.cache.sm, &document).unwrap();
+        assert_eq!(location.uri.as_str(), "lumina-stdlib:///Json.lu");
+    }
+
+    #[test]
+    fn test_user_file_lumina_std_warning_filtered() {
+        let analyzed = analyze_document(
+            "test.lu",
+            "@LuminaStd\nclass Foo {}\nclass P { static fn Main() -> int { return 0; } }",
+        );
+
+        assert!(analyzed.cache.analysis.is_some());
+        assert!(
+            analyzed
+                .diagnostics
+                .iter()
+                .all(|diagnostic| diagnostic.code
+                    != Some(NumberOrString::String("LUM0705".to_owned()))),
+            "LSP must not surface `@LuminaStd` warnings"
+        );
     }
 
     fn write_files(name: &str, files: &[(&str, &str)]) -> std::path::PathBuf {

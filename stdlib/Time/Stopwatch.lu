@@ -5,6 +5,7 @@ namespace Time;
 /// *docs
 /// Measures elapsed wall-clock time.
 /// docs*
+@LuminaStd
 public class Stopwatch {
 
     /// *docs

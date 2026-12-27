@@ -5,6 +5,7 @@ namespace IO;
 /// *docs
 /// File system operations.
 /// docs*
+@LuminaStd
 public class File {
 
     /// *docs

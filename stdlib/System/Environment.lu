@@ -5,6 +5,7 @@ namespace System;
 /// *docs
 /// Process arguments and platform information.
 /// docs*
+@LuminaStd
 public class Environment {
 
     /// *docs

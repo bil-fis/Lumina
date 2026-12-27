@@ -3,6 +3,7 @@
 /// *docs
 /// String utility functions.
 /// docs*
+@LuminaStd
 public class Text {
 
     /// *docs

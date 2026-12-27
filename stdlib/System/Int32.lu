@@ -5,6 +5,7 @@ namespace System;
 /// *docs
 /// 32-bit signed integer. `int` is an alias of `Int32`.
 /// docs*
+@LuminaStd
 public class Int32 {
 
     /// *docs

@@ -5,6 +5,7 @@ namespace System;
 /// *docs
 /// Thrown for Lumina-specific runtime failures.
 /// docs*
+@LuminaStd
 public class LuminaException extends Exception {
 
     /// *docs

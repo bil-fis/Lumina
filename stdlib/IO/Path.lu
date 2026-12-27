@@ -5,6 +5,7 @@ namespace IO;
 /// *docs
 /// Path string manipulation.
 /// docs*
+@LuminaStd
 public class Path {
 
     /// *docs

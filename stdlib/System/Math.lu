@@ -5,6 +5,7 @@ namespace System;
 /// *docs
 /// Mathematical constants and functions.
 /// docs*
+@LuminaStd
 public class Math {
 
     /// *docs

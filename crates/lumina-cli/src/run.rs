@@ -25,6 +25,15 @@ fn has_errors(diags: &[Diagnostic]) -> bool {
         .any(|diagnostic| diagnostic.severity == Severity::Error)
 }
 
+fn print_warnings(diags: &[Diagnostic], sm: &SourceMap) {
+    for diagnostic in diags {
+        if diagnostic.severity == Severity::Warning {
+            eprintln!("{}", render(diagnostic, sm));
+            eprintln!();
+        }
+    }
+}
+
 /// Formats a thrown value for the uncaught-exception diagnostic.
 fn format_exception_value(value: &Value) -> String {
     match value {
@@ -76,6 +85,8 @@ pub fn run_file(file: &Path, tier: Tier, program_args: &[String]) -> i32 {
         print_diags(&diags, &sm);
         return 1;
     }
+    // Warnings such as `LUM0705` are reported without blocking execution.
+    print_warnings(&diags, &sm);
 
     let (program, lower_diags) = lumina_lowering::lower_program(
         &ast,

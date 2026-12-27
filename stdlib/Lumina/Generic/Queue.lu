@@ -6,6 +6,7 @@ namespace Lumina.Generic;
 /// First-in, first-out queue.
 /// param[T]: element type
 /// docs*
+@LuminaStd
 public class Queue<T> {
 
     /// *docs

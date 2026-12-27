@@ -5,6 +5,7 @@ namespace System;
 /// *docs
 /// 64-bit floating-point value. `double` is an alias of `Float64`.
 /// docs*
+@LuminaStd
 public class Float64 {
 
     /// *docs

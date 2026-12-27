@@ -5,6 +5,7 @@ namespace System;
 /// *docs
 /// A span of time.
 /// docs*
+@LuminaStd
 public class TimeSpan {
 
     /// *docs

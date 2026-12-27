@@ -3,6 +3,7 @@
 /// *docs
 /// Clock utilities.
 /// docs*
+@LuminaStd
 public class Time {
 
     /// *docs

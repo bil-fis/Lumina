@@ -112,6 +112,28 @@ fn test_stdlib_files_parse() {
 }
 
 #[test]
+fn test_all_stdlib_files_have_lumina_std() {
+    for (path, source) in STDLIB_FILES {
+        let ast = parse_file(path, source);
+        let namespace: Vec<String> = ast
+            .namespaces
+            .iter()
+            .flat_map(|decl| decl.path.iter().map(|segment| segment.name.clone()))
+            .collect();
+        let mut count = 0;
+        walk_classes(&ast.items, &namespace, &mut |_, class| {
+            count += 1;
+            assert!(
+                lumina_sema::has_lumina_std(&class.annotations),
+                "{path}: `{}` is missing `@LuminaStd`",
+                class.name.name
+            );
+        });
+        assert!(count > 0, "{path} declares no type");
+    }
+}
+
+#[test]
 fn test_stdlib_host_names_resolve() {
     for (name, owner) in declared_hosts() {
         assert!(

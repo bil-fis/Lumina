@@ -5,6 +5,7 @@ namespace IO;
 /// *docs
 /// Directory operations.
 /// docs*
+@LuminaStd
 public class Dir {
 
     /// *docs

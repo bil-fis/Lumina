@@ -5,6 +5,7 @@ namespace System;
 /// *docs
 /// Describes a runtime type.
 /// docs*
+@LuminaStd
 public class Type {
 
     /// *docs

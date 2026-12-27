@@ -3,6 +3,7 @@
 /// *docs
 /// JSON parsing, serialization and field access.
 /// docs*
+@LuminaStd
 public class Json {
 
     /// *docs

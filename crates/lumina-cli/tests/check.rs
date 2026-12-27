@@ -47,6 +47,25 @@ fn test_check_example_lu_dump_ast() {
 }
 
 #[test]
+fn test_cli_check_lumina_std_warning() {
+    let path =
+        std::env::temp_dir().join(format!("lumina_lumina_std_check_{}.lu", std::process::id()));
+    fs::write(
+        &path,
+        "@LuminaStd\nclass Foo {}\nclass P { static fn Main() -> int { return 0; } }",
+    )
+    .unwrap();
+
+    let output = lumina().arg("check").arg(&path).output().unwrap();
+    let _ = fs::remove_file(&path);
+
+    let stderr = output_text(&output.stderr);
+    assert_eq!(output.status.code(), Some(0), "stderr: {stderr}");
+    assert!(stderr.contains("LUM0705"), "stderr: {stderr}");
+    assert!(stderr.contains("1 warning(s) emitted"), "stderr: {stderr}");
+}
+
+#[test]
 fn test_check_syntax_error() {
     let path = std::env::temp_dir().join(format!("lumina_bad_{}.lu", std::process::id()));
     fs::write(&path, "fn broken(").unwrap();

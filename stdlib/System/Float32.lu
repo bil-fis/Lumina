@@ -5,6 +5,7 @@ namespace System;
 /// *docs
 /// 32-bit floating-point value. `float` is an alias of `Float32`.
 /// docs*
+@LuminaStd
 public class Float32 {
 
     /// *docs

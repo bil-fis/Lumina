@@ -198,6 +198,11 @@ pub fn lookup(code: &str) -> Option<&'static str> {
         "LUM0701" => "Code generation failed. The target container could not be produced from the LIR program.",
         "LUM0702" => "Missing entry point. A program must declare `public static fn Main() -> int`.\nExample:\n  public class Program { public static fn Main() -> int { return 0; } }",
         "LUM0703" => "Native build failed. Check that the toolchain files (`luminabase.dll`, `luminart.dll`) are next to `lumina.exe`.",
+        "LUM0705" => "@LuminaStd marks a type as part of the Lumina standard library.\n\n\
+                      Types with `@LuminaStd` are not compiled in user code: they are skipped \
+                      during type collection, so the standard-library declaration stays the only \
+                      one. The annotation is reserved for `stdlib/**/*.lu` files; \
+                      `lumina build --build-std` compiles those sources.",
         _ => return None,
     })
 }
@@ -232,7 +237,7 @@ mod tests {
             "LUM0522", "LUM0530", "LUM0600", "LUM0601", "LUM0602", "LUM0603", "LUM0604",
             "LUM0605", "LUM0606", "LUM0607", "LUM0608", "LUM0609", "LUM0610", "LUM0611",
             "LUM0612", "LUM0613", "LUM0614", "LUM0615", "LUM0616", "LUM0617", "LUM0700",
-            "LUM0701", "LUM0702", "LUM0703",
+            "LUM0701", "LUM0702", "LUM0703", "LUM0705",
         ];
         for code in codes {
             assert!(lookup(code).is_some(), "missing explanation for {code}");

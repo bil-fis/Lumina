@@ -5,6 +5,7 @@ namespace System;
 /// *docs
 /// 64-bit signed integer. `long` is an alias of `Int64`.
 /// docs*
+@LuminaStd
 public class Int64 {
 
     /// *docs

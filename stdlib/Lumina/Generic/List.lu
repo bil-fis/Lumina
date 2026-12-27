@@ -6,6 +6,7 @@ namespace Lumina.Generic;
 /// Dynamically sized list with index access.
 /// param[T]: element type
 /// docs*
+@LuminaStd
 public class List<T> {
 
     /// *docs

@@ -13,14 +13,48 @@ use crate::table::{
 };
 use crate::ty::{SemTy, TypeId};
 
+/// Returns whether `annotations` contains `@LuminaStd`.
+pub fn has_lumina_std(annotations: &[Annotation]) -> bool {
+    annotations.iter().any(|annotation| {
+        annotation
+            .name
+            .segments
+            .last()
+            .is_some_and(|segment| segment.name == "LuminaStd")
+    })
+}
+
 /// Pass 1: registers type names and assigns type identifiers.
-pub fn collect_type_names(file: &SourceFile, table: &mut SymbolTable, diags: &mut Vec<Diagnostic>) {
+///
+/// With `skip_lumina_std`, declarations annotated `@LuminaStd` are ignored, so
+/// user code cannot displace or duplicate the standard-library version.
+pub fn collect_type_names(
+    file: &SourceFile,
+    table: &mut SymbolTable,
+    diags: &mut Vec<Diagnostic>,
+    skip_lumina_std: bool,
+) {
     let file_ns = file_namespaces(file);
-    collect_names_in_items(&file.items, &file_ns, &file_ns, table, diags);
+    collect_names_in_items(
+        &file.items,
+        &file_ns,
+        &file_ns,
+        table,
+        diags,
+        skip_lumina_std,
+    );
 }
 
 /// Pass 2: collects members and resolves their type references.
-pub fn collect_members(file: &SourceFile, table: &mut SymbolTable, diags: &mut Vec<Diagnostic>) {
+///
+/// Declarations annotated `@LuminaStd` are skipped when `skip_lumina_std` is
+/// set, mirroring [`collect_type_names`].
+pub fn collect_members(
+    file: &SourceFile,
+    table: &mut SymbolTable,
+    diags: &mut Vec<Diagnostic>,
+    skip_lumina_std: bool,
+) {
     let file_ns = file_namespaces(file);
     let mut seen = HashSet::new();
     let mut field_counter = 0u32;
@@ -34,6 +68,7 @@ pub fn collect_members(file: &SourceFile, table: &mut SymbolTable, diags: &mut V
         &mut seen,
         &mut field_counter,
         &mut const_exprs,
+        skip_lumina_std,
     );
     evaluate_collected_consts(table, const_exprs);
 }
@@ -197,24 +232,24 @@ fn collect_names_in_items(
     file_ns: &[Ident],
     table: &mut SymbolTable,
     diags: &mut Vec<Diagnostic>,
+    skip_lumina_std: bool,
 ) {
     for item in items {
-        match item {
-            Item::Class(class) => {
-                register_type(TypeDecl::Class(class), current_ns, file_ns, table, diags)
-            }
-            Item::Struct(value) => {
-                register_type(TypeDecl::Struct(value), current_ns, file_ns, table, diags)
-            }
-            Item::Enum(value) => {
-                register_type(TypeDecl::Enum(value), current_ns, file_ns, table, diags)
-            }
+        let decl = match item {
+            Item::Class(class) => TypeDecl::Class(class),
+            Item::Struct(value) => TypeDecl::Struct(value),
+            Item::Enum(value) => TypeDecl::Enum(value),
             Item::Namespace(block) => {
                 let ns = effective_namespace(&block.path, current_ns, file_ns);
-                collect_names_in_items(&block.items, &ns, file_ns, table, diags);
+                collect_names_in_items(&block.items, &ns, file_ns, table, diags, skip_lumina_std);
+                continue;
             }
-            Item::Import(_) => {}
+            Item::Import(_) => continue,
+        };
+        if skip_lumina_std && has_lumina_std(decl.annotations()) {
+            continue;
         }
+        register_type(decl, current_ns, file_ns, table, diags);
     }
 }
 
@@ -228,36 +263,13 @@ fn collect_members_in_items(
     seen: &mut HashSet<String>,
     field_counter: &mut u32,
     const_exprs: &mut HashMap<String, Expr>,
+    skip_lumina_std: bool,
 ) {
     for item in items {
-        match item {
-            Item::Class(class) => collect_decl_members(
-                TypeDecl::Class(class),
-                current_ns,
-                table,
-                diags,
-                seen,
-                field_counter,
-                const_exprs,
-            ),
-            Item::Struct(value) => collect_decl_members(
-                TypeDecl::Struct(value),
-                current_ns,
-                table,
-                diags,
-                seen,
-                field_counter,
-                const_exprs,
-            ),
-            Item::Enum(value) => collect_decl_members(
-                TypeDecl::Enum(value),
-                current_ns,
-                table,
-                diags,
-                seen,
-                field_counter,
-                const_exprs,
-            ),
+        let decl = match item {
+            Item::Class(class) => TypeDecl::Class(class),
+            Item::Struct(value) => TypeDecl::Struct(value),
+            Item::Enum(value) => TypeDecl::Enum(value),
             Item::Namespace(block) => {
                 let ns = effective_namespace(&block.path, current_ns, file_ns);
                 collect_members_in_items(
@@ -269,10 +281,24 @@ fn collect_members_in_items(
                     seen,
                     field_counter,
                     const_exprs,
+                    skip_lumina_std,
                 );
+                continue;
             }
-            Item::Import(_) => {}
+            Item::Import(_) => continue,
+        };
+        if skip_lumina_std && has_lumina_std(decl.annotations()) {
+            continue;
         }
+        collect_decl_members(
+            decl,
+            current_ns,
+            table,
+            diags,
+            seen,
+            field_counter,
+            const_exprs,
+        );
     }
 }
 
@@ -297,6 +323,14 @@ impl TypeDecl<'_> {
             TypeDecl::Class(_) => TypeKind::Class,
             TypeDecl::Struct(_) => TypeKind::Struct,
             TypeDecl::Enum(_) => TypeKind::Enum,
+        }
+    }
+
+    fn annotations(&self) -> &[Annotation] {
+        match self {
+            TypeDecl::Class(value) => &value.annotations,
+            TypeDecl::Struct(value) => &value.annotations,
+            TypeDecl::Enum(value) => &value.annotations,
         }
     }
 

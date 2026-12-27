@@ -5,6 +5,7 @@ namespace System;
 /// *docs
 /// Thrown when a null value is dereferenced.
 /// docs*
+@LuminaStd
 public class NullReferenceException extends Exception {
 
     /// *docs

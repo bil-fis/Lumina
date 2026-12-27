@@ -5,6 +5,7 @@ namespace System;
 /// *docs
 /// Access to the standard output stream.
 /// docs*
+@LuminaStd
 public class Console {
 
     /// *docs

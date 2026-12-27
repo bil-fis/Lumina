@@ -5,6 +5,7 @@ namespace System;
 /// *docs
 /// Base class of every reference type.
 /// docs*
+@LuminaStd
 public class Object {
 
     /// *docs

@@ -20,7 +20,9 @@ mod visibility;
 // Kept as a workspace dependency for the lexer-based test helpers.
 use lumina_lexer as _;
 
-pub use collect::{collect_members, collect_type_names, resolve_extends_and_constraints};
+pub use collect::{
+    collect_members, collect_type_names, has_lumina_std, resolve_extends_and_constraints,
+};
 pub use const_eval::eval_const_expr;
 pub use convert::{is_implicitly_convertible, numeric_promote};
 pub use doc::{
@@ -50,8 +52,8 @@ pub use visibility::{is_member_visible, report_inaccessible};
 
 use std::collections::HashMap;
 
-use lumina_ast::SourceFile;
-use lumina_diag::{Diagnostic, SourceMap, Span};
+use lumina_ast::{Annotation, Item, SourceFile};
+use lumina_diag::{Diagnostic, Severity, SourceMap, Span};
 
 /// Metadata for one host function, expressed without LIR types.
 #[derive(Debug, Clone)]
@@ -229,6 +231,51 @@ pub fn collect_imports(file: &SourceFile, table: &mut SymbolTable) {
     }
 }
 
+/// Emits one `LUM0705` warning per `@LuminaStd` type declared in `file`.
+///
+/// Annotated types are skipped during collection, so the annotation must be
+/// reserved for standard-library sources; user code that writes it would
+/// silently lose the declaration.
+fn warn_lumina_std(file: &SourceFile, diags: &mut Vec<Diagnostic>) {
+    for annotation in lumina_std_annotations(&file.items) {
+        diags.push(Diagnostic {
+            code: "LUM0705",
+            severity: Severity::Warning,
+            message: "@LuminaStd marks a type as part of the standard library; it is \
+                      not compiled in user code. Use `lumina build --build-std` to \
+                      compile stdlib sources."
+                .to_owned(),
+            span: annotation.span,
+            labels: Vec::new(),
+            notes: Vec::new(),
+            suggestions: Vec::new(),
+        });
+    }
+}
+
+/// Collects the `@LuminaStd` annotations attached to type declarations.
+fn lumina_std_annotations(items: &[Item]) -> Vec<&Annotation> {
+    let mut found = Vec::new();
+    for item in items {
+        let annotations = match item {
+            Item::Class(value) => &value.annotations,
+            Item::Struct(value) => &value.annotations,
+            Item::Enum(value) => &value.annotations,
+            Item::Namespace(block) => {
+                found.extend(lumina_std_annotations(&block.items));
+                continue;
+            }
+            Item::Import(_) => continue,
+        };
+        found.extend(
+            annotations
+                .iter()
+                .filter(|annotation| has_lumina_std(std::slice::from_ref(annotation))),
+        );
+    }
+    found
+}
+
 /// Analyzes declaration-level semantics of `file`.
 ///
 /// When `inject_builtins` is `Some`, built-in types are registered before user
@@ -265,14 +312,15 @@ pub fn analyze_files(
     };
 
     collect_imports(main_file, &mut table);
-    collect_type_names(main_file, &mut table, &mut diags);
+    collect_type_names(main_file, &mut table, &mut diags, true);
     for file in dependencies {
-        collect_type_names(file, &mut table, &mut diags);
+        collect_type_names(file, &mut table, &mut diags, true);
     }
-    collect_members(main_file, &mut table, &mut diags);
+    collect_members(main_file, &mut table, &mut diags, true);
     for file in dependencies {
-        collect_members(file, &mut table, &mut diags);
+        collect_members(file, &mut table, &mut diags, true);
     }
+    warn_lumina_std(main_file, &mut diags);
 
     let mut sources: Vec<&SourceFile> = Vec::with_capacity(dependencies.len() + 1);
     sources.push(main_file);

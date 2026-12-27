@@ -6,6 +6,7 @@ namespace Lumina.Generic;
 /// Unordered collection that stores each item at most once.
 /// param[T]: element type
 /// docs*
+@LuminaStd
 public class Set<T> {
 
     /// *docs

@@ -3,6 +3,7 @@
 /// *docs
 /// Base type of every exception.
 /// docs*
+@LuminaStd
 public class Exception {
 
     /// *docs
