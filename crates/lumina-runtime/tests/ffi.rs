@@ -134,6 +134,72 @@ mod windows {
     }
 
     #[test]
+    fn test_ffi_intptr_return() {
+        let int_ptr = ValueType::Type(0);
+        let value = call(
+            "user32.dll",
+            "GetDesktopWindow",
+            &[],
+            &[],
+            Some(int_ptr.clone()),
+        )
+        .expect("GetDesktopWindow");
+        match value {
+            Value::Long(handle) => assert_ne!(handle, 0),
+            Value::Int(handle) => assert_ne!(handle, 0),
+            other => panic!("expected IntPtr handle, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn test_ffi_intptr_arg() {
+        let int_ptr = ValueType::Type(0);
+        let handle = call(
+            "kernel32.dll",
+            "GetCurrentProcess",
+            &[],
+            &[],
+            Some(int_ptr.clone()),
+        )
+        .expect("GetCurrentProcess");
+        let pid = call(
+            "kernel32.dll",
+            "GetProcessId",
+            &[handle],
+            &[int_ptr],
+            Some(ValueType::Int),
+        )
+        .expect("GetProcessId");
+        assert!(pid.as_int().expect("int") > 0);
+    }
+
+    #[test]
+    fn test_ffi_intptr_null_arg() {
+        let value = call(
+            "user32.dll",
+            "IsWindow",
+            &[Value::Null],
+            &[ValueType::Type(0)],
+            Some(ValueType::Int),
+        )
+        .expect("IsWindow");
+        assert_eq!(value.as_int().expect("int"), 0);
+    }
+
+    #[test]
+    fn test_ffi_unsupported_type() {
+        let error = call(
+            "kernel32.dll",
+            "GetCurrentProcessId",
+            &[Value::Null],
+            &[ValueType::Object],
+            Some(ValueType::Int),
+        )
+        .expect_err("object argument should be rejected");
+        assert!(matches!(error, RuntimeError::FfiUnsupportedType(_)));
+    }
+
+    #[test]
     fn test_ffi_load_library_failure() {
         let error = call("nonexistent_xyz.dll", "Foo", &[], &[], Some(ValueType::Int))
             .expect_err("load should fail");
@@ -185,6 +251,20 @@ mod linux {
         )
         .expect("strlen");
         assert_eq!(value.as_int().expect("int"), 5);
+    }
+
+    #[test]
+    fn test_ffi_linux_intptr_arg() {
+        let ptr = call(
+            "libc.so.6",
+            "malloc",
+            &[Value::Long(16)],
+            &[ValueType::Long],
+            Some(ValueType::Type(0)),
+        )
+        .expect("malloc");
+        let value = call("libc.so.6", "free", &[ptr], &[ValueType::Type(0)], None).expect("free");
+        assert_eq!(value, Value::Null);
     }
 
     #[test]

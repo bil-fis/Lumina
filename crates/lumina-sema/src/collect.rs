@@ -244,6 +244,26 @@ fn import_dll(annotations: &[Annotation]) -> Option<String> {
         })
 }
 
+/// Returns whether `ty` can be marshalled by the dynamic FFI runtime.
+fn is_ffi_supported_type(ty: &SemTy, table: &SymbolTable) -> bool {
+    match ty {
+        SemTy::Bool
+        | SemTy::Int
+        | SemTy::Long
+        | SemTy::Float
+        | SemTy::Double
+        | SemTy::Char
+        | SemTy::String
+        // Resolution errors are already reported by `resolve_type_ref`.
+        | SemTy::Error => true,
+        SemTy::Class(id) | SemTy::Struct(id) => table
+            .types
+            .get(id.0 as usize)
+            .is_some_and(|info| info.full_name == "System.IntPtr" || info.name.name == "IntPtr"),
+        _ => false,
+    }
+}
+
 /// Returns the encoding passed to `@marshal(encoding: "...")`.
 fn marshal_encoding(annotations: &[Annotation]) -> Option<String> {
     annotations
@@ -665,6 +685,26 @@ fn collect_decl_members(
                 } else {
                     None
                 };
+                if dll_name.is_some() {
+                    for (_, ty) in &params {
+                        if !is_ffi_supported_type(ty, table) {
+                            error(
+                                diags,
+                                "LUM0707",
+                                format!("unsupported extern fn parameter type `{ty:?}`"),
+                                method.span,
+                            );
+                        }
+                    }
+                    if ret != SemTy::Void && !is_ffi_supported_type(&ret, table) {
+                        error(
+                            diags,
+                            "LUM0707",
+                            format!("unsupported extern fn return type `{ret:?}`"),
+                            method.span,
+                        );
+                    }
+                }
                 let index_in_type = bucket.len();
                 let flat_index = table.flat_methods.len() as u32;
                 table.flat_methods.push(FlatMethod {

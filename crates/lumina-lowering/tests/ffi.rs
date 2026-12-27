@@ -115,6 +115,50 @@ fn test_extern_fn_metadata_captures_annotations() {
 }
 
 #[test]
+fn test_extern_fn_intptr_maps_to_type_id() {
+    let (program, diags) = compile(
+        r#"
+public class Program {
+    @import("kernel32.dll")
+    extern fn GetCurrentProcess() -> IntPtr;
+    public static fn Main() -> int {
+        var IntPtr handle = GetCurrentProcess();
+        return 0;
+    }
+}
+"#,
+    );
+    let errors: Vec<_> = diags
+        .iter()
+        .filter(|diag| diag.severity == Severity::Error)
+        .collect();
+    assert!(errors.is_empty(), "unexpected errors: {errors:?}");
+    assert_eq!(program.extern_functions.len(), 1);
+    let Some(ValueType::Type(id)) = program.extern_functions[0].return_ty else {
+        panic!("expected ValueType::Type for IntPtr");
+    };
+    assert_eq!(program.types[id as usize].name, "System.IntPtr");
+}
+
+#[test]
+fn test_extern_fn_struct_param_reports_lum0707() {
+    let (_, diags) = compile(
+        r#"
+public struct Pair { public int X; }
+public class Program {
+    @import("mylib.dll")
+    extern fn TakePair(p: Pair) -> int;
+    public static fn Main() -> int { return 0; }
+}
+"#,
+    );
+    assert!(
+        diags.iter().any(|diag| diag.code == "LUM0707"),
+        "diags: {diags:?}"
+    );
+}
+
+#[test]
 fn test_extern_fn_without_import_reports_lum0706() {
     let (_, diags) = compile(
         "public class Program { extern fn Foo() -> int; public static fn Main() -> int { return Foo(); } }",

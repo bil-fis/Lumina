@@ -141,6 +141,32 @@ fn test_cli_ffi_build() {
     assert!(pid > 0);
 }
 
+#[cfg(windows)]
+#[test]
+fn test_cli_ffi_intptr() {
+    let stdout = run_source(
+        "intptr",
+        r#"
+public class Program {
+    @import("kernel32.dll")
+    extern fn GetCurrentProcess() -> IntPtr;
+    @import("kernel32.dll")
+    extern fn GetProcessId(handle: IntPtr) -> int;
+    public static fn Main() -> int {
+        var IntPtr handle = GetCurrentProcess();
+        Console.WriteLine(GetProcessId(handle));
+        return 0;
+    }
+}
+"#,
+    );
+    let pid: i32 = stdout
+        .trim()
+        .parse()
+        .unwrap_or_else(|_| panic!("expected process id, got: {stdout}"));
+    assert!(pid > 0);
+}
+
 #[test]
 fn test_cli_ffi_missing_import_diagnostic() {
     let path = temp_path("missing_import");
