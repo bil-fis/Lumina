@@ -15,7 +15,11 @@ fn seed() -> u64 {
         .duration_since(UNIX_EPOCH)
         .map_or(0x9e37_79b9_7f4a_7c15, |duration| duration.as_nanos() as u64);
     let value = nanos ^ (std::process::id() as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15);
-    if value == 0 { 0x9e37_79b9_7f4a_7c15 } else { value }
+    if value == 0 {
+        0x9e37_79b9_7f4a_7c15
+    } else {
+        value
+    }
 }
 
 /// Advances the xorshift state and returns the next random u64.

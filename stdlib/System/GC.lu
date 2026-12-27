@@ -1,0 +1,21 @@
+// System.GC — garbage collector control.
+
+namespace System;
+
+/// *docs
+/// Garbage collector control for the current thread.
+/// docs*
+@LuminaStd
+public class GC {
+    /// *docs
+    /// Forces a garbage collection on the current thread.
+    /// docs*
+    @host("gc_collect")
+    public static extern fn Collect() -> void;
+
+    /// *docs
+    /// Returns the number of collections performed on the current thread.
+    /// docs*
+    @host("gc_collection_count")
+    public static extern fn CollectionCount() -> int;
+}

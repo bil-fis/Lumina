@@ -61,10 +61,18 @@ pub fn host_object_get_type(
                 if let Some(info) = program.types.get(object.type_idx as usize) {
                     (object.type_idx, info.short_name.clone(), info.name.clone())
                 } else {
-                    (object.type_idx, format!("Type{}", object.type_idx), format!("Type{}", object.type_idx))
+                    (
+                        object.type_idx,
+                        format!("Type{}", object.type_idx),
+                        format!("Type{}", object.type_idx),
+                    )
                 }
             } else {
-                (object.type_idx, format!("Type{}", object.type_idx), format!("Type{}", object.type_idx))
+                (
+                    object.type_idx,
+                    format!("Type{}", object.type_idx),
+                    format!("Type{}", object.type_idx),
+                )
             }
         }
         // Primitive values have no TypeInfo; report String's handle as a fallback.

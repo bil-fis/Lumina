@@ -41,14 +41,8 @@ pub const STDLIB_FILES: &[(&str, &str)] = &[
         "stdlib/Lumina/Generic/Stack.lu",
         include_str!("../../../stdlib/Lumina/Generic/Stack.lu"),
     ),
-    (
-        "stdlib/Text.lu",
-        include_str!("../../../stdlib/Text.lu"),
-    ),
-    (
-        "stdlib/Time.lu",
-        include_str!("../../../stdlib/Time.lu"),
-    ),
+    ("stdlib/Text.lu", include_str!("../../../stdlib/Text.lu")),
+    ("stdlib/Time.lu", include_str!("../../../stdlib/Time.lu")),
     (
         "stdlib/Time/Stopwatch.lu",
         include_str!("../../../stdlib/Time/Stopwatch.lu"),
@@ -85,10 +79,7 @@ pub const STDLIB_FILES: &[(&str, &str)] = &[
         "stdlib/System/Random.lu",
         include_str!("../../../stdlib/System/Random.lu"),
     ),
-    (
-        "stdlib/Json.lu",
-        include_str!("../../../stdlib/Json.lu"),
-    ),
+    ("stdlib/Json.lu", include_str!("../../../stdlib/Json.lu")),
     (
         "stdlib/Exception.lu",
         include_str!("../../../stdlib/Exception.lu"),
@@ -140,5 +131,13 @@ pub const STDLIB_FILES: &[(&str, &str)] = &[
     (
         "stdlib/System/Drawing/Rectangle.lu",
         include_str!("../../../stdlib/System/Drawing/Rectangle.lu"),
+    ),
+    (
+        "stdlib/System/Threading/Thread.lu",
+        include_str!("../../../stdlib/System/Threading/Thread.lu"),
+    ),
+    (
+        "stdlib/System/GC.lu",
+        include_str!("../../../stdlib/System/GC.lu"),
     ),
 ];

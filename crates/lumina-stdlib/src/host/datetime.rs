@@ -40,7 +40,9 @@ pub fn host_datetime_utcnow(_: &[Value], _: &mut Interpreter) -> Result<Value, R
 /// Formats a date and time as `<DateTime:{nanos}>`.
 pub fn host_datetime_to_string(args: &[Value], _: &mut Interpreter) -> Result<Value, RuntimeError> {
     let nanos = nanos_of(first(args)?, "DateTime")?;
-    Ok(Value::String(Rc::from(format!("<DateTime:{nanos}>").as_str())))
+    Ok(Value::String(Rc::from(
+        format!("<DateTime:{nanos}>").as_str(),
+    )))
 }
 
 /// Subtracts two date-times, returning the interval between them.
@@ -51,8 +53,13 @@ pub fn host_datetime_sub(args: &[Value], _: &mut Interpreter) -> Result<Value, R
 }
 
 /// Returns the interval in whole seconds as a double.
-pub fn host_timespan_total_seconds(args: &[Value], _: &mut Interpreter) -> Result<Value, RuntimeError> {
-    Ok(Value::Double(nanos_of(first(args)?, "TimeSpan")? as f64 / 1e9))
+pub fn host_timespan_total_seconds(
+    args: &[Value],
+    _: &mut Interpreter,
+) -> Result<Value, RuntimeError> {
+    Ok(Value::Double(
+        nanos_of(first(args)?, "TimeSpan")? as f64 / 1e9,
+    ))
 }
 
 /// Returns the interval in whole milliseconds as a double.
@@ -60,7 +67,9 @@ pub fn host_timespan_total_milliseconds(
     args: &[Value],
     _: &mut Interpreter,
 ) -> Result<Value, RuntimeError> {
-    Ok(Value::Double(nanos_of(first(args)?, "TimeSpan")? as f64 / 1e6))
+    Ok(Value::Double(
+        nanos_of(first(args)?, "TimeSpan")? as f64 / 1e6,
+    ))
 }
 
 /// Returns the interval in whole minutes as a double.
@@ -68,11 +77,15 @@ pub fn host_timespan_total_minutes(
     args: &[Value],
     _: &mut Interpreter,
 ) -> Result<Value, RuntimeError> {
-    Ok(Value::Double(nanos_of(first(args)?, "TimeSpan")? as f64 / 60e9))
+    Ok(Value::Double(
+        nanos_of(first(args)?, "TimeSpan")? as f64 / 60e9,
+    ))
 }
 
 /// Formats an interval as `<TimeSpan:{nanos}>`.
 pub fn host_timespan_to_string(args: &[Value], _: &mut Interpreter) -> Result<Value, RuntimeError> {
     let nanos = nanos_of(first(args)?, "TimeSpan")?;
-    Ok(Value::String(Rc::from(format!("<TimeSpan:{nanos}>").as_str())))
+    Ok(Value::String(Rc::from(
+        format!("<TimeSpan:{nanos}>").as_str(),
+    )))
 }

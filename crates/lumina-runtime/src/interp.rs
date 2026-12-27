@@ -1,8 +1,9 @@
 use std::cell::RefCell;
 use std::cmp::Ordering;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
+use std::thread::JoinHandle;
 
 use lumina_lir::{CatchType, Constant, Op, Program, ReturnKind, ValueType, VerifiedChunk};
 
@@ -20,6 +21,12 @@ pub struct Interpreter {
     host_fns: Vec<HostFn>,
     program_args: Vec<String>,
     program: Option<Arc<Program>>,
+    verified: Option<Arc<Vec<VerifiedChunk>>>,
+    /// Join handles for threads started by `Thread.Start`, keyed by thread id.
+    thread_handles: HashMap<u64, JoinHandle<()>>,
+    /// Extra GC roots live during a host function call (operand stack, locals,
+    /// statics and the host's own arguments).
+    active_roots: Vec<Value>,
     /// Method names of active chunks, outermost first.
     call_stack: Vec<String>,
     /// Types whose static initializer has already run.
@@ -62,6 +69,9 @@ impl Interpreter {
             host_fns: Vec::new(),
             program_args: Vec::new(),
             program: None,
+            verified: None,
+            thread_handles: HashMap::new(),
+            active_roots: Vec::new(),
             call_stack: Vec::new(),
             initialized_types: HashSet::new(),
             ffi: FfiRuntime::new(),
@@ -105,9 +115,18 @@ impl Interpreter {
         &mut self.heap
     }
 
-    /// Runs a mark-sweep collection with `roots` as the root set.
+    /// Runs a mark-sweep collection with `roots` as the explicit root set.
+    ///
+    /// Live host-call roots and static fields are always included, so calling
+    /// this from a host function (e.g. `GC.Collect`) cannot free values still
+    /// reachable by the caller.
     pub fn collect_garbage(&mut self, roots: &[Value]) {
-        self.heap.collect(roots);
+        let mut all_roots =
+            Vec::with_capacity(roots.len() + self.active_roots.len() + self.statics.len());
+        all_roots.extend_from_slice(roots);
+        all_roots.extend_from_slice(&self.active_roots);
+        all_roots.extend(self.statics.iter().flatten().cloned());
+        self.heap.collect(&all_roots);
     }
 
     /// Triggers a collection when the heap exceeds its threshold.
@@ -148,6 +167,26 @@ impl Interpreter {
     /// Returns the current program, when executing via `execute_program`.
     pub fn program(&self) -> Option<&Program> {
         self.program.as_deref()
+    }
+
+    /// Returns a shared handle to the current program, for spawning threads.
+    pub fn program_arc(&self) -> Option<Arc<Program>> {
+        self.program.clone()
+    }
+
+    /// Returns a shared handle to the verified chunks, for spawning threads.
+    pub fn verified_arc(&self) -> Option<Arc<Vec<VerifiedChunk>>> {
+        self.verified.clone()
+    }
+
+    /// Registers a spawned thread's join handle under `tid`.
+    pub fn insert_thread_handle(&mut self, tid: u64, handle: JoinHandle<()>) {
+        self.thread_handles.insert(tid, handle);
+    }
+
+    /// Removes the join handle registered under `tid`, if any.
+    pub fn take_thread_handle(&mut self, tid: u64) -> Option<JoinHandle<()>> {
+        self.thread_handles.remove(&tid)
     }
 
     /// Returns the current method-level call stack as trace entries.
@@ -407,6 +446,7 @@ impl Interpreter {
             self.statics.resize(program.fields.len(), None);
         }
         self.program = Some(Arc::new(program.clone()));
+        self.verified = Some(Arc::new(verified.to_vec()));
         match self.run_chunk(program, verified, entry_chunk_idx, args) {
             Err(RuntimeError::ProcessExit(code)) => Ok(Value::Int(code)),
             other => other,
@@ -1137,7 +1177,17 @@ impl Interpreter {
                         .host_fns
                         .get(index as usize)
                         .ok_or(RuntimeError::Unimplemented("CallHost", pc))?;
-                    let ret = f(&args, self)?;
+                    self.active_roots = Vec::with_capacity(
+                        stack.len() + locals.len() + args.len() + self.statics.len(),
+                    );
+                    self.active_roots.extend_from_slice(&stack);
+                    self.active_roots.extend_from_slice(&locals);
+                    self.active_roots.extend_from_slice(&args);
+                    self.active_roots
+                        .extend(self.statics.iter().flatten().cloned());
+                    let ret = f(&args, self);
+                    self.active_roots.clear();
+                    let ret = ret?;
                     if meta.returns_value {
                         push(&mut stack, ret, capacity)?;
                     }

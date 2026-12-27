@@ -1,0 +1,37 @@
+// System.Threading.Thread — execution threads.
+
+namespace System.Threading;
+
+/// *docs
+/// Manages a thread of execution. Each thread runs with its own interpreter
+/// and heap; objects are not shared between threads.
+/// docs*
+@LuminaStd
+public class Thread {
+    /// *docs
+    /// Starts a new thread that runs the given function.
+    /// param[action]: the function to run on the new thread
+    /// return: a Thread object representing the new thread
+    /// docs*
+    @host("thread_start")
+    public static extern fn Start(action: () -> void) -> Thread;
+
+    /// *docs
+    /// Waits for this thread to finish.
+    /// docs*
+    @host("thread_join")
+    public extern fn Join() -> void;
+
+    /// *docs
+    /// Suspends the current thread for the given number of milliseconds.
+    /// param[ms]: milliseconds to sleep
+    /// docs*
+    @host("thread_sleep")
+    public static extern fn Sleep(ms: int) -> void;
+
+    /// *docs
+    /// Returns the current thread's numeric ID.
+    /// docs*
+    @host("thread_current_id")
+    public static extern fn CurrentId() -> int;
+}

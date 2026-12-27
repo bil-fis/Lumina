@@ -36,13 +36,21 @@ pub fn host_int64_compareto(args: &[Value], _: &mut Interpreter) -> Result<Value
 /// `Float32.CompareTo`
 pub fn host_float32_compareto(args: &[Value], _: &mut Interpreter) -> Result<Value, RuntimeError> {
     let (left, right) = operands(args)?;
-    Ok(cmp_result(left.as_float()?.partial_cmp(&right.as_float()?).unwrap_or(Ordering::Equal)))
+    Ok(cmp_result(
+        left.as_float()?
+            .partial_cmp(&right.as_float()?)
+            .unwrap_or(Ordering::Equal),
+    ))
 }
 
 /// `Float64.CompareTo`
 pub fn host_float64_compareto(args: &[Value], _: &mut Interpreter) -> Result<Value, RuntimeError> {
     let (left, right) = operands(args)?;
-    Ok(cmp_result(left.as_double()?.partial_cmp(&right.as_double()?).unwrap_or(Ordering::Equal)))
+    Ok(cmp_result(
+        left.as_double()?
+            .partial_cmp(&right.as_double()?)
+            .unwrap_or(Ordering::Equal),
+    ))
 }
 
 /// `Boolean.CompareTo`

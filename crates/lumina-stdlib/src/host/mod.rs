@@ -6,12 +6,14 @@ mod console;
 mod datetime;
 mod environment;
 mod exception;
+mod gc;
 mod io;
 mod json;
 mod math;
 mod random;
 mod string;
 mod text;
+mod threading;
 mod time;
 #[path = "type.rs"]
 mod type_;
@@ -277,6 +279,20 @@ static HOST_FN_TABLE: &[(&str, HostFn)] = &[
     ("bool_compareto", compare::host_bool_compareto as HostFn),
     ("char_compareto", compare::host_char_compareto as HostFn),
     ("string_compareto", compare::host_string_compareto as HostFn),
+    // Threading
+    ("thread_start", threading::host_thread_start as HostFn),
+    ("thread_join", threading::host_thread_join as HostFn),
+    ("thread_sleep", threading::host_thread_sleep as HostFn),
+    (
+        "thread_current_id",
+        threading::host_thread_current_id as HostFn,
+    ),
+    // GC
+    ("gc_collect", gc::host_gc_collect as HostFn),
+    (
+        "gc_collection_count",
+        gc::host_gc_collection_count as HostFn,
+    ),
 ];
 
 /// Returns the host function table: `(name, function)` in `host_fn_idx` order.
@@ -306,7 +322,7 @@ mod tests {
 
     #[test]
     fn test_host_fn_table_length() {
-        assert_eq!(host_fn_table().len(), 135);
+        assert_eq!(host_fn_table().len(), 141);
     }
 
     #[test]

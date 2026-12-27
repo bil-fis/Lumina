@@ -153,8 +153,8 @@ fn test_runtime_dll_typedef_count() {
     let metadata = runtime_metadata(&dll_bytes());
     let text = managed_text(&metadata);
     // One row per standard-library declaration plus the writer's `<Module>` row.
-    assert_eq!(lumina_stdlib::STDLIB_FILES.len(), 34);
-    assert_eq!(table_rows(&text[72..], 2), 34 + 1);
+    assert_eq!(lumina_stdlib::STDLIB_FILES.len(), 36);
+    assert_eq!(table_rows(&text[72..], 2), 36 + 1);
 }
 
 #[test]
@@ -210,7 +210,7 @@ fn test_runtime_metadata_reader() {
     // runtime checks programs against.
     let metadata = runtime_metadata(&dll_bytes());
     let parsed = lumina_runtime::load_runtime_metadata(&metadata).expect("metadata decodes");
-    assert_eq!(parsed.types.len(), 34);
+    assert_eq!(parsed.types.len(), 36);
     let console = parsed.type_named("System.Console").expect("Console");
     let write_line = console
         .methods

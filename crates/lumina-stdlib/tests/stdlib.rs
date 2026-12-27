@@ -59,8 +59,8 @@ fn test_injected_type_and_method_counts() {
         diags.iter().all(|diag| diag.severity != Severity::Error),
         "injection errors: {diags:#?}"
     );
-    assert_eq!(table.types.len(), 34);
-    assert_eq!(table.flat_methods.len(), 147);
+    assert_eq!(table.types.len(), 36);
+    assert_eq!(table.flat_methods.len(), 153);
 }
 
 #[test]
@@ -200,23 +200,25 @@ fn test_inject_registers_types() {
         "System.Math",
     ] {
         assert!(
-            result
-                .table
-                .name_to_ty
-                .contains_key(full_name),
+            result.table.name_to_ty.contains_key(full_name),
             "missing {full_name}"
         );
     }
     assert!(result.table.name_to_ty.contains_key("Console"));
     assert!(result.table.name_to_ty.contains_key("Math"));
-    let system = result.table.root.children.get("System").expect("System namespace");
-    assert_eq!(system.types.len(), 20);
+    let system = result
+        .table
+        .root
+        .children
+        .get("System")
+        .expect("System namespace");
+    assert_eq!(system.types.len(), 21);
 }
 
 #[test]
 fn test_inject_registers_methods() {
     let result = analyze_source("class P {}");
-    assert_eq!(result.table.flat_methods.len(), 147);
+    assert_eq!(result.table.flat_methods.len(), 153);
     let console = find_type(&result, "System.Console");
     assert_eq!(
         console
@@ -232,7 +234,7 @@ fn test_inject_registers_methods() {
         .table
         .flat_methods
         .iter()
-        .all(|method| method.declaring_ty.0 < 34));
+        .all(|method| method.declaring_ty.0 < 36));
 }
 
 #[test]
