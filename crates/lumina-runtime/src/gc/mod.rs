@@ -48,10 +48,16 @@ impl<T: 'static> Gc<T> {
     /// Allocates `data` in `heap` and returns a handle to it.
     ///
     /// # Examples
-    /// ```ignore
+    /// ```
+    /// use lumina_runtime::{Gc, GcTrace, Heap, Tracer};
+    ///
+    /// struct Leaf(i32);
+    /// impl GcTrace for Leaf {
+    ///     fn trace(&self, _: &mut Tracer<'_>) {}
+    /// }
     /// let mut heap = Heap::new();
-    /// let handle = Gc::new(&mut heap, 42);
-    /// assert_eq!(*handle, 42);
+    /// let handle = Gc::new(&mut heap, Leaf(42));
+    /// assert_eq!(handle.0, 42);
     /// ```
     pub fn new(heap: &mut Heap, data: T) -> Self
     where
@@ -337,7 +343,7 @@ mod tests {
         let dead = Gc::new(&mut heap, TestObj::new(9));
         assert_eq!(heap.object_count(), 2);
         let dead_flag = dead.drop_flag.clone();
-        heap.collect(&[live.clone()]);
+        heap.collect(std::slice::from_ref(&live));
         assert_eq!(heap.object_count(), 1);
         assert_eq!(live.value, 7);
         assert!(dead_flag.get(), "unreachable object should be dropped");
@@ -366,7 +372,7 @@ mod tests {
         let b = Gc::new(&mut heap, TestObj::new(2));
         *a.next.borrow_mut() = Some(b.clone());
         *b.next.borrow_mut() = Some(a.clone());
-        heap.collect(&[a.clone()]);
+        heap.collect(std::slice::from_ref(&a));
         assert_eq!(heap.object_count(), 2);
         assert_eq!(a.next.borrow().as_ref().unwrap().value, 2);
         assert_eq!(b.next.borrow().as_ref().unwrap().value, 1);
@@ -403,7 +409,7 @@ mod tests {
         let root = Gc::new_static(TestObj::new(11));
         let child = Gc::new(&mut heap, TestObj::new(22));
         *root.next.borrow_mut() = Some(child);
-        heap.collect(&[root.clone()]);
+        heap.collect(std::slice::from_ref(&root));
         assert_eq!(heap.object_count(), 1);
         assert_eq!(root.next.borrow().as_ref().unwrap().value, 22);
     }

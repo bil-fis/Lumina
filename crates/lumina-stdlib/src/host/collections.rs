@@ -1,12 +1,11 @@
 //! Native implementations of generic collection methods.
 
 use std::cell::RefCell;
-use std::rc::Rc;
 
-use lumina_runtime::{value_eq, Interpreter, RuntimeError, Value};
+use lumina_runtime::{value_eq, Gc, Interpreter, RuntimeError, Value};
 
-type ArrayRef = Rc<RefCell<Vec<Value>>>;
-type MapRef = Rc<RefCell<Vec<(Value, Value)>>>;
+type ArrayRef = Gc<RefCell<Vec<Value>>>;
+type MapRef = Gc<RefCell<Vec<(Value, Value)>>>;
 
 fn arg(args: &[Value], index: usize) -> Result<&Value, RuntimeError> {
     args.get(index).ok_or(RuntimeError::StackUnderflow)
@@ -55,11 +54,14 @@ pub fn host_list_get(args: &[Value], _: &mut Interpreter) -> Result<Value, Runti
     let array = as_array(arg(args, 0)?)?;
     let index = arg(args, 1)?.as_int()? as usize;
     let borrow = array.borrow();
-    borrow.get(index).cloned().ok_or(RuntimeError::IndexOutOfRange {
-        idx: index as i64,
-        len: borrow.len(),
-        pc: 0,
-    })
+    borrow
+        .get(index)
+        .cloned()
+        .ok_or(RuntimeError::IndexOutOfRange {
+            idx: index as i64,
+            len: borrow.len(),
+            pc: 0,
+        })
 }
 
 /// Replaces the item at an index.
@@ -183,7 +185,10 @@ pub fn host_map_set(args: &[Value], _: &mut Interpreter) -> Result<Value, Runtim
     let key = arg(args, 1)?.clone();
     let value = arg(args, 2)?.clone();
     let mut borrow = map.borrow_mut();
-    if let Some(entry) = borrow.iter_mut().find(|(candidate, _)| value_eq(candidate, &key)) {
+    if let Some(entry) = borrow
+        .iter_mut()
+        .find(|(candidate, _)| value_eq(candidate, &key))
+    {
         entry.1 = value;
     } else {
         borrow.push((key, value));
@@ -194,7 +199,9 @@ pub fn host_map_set(args: &[Value], _: &mut Interpreter) -> Result<Value, Runtim
 /// Returns whether a map contains a key.
 pub fn host_map_contains_key(args: &[Value], _: &mut Interpreter) -> Result<Value, RuntimeError> {
     let map = as_map(arg(args, 0)?)?;
-    Ok(Value::Bool(map_lookup(&map.borrow(), arg(args, 1)?).is_some()))
+    Ok(Value::Bool(
+        map_lookup(&map.borrow(), arg(args, 1)?).is_some(),
+    ))
 }
 
 /// Removes a key and returns whether it was present.
@@ -202,7 +209,10 @@ pub fn host_map_remove(args: &[Value], _: &mut Interpreter) -> Result<Value, Run
     let map = as_map(arg(args, 0)?)?;
     let key = arg(args, 1)?;
     let mut borrow = map.borrow_mut();
-    if let Some(index) = borrow.iter().position(|(candidate, _)| value_eq(candidate, key)) {
+    if let Some(index) = borrow
+        .iter()
+        .position(|(candidate, _)| value_eq(candidate, key))
+    {
         borrow.remove(index);
         Ok(Value::Bool(true))
     } else {
@@ -222,17 +232,21 @@ pub fn host_map_clear(args: &[Value], _: &mut Interpreter) -> Result<Value, Runt
 }
 
 /// Returns a snapshot array of all keys.
-pub fn host_map_keys(args: &[Value], _: &mut Interpreter) -> Result<Value, RuntimeError> {
+pub fn host_map_keys(args: &[Value], interp: &mut Interpreter) -> Result<Value, RuntimeError> {
     let map = as_map(arg(args, 0)?)?;
     let keys: Vec<Value> = map.borrow().iter().map(|(key, _)| key.clone()).collect();
-    Ok(Value::Array(Rc::new(RefCell::new(keys))))
+    Ok(interp.alloc_array(keys))
 }
 
 /// Returns a snapshot array of all values.
-pub fn host_map_values(args: &[Value], _: &mut Interpreter) -> Result<Value, RuntimeError> {
+pub fn host_map_values(args: &[Value], interp: &mut Interpreter) -> Result<Value, RuntimeError> {
     let map = as_map(arg(args, 0)?)?;
-    let values: Vec<Value> = map.borrow().iter().map(|(_, value)| value.clone()).collect();
-    Ok(Value::Array(Rc::new(RefCell::new(values))))
+    let values: Vec<Value> = map
+        .borrow()
+        .iter()
+        .map(|(_, value)| value.clone())
+        .collect();
+    Ok(interp.alloc_array(values))
 }
 
 // ---- Set ----

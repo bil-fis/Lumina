@@ -1,6 +1,5 @@
 //! Native `IO.File` / `IO.Dir` / `IO.Path` methods.
 
-use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -35,7 +34,10 @@ pub fn host_file_read_all_text(args: &[Value], _: &mut Interpreter) -> Result<Va
 }
 
 /// Writes a UTF-8 string to a file, replacing its contents.
-pub fn host_file_write_all_text(args: &[Value], _: &mut Interpreter) -> Result<Value, RuntimeError> {
+pub fn host_file_write_all_text(
+    args: &[Value],
+    _: &mut Interpreter,
+) -> Result<Value, RuntimeError> {
     let path = string_arg(args, 0)?;
     let content = string_arg(args, 1)?;
     std::fs::write(path, content).map_err(|e| io_error(format!("io error: {e}")))?;
@@ -87,15 +89,15 @@ pub fn host_dir_exists(args: &[Value], _: &mut Interpreter) -> Result<Value, Run
 }
 
 /// Lists directory entries as an array of name strings.
-pub fn host_dir_list(args: &[Value], _: &mut Interpreter) -> Result<Value, RuntimeError> {
-    let entries = std::fs::read_dir(string_arg(args, 0)?)
-        .map_err(|e| io_error(format!("io error: {e}")))?;
+pub fn host_dir_list(args: &[Value], interp: &mut Interpreter) -> Result<Value, RuntimeError> {
+    let entries =
+        std::fs::read_dir(string_arg(args, 0)?).map_err(|e| io_error(format!("io error: {e}")))?;
     let mut names = Vec::new();
     for entry in entries {
         let entry = entry.map_err(|e| io_error(format!("io error: {e}")))?;
         names.push(str_value(entry.file_name().to_string_lossy().into_owned()));
     }
-    Ok(Value::Array(Rc::new(RefCell::new(names))))
+    Ok(interp.alloc_array(names))
 }
 
 /// Returns the current working directory.

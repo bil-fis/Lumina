@@ -1,6 +1,5 @@
 //! Native `System.Environment` members.
 
-use std::cell::RefCell;
 use std::rc::Rc;
 
 use lumina_runtime::{Interpreter, RuntimeError, Value};
@@ -20,7 +19,7 @@ pub fn host_environment_args(_: &[Value], interp: &mut Interpreter) -> Result<Va
         .iter()
         .map(|text| str_value(text.clone()))
         .collect();
-    Ok(Value::Array(Rc::new(RefCell::new(values))))
+    Ok(interp.alloc_array(values))
 }
 
 /// Terminates the process with the given exit code.
@@ -29,7 +28,10 @@ pub fn host_environment_exit(args: &[Value], _: &mut Interpreter) -> Result<Valu
 }
 
 /// Returns an environment variable, or null when it is not set.
-pub fn host_environment_get_env(args: &[Value], _: &mut Interpreter) -> Result<Value, RuntimeError> {
+pub fn host_environment_get_env(
+    args: &[Value],
+    _: &mut Interpreter,
+) -> Result<Value, RuntimeError> {
     let name = arg(args, 0)?.as_string()?;
     match std::env::var(name) {
         Ok(value) => Ok(str_value(value)),
@@ -38,7 +40,10 @@ pub fn host_environment_get_env(args: &[Value], _: &mut Interpreter) -> Result<V
 }
 
 /// Sets an environment variable.
-pub fn host_environment_set_env(args: &[Value], _: &mut Interpreter) -> Result<Value, RuntimeError> {
+pub fn host_environment_set_env(
+    args: &[Value],
+    _: &mut Interpreter,
+) -> Result<Value, RuntimeError> {
     let name = arg(args, 0)?.as_string()?;
     let value = arg(args, 1)?.as_string()?;
     std::env::set_var(name, value);

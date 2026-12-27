@@ -3,10 +3,10 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use lumina_runtime::{value_eq, Interpreter, RuntimeError, Value};
+use lumina_runtime::{value_eq, Gc, Heap, Interpreter, RuntimeError, Value};
 
 /// Runtime representation of a JSON object (ordered key/value pairs).
-type JsonMap = Rc<RefCell<Vec<(Value, Value)>>>;
+type JsonMap = Gc<RefCell<Vec<(Value, Value)>>>;
 
 /// Builds an exception with the current method-level call stack.
 fn json_error(interp: &Interpreter, message: impl Into<String>) -> RuntimeError {
@@ -122,11 +122,11 @@ fn parse_number(bytes: &[u8], pos: &mut usize) -> Result<Value, String> {
         .map_err(|_| format!("invalid number: {text}"))
 }
 
-fn parse_json_value(bytes: &[u8], pos: &mut usize) -> Result<Value, String> {
+fn parse_json_value(bytes: &[u8], pos: &mut usize, heap: &mut Heap) -> Result<Value, String> {
     skip_ws(bytes, pos);
     match bytes.get(*pos) {
-        Some(b'{') => parse_object(bytes, pos),
-        Some(b'[') => parse_array(bytes, pos),
+        Some(b'{') => parse_object(bytes, pos, heap),
+        Some(b'[') => parse_array(bytes, pos, heap),
         Some(b'"') => parse_string(bytes, pos).map(|s| Value::String(Rc::from(s.as_str()))),
         Some(b't') if bytes.get(*pos + 1..*pos + 4) == Some(b"rue") => {
             *pos += 4;
@@ -146,13 +146,13 @@ fn parse_json_value(bytes: &[u8], pos: &mut usize) -> Result<Value, String> {
     }
 }
 
-fn parse_object(bytes: &[u8], pos: &mut usize) -> Result<Value, String> {
+fn parse_object(bytes: &[u8], pos: &mut usize, heap: &mut Heap) -> Result<Value, String> {
     *pos += 1;
     let mut entries: Vec<(Value, Value)> = Vec::new();
     skip_ws(bytes, pos);
     if bytes.get(*pos) == Some(&b'}') {
         *pos += 1;
-        return Ok(Value::Map(Rc::new(RefCell::new(entries))));
+        return Ok(Value::Map(heap.alloc(RefCell::new(entries))));
     }
     loop {
         skip_ws(bytes, pos);
@@ -162,46 +162,46 @@ fn parse_object(bytes: &[u8], pos: &mut usize) -> Result<Value, String> {
             return Err("expected ':'".into());
         }
         *pos += 1;
-        let value = parse_json_value(bytes, pos)?;
+        let value = parse_json_value(bytes, pos, heap)?;
         entries.push((Value::String(Rc::from(key.as_str())), value));
         skip_ws(bytes, pos);
         match bytes.get(*pos) {
             Some(b',') => *pos += 1,
             Some(b'}') => {
                 *pos += 1;
-                return Ok(Value::Map(Rc::new(RefCell::new(entries))));
+                return Ok(Value::Map(heap.alloc(RefCell::new(entries))));
             }
             _ => return Err("expected ',' or '}'".into()),
         }
     }
 }
 
-fn parse_array(bytes: &[u8], pos: &mut usize) -> Result<Value, String> {
+fn parse_array(bytes: &[u8], pos: &mut usize, heap: &mut Heap) -> Result<Value, String> {
     *pos += 1;
     let mut items = Vec::new();
     skip_ws(bytes, pos);
     if bytes.get(*pos) == Some(&b']') {
         *pos += 1;
-        return Ok(Value::Array(Rc::new(RefCell::new(items))));
+        return Ok(Value::Array(heap.alloc(RefCell::new(items))));
     }
     loop {
-        items.push(parse_json_value(bytes, pos)?);
+        items.push(parse_json_value(bytes, pos, heap)?);
         skip_ws(bytes, pos);
         match bytes.get(*pos) {
             Some(b',') => *pos += 1,
             Some(b']') => {
                 *pos += 1;
-                return Ok(Value::Array(Rc::new(RefCell::new(items))));
+                return Ok(Value::Array(heap.alloc(RefCell::new(items))));
             }
             _ => return Err("expected ',' or ']'".into()),
         }
     }
 }
 
-fn parse_json(input: &str) -> Result<Value, String> {
+fn parse_json(input: &str, heap: &mut Heap) -> Result<Value, String> {
     let bytes = input.as_bytes();
     let mut pos = 0usize;
-    let value = parse_json_value(bytes, &mut pos)?;
+    let value = parse_json_value(bytes, &mut pos, heap)?;
     skip_ws(bytes, &mut pos);
     if pos != bytes.len() {
         return Err(format!("trailing characters at byte {pos}"));
@@ -274,18 +274,24 @@ fn serialize_json(value: &Value, out: &mut String) -> Result<(), String> {
 fn as_map<'a>(value: &'a Value, interp: &Interpreter) -> Result<&'a JsonMap, RuntimeError> {
     match value {
         Value::Map(map) => Ok(map),
-        other => Err(json_error(interp, format!("expected object, got {}", other.type_name()))),
+        other => Err(json_error(
+            interp,
+            format!("expected object, got {}", other.type_name()),
+        )),
     }
 }
 
 fn as_string<'a>(value: &'a Value, interp: &Interpreter) -> Result<&'a str, RuntimeError> {
     match value {
         Value::String(text) => Ok(text.as_ref()),
-        other => Err(json_error(interp, format!("expected string, got {}", other.type_name()))),
+        other => Err(json_error(
+            interp,
+            format!("expected string, got {}", other.type_name()),
+        )),
     }
 }
 
-fn map_get(map: &Rc<RefCell<Vec<(Value, Value)>>>, key: &str) -> Option<Value> {
+fn map_get(map: &JsonMap, key: &str) -> Option<Value> {
     let wanted = Value::String(Rc::from(key));
     map.borrow()
         .iter()
@@ -299,8 +305,8 @@ type JsonEntry = (JsonMap, String, Value);
 fn get_entry(args: &[Value], interp: &Interpreter) -> Result<JsonEntry, RuntimeError> {
     let map = as_map(args.first().ok_or(RuntimeError::StackUnderflow)?, interp)?.clone();
     let key = as_string(args.get(1).ok_or(RuntimeError::StackUnderflow)?, interp)?.to_owned();
-    let value = map_get(&map, &key)
-        .ok_or_else(|| json_error(interp, format!("key not found: {key}")))?;
+    let value =
+        map_get(&map, &key).ok_or_else(|| json_error(interp, format!("key not found: {key}")))?;
     Ok((map, key, value))
 }
 
@@ -309,11 +315,17 @@ fn get_entry(args: &[Value], interp: &Interpreter) -> Result<JsonEntry, RuntimeE
 /// Parses a JSON string into a Value tree.
 pub fn host_json_parse(args: &[Value], interp: &mut Interpreter) -> Result<Value, RuntimeError> {
     let text = as_string(args.first().ok_or(RuntimeError::StackUnderflow)?, interp)?;
-    parse_json(text).map_err(|error| json_error(interp, format!("json parse error: {error}")))
+    match parse_json(text, interp.heap_mut()) {
+        Ok(value) => Ok(value),
+        Err(error) => Err(json_error(interp, format!("json parse error: {error}"))),
+    }
 }
 
 /// Serializes a Value tree to compact JSON.
-pub fn host_json_serialize(args: &[Value], interp: &mut Interpreter) -> Result<Value, RuntimeError> {
+pub fn host_json_serialize(
+    args: &[Value],
+    interp: &mut Interpreter,
+) -> Result<Value, RuntimeError> {
     let value = args.first().ok_or(RuntimeError::StackUnderflow)?;
     let mut out = String::new();
     serialize_json(value, &mut out).map_err(|error| json_error(interp, error))?;
@@ -321,11 +333,17 @@ pub fn host_json_serialize(args: &[Value], interp: &mut Interpreter) -> Result<V
 }
 
 /// Gets a string field from a JSON object.
-pub fn host_json_get_string(args: &[Value], interp: &mut Interpreter) -> Result<Value, RuntimeError> {
+pub fn host_json_get_string(
+    args: &[Value],
+    interp: &mut Interpreter,
+) -> Result<Value, RuntimeError> {
     let (_, key, value) = get_entry(args, interp)?;
     match value {
         Value::String(text) => Ok(Value::String(text)),
-        other => Err(json_error(interp, format!("expected string at key '{key}', got {}", other.type_name()))),
+        other => Err(json_error(
+            interp,
+            format!("expected string at key '{key}', got {}", other.type_name()),
+        )),
     }
 }
 
@@ -334,17 +352,26 @@ pub fn host_json_get_int(args: &[Value], interp: &mut Interpreter) -> Result<Val
     let (_, key, value) = get_entry(args, interp)?;
     match value {
         Value::Int(number) => Ok(Value::Int(number)),
-        other => Err(json_error(interp, format!("expected int at key '{key}', got {}", other.type_name()))),
+        other => Err(json_error(
+            interp,
+            format!("expected int at key '{key}', got {}", other.type_name()),
+        )),
     }
 }
 
 /// Gets a floating-point field from a JSON object.
-pub fn host_json_get_double(args: &[Value], interp: &mut Interpreter) -> Result<Value, RuntimeError> {
+pub fn host_json_get_double(
+    args: &[Value],
+    interp: &mut Interpreter,
+) -> Result<Value, RuntimeError> {
     let (_, key, value) = get_entry(args, interp)?;
     match value {
         Value::Double(number) => Ok(Value::Double(number)),
         Value::Int(number) => Ok(Value::Double(number as f64)),
-        other => Err(json_error(interp, format!("expected double at key '{key}', got {}", other.type_name()))),
+        other => Err(json_error(
+            interp,
+            format!("expected double at key '{key}', got {}", other.type_name()),
+        )),
     }
 }
 
@@ -353,7 +380,10 @@ pub fn host_json_get_bool(args: &[Value], interp: &mut Interpreter) -> Result<Va
     let (_, key, value) = get_entry(args, interp)?;
     match value {
         Value::Bool(flag) => Ok(Value::Bool(flag)),
-        other => Err(json_error(interp, format!("expected bool at key '{key}', got {}", other.type_name()))),
+        other => Err(json_error(
+            interp,
+            format!("expected bool at key '{key}', got {}", other.type_name()),
+        )),
     }
 }
 
@@ -364,11 +394,17 @@ pub fn host_json_get(args: &[Value], interp: &mut Interpreter) -> Result<Value, 
 }
 
 /// Gets an array field from a JSON object.
-pub fn host_json_get_array(args: &[Value], interp: &mut Interpreter) -> Result<Value, RuntimeError> {
+pub fn host_json_get_array(
+    args: &[Value],
+    interp: &mut Interpreter,
+) -> Result<Value, RuntimeError> {
     let (_, key, value) = get_entry(args, interp)?;
     match value {
         Value::Array(items) => Ok(Value::Array(items)),
-        other => Err(json_error(interp, format!("expected array at key '{key}', got {}", other.type_name()))),
+        other => Err(json_error(
+            interp,
+            format!("expected array at key '{key}', got {}", other.type_name()),
+        )),
     }
 }
 
@@ -379,7 +415,10 @@ pub fn host_json_set(args: &[Value], interp: &mut Interpreter) -> Result<Value, 
     let value = args.get(2).ok_or(RuntimeError::StackUnderflow)?.clone();
     let wanted = Value::String(Rc::from(key.as_str()));
     let mut entries = map.borrow_mut();
-    if let Some((_, existing)) = entries.iter_mut().find(|(candidate, _)| value_eq(candidate, &wanted)) {
+    if let Some((_, existing)) = entries
+        .iter_mut()
+        .find(|(candidate, _)| value_eq(candidate, &wanted))
+    {
         *existing = value;
     } else {
         entries.push((wanted, value));
@@ -397,7 +436,12 @@ pub fn host_json_type_of(args: &[Value], interp: &mut Interpreter) -> Result<Val
         Value::String(_) | Value::Char(_) => "string",
         Value::Array(_) => "array",
         Value::Map(_) => "object",
-        other => return Err(json_error(interp, format!("unknown json type: {}", other.type_name()))),
+        other => {
+            return Err(json_error(
+                interp,
+                format!("unknown json type: {}", other.type_name()),
+            ))
+        }
     };
     Ok(Value::String(Rc::from(name)))
 }
@@ -407,7 +451,8 @@ mod tests {
     use super::*;
 
     fn parse(input: &str) -> Value {
-        parse_json(input).unwrap()
+        let heap: &'static mut Heap = Box::leak(Box::new(Heap::new()));
+        parse_json(input, heap).unwrap()
     }
 
     fn serialize(value: &Value) -> String {
@@ -442,7 +487,9 @@ mod tests {
     #[test]
     fn test_json_parse_array() {
         let value = parse("[1, 2, 3]");
-        let Value::Array(items) = value else { panic!("expected array") };
+        let Value::Array(items) = value else {
+            panic!("expected array")
+        };
         assert_eq!(items.borrow().len(), 3);
         assert_eq!(items.borrow()[0], Value::Int(1));
     }
@@ -450,21 +497,26 @@ mod tests {
     #[test]
     fn test_json_parse_object() {
         let value = parse("{\"a\": 1, \"b\": \"hi\"}");
-        let Value::Map(entries) = value else { panic!("expected map") };
+        let Value::Map(entries) = value else {
+            panic!("expected map")
+        };
         assert_eq!(entries.borrow().len(), 2);
     }
 
     #[test]
     fn test_json_parse_nested() {
         let value = parse("{\"a\": {\"b\": [1, 2]}}");
-        let Value::Map(entries) = value else { panic!("expected map") };
+        let Value::Map(entries) = value else {
+            panic!("expected map")
+        };
         assert!(matches!(entries.borrow()[0].1, Value::Map(_)));
     }
 
     #[test]
     fn test_json_parse_error() {
-        assert!(parse_json("{invalid").is_err());
-        assert!(parse_json("\"unterminated").is_err());
+        let mut heap = Heap::new();
+        assert!(parse_json("{invalid", &mut heap).is_err());
+        assert!(parse_json("\"unterminated", &mut heap).is_err());
     }
 
     #[test]
@@ -534,7 +586,9 @@ mod tests {
         let value = parse("{\"items\":[1,2]}");
         let mut it = interp();
         let items = host_json_get_array(&[value, key("items")], &mut it).unwrap();
-        let Value::Array(items) = items else { panic!("expected array") };
+        let Value::Array(items) = items else {
+            panic!("expected array")
+        };
         assert_eq!(items.borrow().len(), 2);
     }
 
@@ -553,10 +607,22 @@ mod tests {
     #[test]
     fn test_host_type_of() {
         let mut it = interp();
-        assert_eq!(host_json_type_of(&[parse("{}")], &mut it).unwrap(), key("object"));
-        assert_eq!(host_json_type_of(&[parse("[]")], &mut it).unwrap(), key("array"));
-        assert_eq!(host_json_type_of(&[parse("42")], &mut it).unwrap(), key("number"));
-        assert_eq!(host_json_type_of(&[parse("null")], &mut it).unwrap(), key("null"));
+        assert_eq!(
+            host_json_type_of(&[parse("{}")], &mut it).unwrap(),
+            key("object")
+        );
+        assert_eq!(
+            host_json_type_of(&[parse("[]")], &mut it).unwrap(),
+            key("array")
+        );
+        assert_eq!(
+            host_json_type_of(&[parse("42")], &mut it).unwrap(),
+            key("number")
+        );
+        assert_eq!(
+            host_json_type_of(&[parse("null")], &mut it).unwrap(),
+            key("null")
+        );
     }
 
     #[test]

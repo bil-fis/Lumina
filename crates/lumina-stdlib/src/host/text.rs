@@ -20,7 +20,11 @@ fn as_text(value: &Value) -> String {
     match value {
         Value::Null => "null".to_owned(),
         Value::Bool(v) => {
-            if *v { "True".to_owned() } else { "False".to_owned() }
+            if *v {
+                "True".to_owned()
+            } else {
+                "False".to_owned()
+            }
         }
         Value::Int(v) => v.to_string(),
         Value::Long(v) => v.to_string(),
@@ -28,10 +32,14 @@ fn as_text(value: &Value) -> String {
         Value::Double(v) => v.to_string(),
         Value::Char(v) => v.to_string(),
         Value::String(v) => v.to_string(),
-        Value::DateTime(_) | Value::TimeSpan(_) | Value::Object(_) | Value::Array(_)
-        | Value::Map(_) | Value::Delegate(_) | Value::Stopwatch(_) | Value::Type(_) => {
-            value.type_name().to_owned()
-        }
+        Value::DateTime(_)
+        | Value::TimeSpan(_)
+        | Value::Object(_)
+        | Value::Array(_)
+        | Value::Map(_)
+        | Value::Delegate(_)
+        | Value::Stopwatch(_)
+        | Value::Type(_) => value.type_name().to_owned(),
     }
 }
 
@@ -58,21 +66,24 @@ pub fn host_text_trim(args: &[Value], _: &mut Interpreter) -> Result<Value, Runt
 ///
 /// Keeps a trailing empty segment (C# `String.Split` semantics). Use
 /// `Text.SplitLines` when trailing empty lines should be dropped.
-pub fn host_text_split(args: &[Value], _: &mut Interpreter) -> Result<Value, RuntimeError> {
+pub fn host_text_split(args: &[Value], interp: &mut Interpreter) -> Result<Value, RuntimeError> {
     let text = string_arg(args, 0)?;
     let sep = string_arg(args, 1)?;
     let parts: Vec<Value> = text
         .split(sep)
         .map(|part| str_value(part.to_owned()))
         .collect();
-    Ok(Value::Array(std::rc::Rc::new(std::cell::RefCell::new(parts))))
+    Ok(interp.alloc_array(parts))
 }
 
 /// Splits text into lines, dropping one trailing empty line (Python splitlines semantics).
-pub fn host_text_split_lines(args: &[Value], _: &mut Interpreter) -> Result<Value, RuntimeError> {
+pub fn host_text_split_lines(
+    args: &[Value],
+    interp: &mut Interpreter,
+) -> Result<Value, RuntimeError> {
     let text = string_arg(args, 0)?;
     if text.is_empty() {
-        return Ok(Value::Array(std::rc::Rc::new(std::cell::RefCell::new(Vec::new()))));
+        return Ok(interp.alloc_array(Vec::new()));
     }
     let mut lines: Vec<Value> = Vec::new();
     for line in text.split('\n') {
@@ -81,7 +92,7 @@ pub fn host_text_split_lines(args: &[Value], _: &mut Interpreter) -> Result<Valu
     if text.ends_with('\n') {
         lines.pop();
     }
-    Ok(Value::Array(std::rc::Rc::new(std::cell::RefCell::new(lines))))
+    Ok(interp.alloc_array(lines))
 }
 
 /// Joins an array of values with a separator.
@@ -111,17 +122,23 @@ pub fn host_text_replace(args: &[Value], _: &mut Interpreter) -> Result<Value, R
 
 /// Returns whether a string contains a substring.
 pub fn host_text_contains(args: &[Value], _: &mut Interpreter) -> Result<Value, RuntimeError> {
-    Ok(Value::Bool(string_arg(args, 0)?.contains(string_arg(args, 1)?)))
+    Ok(Value::Bool(
+        string_arg(args, 0)?.contains(string_arg(args, 1)?),
+    ))
 }
 
 /// Returns whether a string starts with a prefix.
 pub fn host_text_starts_with(args: &[Value], _: &mut Interpreter) -> Result<Value, RuntimeError> {
-    Ok(Value::Bool(string_arg(args, 0)?.starts_with(string_arg(args, 1)?)))
+    Ok(Value::Bool(
+        string_arg(args, 0)?.starts_with(string_arg(args, 1)?),
+    ))
 }
 
 /// Returns whether a string ends with a suffix.
 pub fn host_text_ends_with(args: &[Value], _: &mut Interpreter) -> Result<Value, RuntimeError> {
-    Ok(Value::Bool(string_arg(args, 0)?.ends_with(string_arg(args, 1)?)))
+    Ok(Value::Bool(
+        string_arg(args, 0)?.ends_with(string_arg(args, 1)?),
+    ))
 }
 
 /// Returns a substring starting at `start` with length `len`.
@@ -167,5 +184,7 @@ pub fn host_text_is_empty(args: &[Value], _: &mut Interpreter) -> Result<Value, 
 
 /// Returns whether a string contains only whitespace.
 pub fn host_text_is_whitespace(args: &[Value], _: &mut Interpreter) -> Result<Value, RuntimeError> {
-    Ok(Value::Bool(string_arg(args, 0)?.chars().all(char::is_whitespace)))
+    Ok(Value::Bool(
+        string_arg(args, 0)?.chars().all(char::is_whitespace),
+    ))
 }

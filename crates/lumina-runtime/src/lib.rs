@@ -8,6 +8,7 @@ pub mod runtime_metadata;
 mod value;
 
 pub use error::{RuntimeError, TraceEntry};
+pub use gc::{Gc, GcTrace, Heap, Tracer};
 pub use interp::{HostFn, Interpreter};
 pub use runtime_metadata::{
     load_runtime_metadata, MetadataError, RuntimeMetadata, RuntimeMethod, RuntimeType,

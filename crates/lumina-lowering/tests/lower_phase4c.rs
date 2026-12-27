@@ -1,12 +1,11 @@
 use std::cell::RefCell;
-use std::rc::Rc;
 
 use lumina_diag::{Diagnostic, Severity, SourceMap};
 use lumina_lexer::{Lexer, Preprocessor};
 use lumina_lir::{verify, Program, VerifiedChunk};
 use lumina_lowering::lower_program;
 use lumina_parser::parse_source_file;
-use lumina_runtime::{Interpreter, ObjectInstance, RuntimeError, Value};
+use lumina_runtime::{Gc, Interpreter, ObjectInstance, RuntimeError, Value};
 use lumina_sema::analyze;
 
 fn compile(src: &str) -> (Program, Vec<Diagnostic>) {
@@ -72,7 +71,7 @@ fn object(program: &Program, suffix: &str) -> Value {
         .enumerate()
         .find(|(_, ty)| ty.name.ends_with(suffix))
         .unwrap_or_else(|| panic!("missing type {suffix}"));
-    Value::Object(Rc::new(ObjectInstance {
+    Value::Object(Gc::new_static(ObjectInstance {
         type_idx: index as u32,
         fields: RefCell::new(vec![Value::Null; info.total_field_count as usize]),
     }))

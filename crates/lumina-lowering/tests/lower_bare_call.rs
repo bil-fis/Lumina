@@ -3,11 +3,10 @@ use lumina_lexer::{Lexer, Preprocessor};
 use lumina_lir::{verify, Program, VerifiedChunk};
 use lumina_lowering::lower_program;
 use lumina_parser::parse_source_file;
-use lumina_runtime::{Interpreter, ObjectInstance, Value};
+use lumina_runtime::{Gc, Interpreter, ObjectInstance, Value};
 use lumina_sema::analyze;
 use lumina_stdlib::{host_fns, inject_builtins};
 use std::cell::RefCell;
-use std::rc::Rc;
 
 fn compile(src: &str) -> (Program, Vec<Diagnostic>) {
     let mut sm = SourceMap::new();
@@ -52,7 +51,7 @@ fn run_instance(program: &Program, chunks: &[VerifiedChunk], name: &str) -> Valu
         .position(|ty| ty.name == "C")
         .expect("type C");
     let info = &program.types[type_idx];
-    let this = Value::Object(Rc::new(ObjectInstance {
+    let this = Value::Object(Gc::new_static(ObjectInstance {
         type_idx: type_idx as u32,
         fields: RefCell::new(vec![Value::Null; info.total_field_count as usize]),
     }));
@@ -115,7 +114,8 @@ fn test_instance_bare_call_from_static_error() {
 
 #[test]
 fn test_static_bare_call_still_works() {
-    let src = "class C { static fn F() -> int { return 1; } static fn G() -> int { return F() + 1; } }";
+    let src =
+        "class C { static fn F() -> int { return 1; } static fn G() -> int { return F() + 1; } }";
     let (program, diags) = compile(src);
     assert_no_errors(&diags);
     let chunks = verify_program(&program);

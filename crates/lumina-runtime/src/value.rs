@@ -2,6 +2,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use crate::error::RuntimeError;
+use crate::gc::{Gc, GcTrace, Tracer};
 
 /// Mutable state behind a `Stopwatch` value.
 #[derive(Debug, PartialEq)]
@@ -62,14 +63,14 @@ pub enum Value {
     Char(char),
     /// Reference-counted string.
     String(Rc<str>),
-    /// Object instance.
-    Object(Rc<ObjectInstance>),
+    /// GC-managed object instance.
+    Object(Gc<ObjectInstance>),
     /// Delegate instance.
     Delegate(Rc<DelegateInstance>),
-    /// Array instance with erased element type.
-    Array(Rc<RefCell<Vec<Value>>>),
-    /// Map instance with linear key-value lookup.
-    Map(Rc<RefCell<Vec<(Value, Value)>>>),
+    /// GC-managed array instance with erased element type.
+    Array(Gc<RefCell<Vec<Value>>>),
+    /// GC-managed map instance with linear key-value lookup.
+    Map(Gc<RefCell<Vec<(Value, Value)>>>),
     /// Date and time as Unix nanoseconds in UTC.
     DateTime(i64),
     /// Time interval as nanoseconds.
@@ -160,7 +161,7 @@ impl Value {
     }
 
     /// Returns the object instance when this value is an object.
-    pub fn as_object(&self) -> Result<&Rc<ObjectInstance>, RuntimeError> {
+    pub fn as_object(&self) -> Result<&Gc<ObjectInstance>, RuntimeError> {
         match self {
             Value::Object(value) => Ok(value),
             _ => Err(Self::mismatch("object", self)),
@@ -203,14 +204,57 @@ pub fn value_eq(a: &Value, b: &Value) -> bool {
         (Value::Double(x), Value::Double(y)) => x == y,
         (Value::Char(x), Value::Char(y)) => x == y,
         (Value::String(x), Value::String(y)) => x == y,
-        (Value::Object(x), Value::Object(y)) => Rc::ptr_eq(x, y),
-        (Value::Array(x), Value::Array(y)) => Rc::ptr_eq(x, y),
-        (Value::Map(x), Value::Map(y)) => Rc::ptr_eq(x, y),
+        (Value::Object(x), Value::Object(y)) => Gc::ptr_eq(x, y),
+        (Value::Array(x), Value::Array(y)) => Gc::ptr_eq(x, y),
+        (Value::Map(x), Value::Map(y)) => Gc::ptr_eq(x, y),
         (Value::Delegate(x), Value::Delegate(y)) => Rc::ptr_eq(x, y),
         (Value::DateTime(x), Value::DateTime(y)) => x == y,
         (Value::TimeSpan(x), Value::TimeSpan(y)) => x == y,
         (Value::Stopwatch(x), Value::Stopwatch(y)) => Rc::ptr_eq(x, y),
         (Value::Type(x), Value::Type(y)) => Rc::ptr_eq(x, y),
         _ => false,
+    }
+}
+
+impl GcTrace for Value {
+    fn trace(&self, tracer: &mut Tracer<'_>) {
+        match self {
+            Value::Object(gc) => tracer.mark(gc),
+            Value::Array(gc) => tracer.mark(gc),
+            Value::Map(gc) => tracer.mark(gc),
+            _ => {}
+        }
+    }
+}
+
+impl GcTrace for ObjectInstance {
+    fn trace(&self, tracer: &mut Tracer<'_>) {
+        // `try_borrow` avoids panicking if a borrow is active at a safe point.
+        if let Ok(fields) = self.fields.try_borrow() {
+            for field in fields.iter() {
+                field.trace(tracer);
+            }
+        }
+    }
+}
+
+impl GcTrace for RefCell<Vec<Value>> {
+    fn trace(&self, tracer: &mut Tracer<'_>) {
+        if let Ok(values) = self.try_borrow() {
+            for value in values.iter() {
+                value.trace(tracer);
+            }
+        }
+    }
+}
+
+impl GcTrace for RefCell<Vec<(Value, Value)>> {
+    fn trace(&self, tracer: &mut Tracer<'_>) {
+        if let Ok(entries) = self.try_borrow() {
+            for (key, value) in entries.iter() {
+                key.trace(tracer);
+                value.trace(tracer);
+            }
+        }
     }
 }

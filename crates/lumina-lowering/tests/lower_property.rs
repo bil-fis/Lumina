@@ -3,10 +3,9 @@ use lumina_lexer::{Lexer, Preprocessor};
 use lumina_lir::{verify, Program, VerifiedChunk};
 use lumina_lowering::lower_program;
 use lumina_parser::parse_source_file;
-use lumina_runtime::{Interpreter, ObjectInstance, Value};
+use lumina_runtime::{Gc, Interpreter, ObjectInstance, Value};
 use lumina_sema::analyze;
 use std::cell::RefCell;
-use std::rc::Rc;
 
 fn compile(src: &str) -> (Program, Vec<Diagnostic>) {
     let mut sm = SourceMap::new();
@@ -57,7 +56,7 @@ fn object(program: &Program) -> Value {
         .enumerate()
         .find(|(_, ty)| ty.name == "C")
         .unwrap();
-    Value::Object(Rc::new(ObjectInstance {
+    Value::Object(Gc::new_static(ObjectInstance {
         type_idx: index as u32,
         fields: RefCell::new(vec![Value::Null; info.total_field_count as usize]),
     }))

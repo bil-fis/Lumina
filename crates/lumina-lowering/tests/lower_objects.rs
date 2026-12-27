@@ -6,7 +6,7 @@ use lumina_lexer::{Lexer, Preprocessor};
 use lumina_lir::{verify, Program, VerifiedChunk};
 use lumina_lowering::lower_program;
 use lumina_parser::parse_source_file;
-use lumina_runtime::{Interpreter, ObjectInstance, RuntimeError, Value};
+use lumina_runtime::{Gc, Interpreter, ObjectInstance, RuntimeError, Value};
 use lumina_sema::analyze;
 
 fn compile(src: &str) -> (Program, Vec<Diagnostic>) {
@@ -105,7 +105,7 @@ fn object(program: &Program, type_name: &str, values: &[(&str, Value)]) -> Value
             .unwrap_or_else(|| panic!("missing field {name}"));
         fields[field.local_slot as usize] = value.clone();
     }
-    Value::Object(Rc::new(ObjectInstance {
+    Value::Object(Gc::new_static(ObjectInstance {
         type_idx: type_idx as u32,
         fields: RefCell::new(fields),
     }))

@@ -1,6 +1,6 @@
 use std::cell::RefCell;
-use std::collections::HashSet;
 use std::cmp::Ordering;
+use std::collections::HashSet;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -8,6 +8,7 @@ use lumina_lir::{CatchType, Constant, Op, Program, ReturnKind, ValueType, Verifi
 
 use crate::error::{RuntimeError, TraceEntry};
 use crate::ffi::FfiRuntime;
+use crate::gc::Heap;
 use crate::value::{DelegateInstance, ObjectInstance, Value};
 
 /// A native function implemented by the embedding runtime.
@@ -25,6 +26,8 @@ pub struct Interpreter {
     initialized_types: HashSet<u32>,
     /// Dynamic library loader and C ABI marshaller for `extern fn` calls.
     ffi: FfiRuntime,
+    /// GC heap owning object, array and map allocations.
+    heap: Heap,
 }
 
 /// Ensures a type's static initializer has run, at most once per type.
@@ -62,7 +65,56 @@ impl Interpreter {
             call_stack: Vec::new(),
             initialized_types: HashSet::new(),
             ffi: FfiRuntime::new(),
+            heap: Heap::new(),
         }
+    }
+
+    /// Allocates a GC-managed object instance.
+    pub fn alloc_object(&mut self, type_idx: u32, fields: Vec<Value>) -> Value {
+        Value::Object(self.heap.alloc(ObjectInstance {
+            type_idx,
+            fields: std::cell::RefCell::new(fields),
+        }))
+    }
+
+    /// Allocates a GC-managed array with the given elements.
+    pub fn alloc_array(&mut self, elements: Vec<Value>) -> Value {
+        Value::Array(self.heap.alloc(std::cell::RefCell::new(elements)))
+    }
+
+    /// Allocates a GC-managed map with the given key-value entries.
+    pub fn alloc_map(&mut self, entries: Vec<(Value, Value)>) -> Value {
+        Value::Map(self.heap.alloc(std::cell::RefCell::new(entries)))
+    }
+
+    /// Returns the GC heap owned by this interpreter.
+    pub fn heap(&self) -> &Heap {
+        &self.heap
+    }
+
+    /// Returns a mutable reference to the GC heap, for host functions that
+    /// allocate runtime values.
+    pub fn heap_mut(&mut self) -> &mut Heap {
+        &mut self.heap
+    }
+
+    /// Runs a mark-sweep collection with `roots` as the root set.
+    pub fn collect_garbage(&mut self, roots: &[Value]) {
+        self.heap.collect(roots);
+    }
+
+    /// Triggers a collection when the heap exceeds its threshold.
+    fn maybe_collect(&mut self, stack: &[Value], locals: &[Value], args: &[Value]) {
+        if !self.heap.should_collect() {
+            return;
+        }
+        let mut roots =
+            Vec::with_capacity(stack.len() + locals.len() + args.len() + self.statics.len());
+        roots.extend_from_slice(stack);
+        roots.extend_from_slice(locals);
+        roots.extend_from_slice(args);
+        roots.extend(self.statics.iter().flatten().cloned());
+        self.heap.collect(&roots);
     }
 
     /// Registers one host function. Call before `execute_program`.
@@ -457,24 +509,18 @@ impl Interpreter {
                         let value = match kind {
                             lumina_lir::BuiltinKind::List
                             | lumina_lir::BuiltinKind::Queue
-                            | lumina_lir::BuiltinKind::Stack => {
-                                Value::Array(Rc::new(RefCell::new(Vec::new())))
-                            }
+                            | lumina_lir::BuiltinKind::Stack => self.alloc_array(Vec::new()),
                             lumina_lir::BuiltinKind::Map | lumina_lir::BuiltinKind::Set => {
-                                Value::Map(Rc::new(RefCell::new(Vec::new())))
+                                self.alloc_map(Vec::new())
                             }
                         };
                         push(&mut stack, value, capacity)?;
                     } else {
-                        let object = ObjectInstance {
-                            type_idx,
-                            fields: RefCell::new(vec![
-                                Value::Null;
-                                type_info.total_field_count as usize
-                            ]),
-                        };
-                        push(&mut stack, Value::Object(Rc::new(object)), capacity)?;
+                        let fields = vec![Value::Null; type_info.total_field_count as usize];
+                        let value = self.alloc_object(type_idx, fields);
+                        push(&mut stack, value, capacity)?;
                     }
+                    self.maybe_collect(&stack, &locals, &args);
                 }
                 Op::LoadField(field_idx) => {
                     let value = pop(&mut stack)?;
@@ -636,7 +682,7 @@ impl Interpreter {
                     let result = match numeric_binary(a, b, &op, pc) {
                         Ok(value) => value,
                         Err(RuntimeError::DivisionByZero) => {
-                            let exception = divide_by_zero_value(program);
+                            let exception = divide_by_zero_value(program, &mut self.heap);
                             if let Some(handler) = find_handler(chunk, pc, &exception, program) {
                                 stack.clear();
                                 stack.push(exception);
@@ -905,11 +951,9 @@ impl Interpreter {
                     }
                 }
                 Op::NewArray => {
-                    push(
-                        &mut stack,
-                        Value::Array(Rc::new(RefCell::new(Vec::new()))),
-                        capacity,
-                    )?;
+                    let value = self.alloc_array(Vec::new());
+                    push(&mut stack, value, capacity)?;
+                    self.maybe_collect(&stack, &locals, &args);
                 }
                 Op::NewArraySized => {
                     let size = pop(&mut stack)?;
@@ -921,11 +965,9 @@ impl Interpreter {
                             pc,
                         });
                     }
-                    push(
-                        &mut stack,
-                        Value::Array(Rc::new(RefCell::new(vec![Value::Null; size as usize]))),
-                        capacity,
-                    )?;
+                    let value = self.alloc_array(vec![Value::Null; size as usize]);
+                    push(&mut stack, value, capacity)?;
+                    self.maybe_collect(&stack, &locals, &args);
                 }
                 Op::ArrayLit(count) => {
                     let count = count as usize;
@@ -936,11 +978,9 @@ impl Interpreter {
                     for index in (0..count).rev() {
                         elements[index] = pop(&mut stack)?;
                     }
-                    push(
-                        &mut stack,
-                        Value::Array(Rc::new(RefCell::new(elements))),
-                        capacity,
-                    )?;
+                    let value = self.alloc_array(elements);
+                    push(&mut stack, value, capacity)?;
+                    self.maybe_collect(&stack, &locals, &args);
                 }
                 Op::LoadElem => {
                     let index = pop(&mut stack)?;
@@ -1038,7 +1078,9 @@ impl Interpreter {
                         .iter()
                         .position(|(candidate, _)| crate::value::value_eq(candidate, &key));
                     match op {
-                        Op::MapContains => push(&mut stack, Value::Bool(index.is_some()), capacity)?,
+                        Op::MapContains => {
+                            push(&mut stack, Value::Bool(index.is_some()), capacity)?
+                        }
                         Op::MapRemove => {
                             let removed = index.is_some();
                             if let Some(index) = index {
@@ -1176,7 +1218,7 @@ impl Interpreter {
 }
 
 /// Builds a `DivideByZeroException` instance as a catchable value.
-fn divide_by_zero_value(program: &Program) -> Value {
+fn divide_by_zero_value(program: &Program, heap: &mut Heap) -> Value {
     let type_idx = program
         .types
         .iter()
@@ -1186,14 +1228,11 @@ fn divide_by_zero_value(program: &Program) -> Value {
         .types
         .get(type_idx as usize)
         .map_or(1, |ty| ty.total_field_count.max(1));
-    let object = ObjectInstance {
+    let fields = vec![Value::String(Rc::from("division by zero")); field_count as usize];
+    Value::Object(heap.alloc(ObjectInstance {
         type_idx,
-        fields: RefCell::new(vec![
-            Value::String(Rc::from("division by zero"));
-            field_count as usize
-        ]),
-    };
-    Value::Object(Rc::new(object))
+        fields: RefCell::new(fields),
+    }))
 }
 
 fn find_handler(
