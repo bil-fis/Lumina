@@ -4,7 +4,7 @@ use lumina_ast::MethodName;
 use lumina_lir::{LirMethod, Program, ValueType};
 use lumina_sema::{FieldInfo, MethodInfo, SemTy, SymbolTable};
 use object::{Object, ObjectSection};
-use windows_metadata::writer::{self, TypeDefOrRef};
+use windows_metadata::writer::{self, MemberRefParent, TypeDefOrRef};
 use windows_metadata::{
     FieldAttributes, MethodAttributes, MethodImplAttributes, Signature, Type, TypeAttributes,
 };
@@ -188,6 +188,18 @@ fn rewrite_target_framework(metadata: &mut Vec<u8>) -> Result<(), CodegenError> 
     Ok(())
 }
 
+/// Standard-library binding of a generated assembly.
+///
+/// When present, the first `stdlib_count` entries of `program.types` are treated
+/// as declarations of the `Lumina.Runtime` assembly: they become `TypeRef`s plus
+/// `MemberRef`s instead of `TypeDef`s.
+#[derive(Debug, Clone, Copy)]
+pub struct RuntimeBinding<'a> {
+    /// Number of injected standard-library types at the start of `program.types`.
+    pub stdlib_count: usize,
+    /// The embedded `Lumina.Runtime` metadata image from `luminart.dll`.
+    pub metadata: &'a [u8],
+}
 
 /// Generates the `.text` section bytes (CLI header + metadata streams) for `program`.
 ///
@@ -197,8 +209,19 @@ fn rewrite_target_framework(metadata: &mut Vec<u8>) -> Result<(), CodegenError> 
 pub fn build_managed_text(
     program: &Program,
     asm: &AssemblyInfo,
+    runtime: Option<&RuntimeBinding<'_>>,
 ) -> Result<Vec<u8>, CodegenError> {
     let mut file = writer::File::new(&asm.name);
+    let stdlib_count = runtime.map_or(0, |binding| binding.stdlib_count.min(program.types.len()));
+    if let Some(binding) = runtime {
+        // With a reference index the writer scopes `TypeRef`s to the assembly
+        // that declares them, which produces the `Lumina.Runtime` AssemblyRef.
+        let reader =
+            windows_metadata::reader::File::new(binding.metadata.to_vec()).ok_or_else(|| {
+                CodegenError::Container("cannot read Lumina.Runtime metadata".to_owned())
+            })?;
+        file.set_reference(windows_metadata::reader::Index::new(vec![reader]));
+    }
     let object_ref = file.TypeRef("System", "Object");
 
     // `writer::File::new` already emitted `<Module>` as TypeDef row 1.
@@ -207,6 +230,21 @@ pub fn build_managed_text(
     for (type_index, ty) in program.types.iter().enumerate() {
         let (namespace, short) = split_full_name(&ty.name);
         let short = if short.is_empty() { &ty.short_name } else { short };
+        if type_index < stdlib_count {
+            let type_ref = file.TypeRef(namespace, short);
+            for method in program
+                .methods
+                .iter()
+                .filter(|m| m.declaring_type == type_index as u32)
+            {
+                let _ = file.MemberRef(
+                    method_short_name(&method.name),
+                    &method_signature(method),
+                    MemberRefParent::TypeRef(type_ref),
+                );
+            }
+            continue;
+        }
         let _type_def = file.TypeDef(
             namespace,
             short,
@@ -246,7 +284,13 @@ pub fn build_managed_text(
     }
 
     let pe = file.into_stream();
-    extract_managed_text(&pe, asm)
+    let mut managed = extract_managed_text(&pe, asm)?;
+    if let Some(binding) = runtime {
+        if let Some(version) = runtime_assembly_version(binding.metadata) {
+            patch_runtime_assembly_ref(&mut managed, version)?;
+        }
+    }
+    Ok(managed)
 }
 
 /// Extracts the CLI header and metadata streams from a `windows-metadata` PE.
@@ -283,6 +327,118 @@ fn extract_managed_text(pe: &[u8], asm: &AssemblyInfo) -> Result<Vec<u8>, Codege
         managed.extend_from_slice(&metadata);
     }
     Ok(managed)
+}
+
+/// Reads the four-part version from the `Assembly` row of a metadata image.
+///
+/// `windows-metadata` stamps every `Assembly` row with `HashAlgId = 0x00008004`,
+/// a unique byte pattern used here to locate it.
+fn runtime_assembly_version(metadata: &[u8]) -> Option<[u16; 4]> {
+    const HASH_ALG_ID: [u8; 4] = [0x04, 0x80, 0x00, 0x00];
+    let root = metadata.windows(4).position(|window| window == b"BSJB")?;
+    let offset = metadata[root..]
+        .windows(4)
+        .position(|window| window == HASH_ALG_ID)?
+        + root;
+    let mut version = [0u16; 4];
+    for (index, part) in version.iter_mut().enumerate() {
+        let at = offset + 4 + index * 2;
+        *part = u16::from_le_bytes(metadata.get(at..at + 2)?.try_into().ok()?);
+    }
+    Some(version)
+}
+
+fn read_index(bytes: &[u8], at: usize, width: usize) -> Option<usize> {
+    match width {
+        2 => Some(u16::from_le_bytes(bytes.get(at..at + 2)?.try_into().ok()?) as usize),
+        4 => Some(u32::from_le_bytes(bytes.get(at..at + 4)?.try_into().ok()?) as usize),
+        _ => None,
+    }
+}
+
+/// Rewrites the `Lumina.Runtime` AssemblyRef version and clears its WinRT flag.
+///
+/// The writer stamps extra AssemblyRefs with version `0xFFFF` and
+/// `AssemblyFlags::WindowsRuntime`; a .NET Framework reference needs a real
+/// version and zeroed flags. Nothing is patched when the row is absent.
+fn patch_runtime_assembly_ref(metadata: &mut [u8], version: [u16; 4]) -> Result<(), CodegenError> {
+    const RUNTIME_NAME: &[u8] = b"Lumina.Runtime\0";
+    let missing = |what: &str| CodegenError::Container(format!("metadata {what} not found"));
+    let root = metadata
+        .windows(4)
+        .position(|window| window == b"BSJB")
+        .ok_or_else(|| missing("root"))?;
+    let metadata = &mut metadata[root..];
+    let version_len = u32::from_le_bytes(
+        metadata
+            .get(12..16)
+            .ok_or_else(|| missing("version length"))?
+            .try_into()
+            .map_err(|_| missing("version length"))?,
+    ) as usize;
+    let base = 16 + align4(version_len);
+    let stream_count = u16::from_le_bytes([metadata[base + 2], metadata[base + 3]]) as usize;
+    let mut at = base + 4;
+    let mut tilde = None;
+    let mut strings = None;
+    for _ in 0..stream_count {
+        let offset = u32::from_le_bytes(
+            metadata
+                .get(at..at + 4)
+                .ok_or_else(|| missing("stream offset"))?
+                .try_into()
+                .map_err(|_| missing("stream offset"))?,
+        ) as usize;
+        let name_end = metadata[at + 8..]
+            .iter()
+            .position(|byte| *byte == 0)
+            .map(|position| at + 8 + position)
+            .ok_or_else(|| missing("stream name"))?;
+        match &metadata[at + 8..name_end] {
+            b"#~" => tilde = Some(offset),
+            b"#Strings" => strings = Some(offset),
+            _ => {}
+        }
+        at = align4(name_end + 1);
+    }
+    let (tilde, strings) = match (tilde, strings) {
+        (Some(tilde), Some(strings)) => (tilde, strings),
+        _ => return Ok(()),
+    };
+    // The AssemblyRef `Name` column holds the offset of the name in `#Strings`.
+    let name_offset = metadata
+        .windows(RUNTIME_NAME.len())
+        .position(|window| window == RUNTIME_NAME)
+        .ok_or_else(|| missing("Lumina.Runtime name"))?;
+    let name_index = u32::try_from(name_offset.saturating_sub(strings))
+        .map_err(|_| missing("Lumina.Runtime name index"))? as usize;
+
+    let heap_sizes = metadata[tilde + 6];
+    let string_width = if heap_sizes & 0x01 != 0 { 4 } else { 2 };
+    let blob_width = if heap_sizes & 0x04 != 0 { 4 } else { 2 };
+    // 4x u16 version, u32 flags, then PublicKeyOrToken/Name/Culture/HashValue.
+    let row_width = 12 + blob_width + string_width + string_width + blob_width;
+    // `File::new` writes `mscorlib 4.0.0.0` with zeroed flags as the first
+    // AssemblyRef row, so its 12-byte prefix anchors the table without having to
+    // compute the width of every preceding table.
+    const MSCORLIB_ROW: [u8; 12] = [4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    for anchor in 0..metadata.len().saturating_sub(MSCORLIB_ROW.len()) {
+        if metadata[anchor..anchor + MSCORLIB_ROW.len()] != MSCORLIB_ROW {
+            continue;
+        }
+        let start = anchor + row_width;
+        let name_at = start + 12 + blob_width;
+        if read_index(metadata, name_at, string_width) != Some(name_index) {
+            continue;
+        }
+        for (index, part) in version.iter().enumerate() {
+            let at = start + index * 2;
+            metadata[at..at + 2].copy_from_slice(&part.to_le_bytes());
+        }
+        metadata[start + 8..start + 12].copy_from_slice(&0u32.to_le_bytes());
+        return Ok(());
+    }
+    Ok(())
 }
 
 /// Maps a semantic type to a `windows-metadata` signature type.

@@ -143,6 +143,109 @@ fn test_build_dll_assembly_name() {
     assert_eq!(reader.assembly_name(), Some("HelloApp"));
 }
 
+/// Builds the runtime DLL so `.meta` is present for the managed assembly.
+fn ensure_runtime_dll() {
+    static BUILD: std::sync::Once = std::sync::Once::new();
+    BUILD.call_once(|| {
+        let status = Command::new("cargo")
+            .args(["build", "-p", "lumina-runtime-dll"])
+            .current_dir(repo_path(""))
+            .status()
+            .expect("spawn cargo build should succeed");
+        assert!(status.success(), "cargo build -p lumina-runtime-dll failed");
+    });
+}
+
+/// Returns the metadata streams (without the CLI header) of a managed assembly.
+fn managed_metadata(bytes: &[u8]) -> Vec<u8> {
+    let file = object::File::parse(bytes).expect("parse managed PE");
+    let text = file
+        .section_by_name(".text")
+        .expect(".text section missing")
+        .data()
+        .unwrap();
+    assert_eq!(u32::from_le_bytes(text[0..4].try_into().unwrap()), 72);
+    text[72..].to_vec()
+}
+
+fn contains(bytes: &[u8], needle: &[u8]) -> bool {
+    bytes.windows(needle.len()).any(|window| window == needle)
+}
+
+/// Reads the number of rows in a metadata table from the `#~` stream.
+fn table_rows(metadata: &[u8], table: u32) -> usize {
+    assert_eq!(&metadata[..4], b"BSJB");
+    let version_len = u32::from_le_bytes(metadata[12..16].try_into().unwrap()) as usize;
+    let stream_count_offset = 16 + version_len.div_ceil(4) * 4 + 2;
+    let stream_count = u16::from_le_bytes(
+        metadata[stream_count_offset..stream_count_offset + 2]
+            .try_into()
+            .unwrap(),
+    ) as usize;
+    let mut offset = stream_count_offset + 2;
+    let mut tilde = None;
+    for _ in 0..stream_count {
+        let stream_offset =
+            u32::from_le_bytes(metadata[offset..offset + 4].try_into().unwrap()) as usize;
+        let name_end = metadata[offset + 8..]
+            .iter()
+            .position(|byte| *byte == 0)
+            .map(|position| offset + 8 + position)
+            .unwrap();
+        if std::str::from_utf8(&metadata[offset + 8..name_end]).unwrap() == "#~" {
+            tilde = Some(stream_offset);
+        }
+        offset = name_end + 1;
+        while !offset.is_multiple_of(4) {
+            offset += 1;
+        }
+    }
+    let tables = &metadata[tilde.expect("#~ stream missing")..];
+    let valid = u64::from_le_bytes(tables[8..16].try_into().unwrap());
+    assert_eq!(
+        valid & (1 << table),
+        1 << table,
+        "table {table} not present"
+    );
+    let prior = (0..table).filter(|bit| valid & (1 << bit) != 0).count();
+    let rows_offset = 24 + prior * 4;
+    u32::from_le_bytes(tables[rows_offset..rows_offset + 4].try_into().unwrap()) as usize
+}
+
+#[test]
+fn test_build_dll_typedef_only_user() {
+    let _guard = BUILD_LOCK.lock().unwrap();
+    ensure_runtime_dll();
+    let output = ensure_built();
+    let metadata = managed_metadata(&std::fs::read(output.join("HelloApp.dll")).unwrap());
+    // `<Module>` plus `Program`, the only type declared by hello.lu.
+    assert_eq!(table_rows(&metadata, 2), 2);
+}
+
+#[test]
+fn test_build_dll_assemblyref_lumina_runtime() {
+    let _guard = BUILD_LOCK.lock().unwrap();
+    ensure_runtime_dll();
+    let output = ensure_built();
+    let metadata = managed_metadata(&std::fs::read(output.join("HelloApp.dll")).unwrap());
+    // `mscorlib` (written by the metadata writer) plus `Lumina.Runtime`.
+    assert_eq!(table_rows(&metadata, 0x23), 2);
+    assert!(contains(&metadata, b"Lumina.Runtime\0"));
+}
+
+#[test]
+fn test_build_dll_typeref_methodref_stdlib() {
+    let _guard = BUILD_LOCK.lock().unwrap();
+    ensure_runtime_dll();
+    let output = ensure_built();
+    let metadata = managed_metadata(&std::fs::read(output.join("HelloApp.dll")).unwrap());
+    // `System.Object` (base TypeDef) and `System.Console` (WriteLine target).
+    assert!(table_rows(&metadata, 1) >= 2, "TypeRef rows");
+    // `Console.WriteLine` and `Console.WriteLine(int)`.
+    assert!(table_rows(&metadata, 0x0A) >= 2, "MemberRef rows");
+    assert!(contains(&metadata, b"WriteLine\0"));
+}
+
 #[test]
 #[cfg(target_os = "windows")]
 fn test_assembly_name_priority() {

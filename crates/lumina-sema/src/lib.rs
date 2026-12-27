@@ -90,6 +90,8 @@ pub struct StdlibInfo {
     pub method_host_idx: HashMap<u32, u32>,
     /// Mapping from injected type id to its built-in collection kind.
     pub type_builtin_kind: HashMap<u32, BuiltinKind>,
+    /// Number of injected types; they occupy `table.types[..type_count]`.
+    pub type_count: usize,
 }
 
 impl StdlibInfo {
@@ -144,6 +146,7 @@ impl StdlibInfo {
             host_fns,
             method_host_idx,
             type_builtin_kind,
+            type_count: builtin_count,
         }
     }
 }

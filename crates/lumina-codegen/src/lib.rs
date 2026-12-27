@@ -11,7 +11,7 @@ mod resources;
 
 pub use bootstrap_template::{append_blob, extract_base_exe, TemplateError, BLOB_MAGIC};
 pub use elf::ElfImageBuilder;
-pub use metadata::{build_managed_text, build_runtime_dll_metadata, AssemblyInfo};
+pub use metadata::{build_managed_text, build_runtime_dll_metadata, AssemblyInfo, RuntimeBinding};
 pub use pe::PeImageBuilder;
 pub use resources::{
     build_resource_section, fill_resource_section, parse_assembly_config, parse_manifest,
@@ -19,6 +19,7 @@ pub use resources::{
 };
 
 use lumina_lir::{serialize_program, Program, SerializeError};
+use object::{Object, ObjectSection};
 
 /// Errors produced while building a native image.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -58,4 +59,12 @@ pub const HOSTMETA_SECTION: &[u8] = b".hostmap";
 /// Serializes `program` into the blob embedded in native images.
 pub fn program_blob(program: &Program) -> Result<Vec<u8>, CodegenError> {
     Ok(serialize_program(program)?)
+}
+
+/// Returns the data of the named section of a PE image.
+pub fn pe_section(pe: &[u8], name: &str) -> Option<Vec<u8>> {
+    let file = object::File::parse(pe).ok()?;
+    file.section_by_name(name)
+        .and_then(|section| section.data().ok())
+        .map(<[u8]>::to_vec)
 }

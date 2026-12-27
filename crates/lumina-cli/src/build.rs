@@ -58,7 +58,10 @@ fn compute_assembly_name(file: &Path, config: &lumina_codegen::AssemblyConfig) -
 }
 
 /// Compiles `file` into a LIR program, reusing the `run` pipeline.
-fn compile_file(file: &Path) -> Result<lumina_lir::Program, i32> {
+///
+/// Returns the program and the number of injected standard-library types that
+/// occupy its leading `types` entries.
+fn compile_file(file: &Path) -> Result<(lumina_lir::Program, usize), i32> {
     let src = match fs::read_to_string(file) {
         Ok(text) => text,
         Err(error) => {
@@ -117,7 +120,8 @@ fn compile_file(file: &Path) -> Result<lumina_lir::Program, i32> {
         }
         return Err(1);
     }
-    Ok(program)
+    let stdlib_count = analyzed.stdlib.as_ref().map_or(0, |info| info.type_count);
+    Ok((program, stdlib_count))
 }
 
 /// Locates the bootstrap template and runtime DLL near the compiler binary.
@@ -169,8 +173,8 @@ fn find_project_toml(file: &Path) -> PathBuf {
 
 /// Builds a native executable for `file`, returning an exit code.
 pub fn build_file(file: &Path, output: Option<&Path>) -> i32 {
-    let program = match compile_file(file) {
-        Ok(program) => program,
+    let (program, stdlib_count) = match compile_file(file) {
+        Ok(compiled) => compiled,
         Err(code) => return code,
     };
     let toml_path = find_project_toml(file);
@@ -195,7 +199,19 @@ pub fn build_file(file: &Path, output: Option<&Path>) -> i32 {
     };
 
     // app.dll: managed assembly with ECMA-335 metadata and .lumina section.
-    let app_dll = match lumina_codegen::PeImageBuilder::build(&program, &asm) {
+    // Standard-library types are referenced through `Lumina.Runtime` when the
+    // runtime DLL ships its metadata image.
+    let (template, runtime) = toolchain_paths();
+    let runtime_metadata = fs::read(&runtime)
+        .ok()
+        .and_then(|bytes| lumina_codegen::pe_section(&bytes, ".meta"));
+    let binding = runtime_metadata
+        .as_deref()
+        .map(|metadata| lumina_codegen::RuntimeBinding {
+            stdlib_count,
+            metadata,
+        });
+    let app_dll = match lumina_codegen::PeImageBuilder::build(&program, &asm, binding.as_ref()) {
         Ok(bytes) => bytes,
         Err(error) => {
             eprintln!("error: cannot build app dll: {error}");
@@ -204,7 +220,6 @@ pub fn build_file(file: &Path, output: Option<&Path>) -> i32 {
     };
 
     // app.exe: bootstrap template with resources filled (no appended blob).
-    let (template, runtime) = toolchain_paths();
     let template_bytes = match fs::read(&template) {
         Ok(bytes) => bytes,
         Err(error) => {

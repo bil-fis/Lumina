@@ -149,7 +149,7 @@ fn method_def_fields(metadata: &[u8]) -> Vec<(u32, u16)> {
 
 #[test]
 fn test_methoddef_rva_zero() {
-    let text = build_managed_text(&sample_program(), &Default::default()).unwrap();
+    let text = build_managed_text(&sample_program(), &Default::default(), None).unwrap();
     let fields = method_def_fields(&text[72..]);
     // MethodDef rows are RVA=0 in windows-metadata writer; verify the pattern
     // [RVA=0, ImplFlags=Runtime] appears for every declared method.
@@ -170,14 +170,14 @@ fn test_methoddef_implflags_runtime() {
 
 #[test]
 fn test_build_managed_text_bsjb() {
-    let text = build_managed_text(&sample_program(), &Default::default()).expect("managed text");
+    let text = build_managed_text(&sample_program(), &Default::default(), None).expect("managed text");
     assert_eq!(u32::from_le_bytes(text[0..4].try_into().unwrap()), 72, "COR20 cb");
     assert_eq!(&text[72..76], b"BSJB", "metadata BSJB magic");
 }
 
 #[test]
 fn test_metadata_has_typedef() {
-    let text = build_managed_text(&sample_program(), &Default::default()).unwrap();
+    let text = build_managed_text(&sample_program(), &Default::default(), None).unwrap();
     let metadata = &text[72..];
     // 3 program types + <Module> row emitted by writer::File::new.
     assert_eq!(table_rows(metadata, 2), 4);
@@ -185,19 +185,19 @@ fn test_metadata_has_typedef() {
 
 #[test]
 fn test_metadata_has_methoddef() {
-    let text = build_managed_text(&sample_program(), &Default::default()).unwrap();
+    let text = build_managed_text(&sample_program(), &Default::default(), None).unwrap();
     assert_eq!(table_rows(&text[72..], 6), 3);
 }
 
 #[test]
 fn test_metadata_has_field() {
-    let text = build_managed_text(&sample_program(), &Default::default()).unwrap();
+    let text = build_managed_text(&sample_program(), &Default::default(), None).unwrap();
     assert_eq!(table_rows(&text[72..], 4), 3);
 }
 
 #[test]
 fn test_cli_header_present() {
-    let pe = PeImageBuilder::build(&sample_program(), &Default::default()).expect("build PE");
+    let pe = PeImageBuilder::build(&sample_program(), &Default::default(), None).expect("build PE");
     let file = object::File::parse(&pe[..]).expect("parse PE");
     assert_eq!(file.format(), object::BinaryFormat::Pe);
     let metadata = pe_metadata(&pe);
@@ -207,7 +207,7 @@ fn test_cli_header_present() {
 #[test]
 fn test_lumina_section_preserved() {
     let program = sample_program();
-    let pe = PeImageBuilder::build(&program, &Default::default()).expect("build PE");
+    let pe = PeImageBuilder::build(&program, &Default::default(), None).expect("build PE");
     let file = object::File::parse(&pe[..]).expect("parse PE");
     let section = file.section_by_name(".lumina").expect(".lumina exists");
     let expected = lumina_lir::serialize_program(&program).unwrap();
@@ -217,7 +217,7 @@ fn test_lumina_section_preserved() {
 #[test]
 fn test_pe_ilspy_openable() {
     let program = sample_program();
-    let pe = PeImageBuilder::build(&program, &Default::default()).expect("build PE");
+    let pe = PeImageBuilder::build(&program, &Default::default(), None).expect("build PE");
     let metadata = pe_metadata(&pe);
 
     assert_eq!(&metadata[..4], b"BSJB");
@@ -268,7 +268,7 @@ fn stream_headers(metadata: &[u8]) -> Vec<(String, usize, usize)> {
 
 #[test]
 fn test_metadata_targets_net_framework_4() {
-    let text = build_managed_text(&sample_program(), &Default::default()).unwrap();
+    let text = build_managed_text(&sample_program(), &Default::default(), None).unwrap();
     let metadata = &text[72..];
 
     assert_eq!(metadata_version(metadata), ".NETFramework,Version=v4.0");
@@ -282,7 +282,7 @@ fn test_metadata_targets_net_framework_4() {
 
 #[test]
 fn test_cli_metadata_size_matches_root() {
-    let text = build_managed_text(&sample_program(), &Default::default()).unwrap();
+    let text = build_managed_text(&sample_program(), &Default::default(), None).unwrap();
     let size = u32::from_le_bytes(text[12..16].try_into().unwrap()) as usize;
 
     assert_eq!(size, text.len() - 72, "COR20 MetaData.Size");
@@ -290,7 +290,7 @@ fn test_cli_metadata_size_matches_root() {
 
 #[test]
 fn test_stream_offsets_stay_in_bounds() {
-    let text = build_managed_text(&sample_program(), &Default::default()).unwrap();
+    let text = build_managed_text(&sample_program(), &Default::default(), None).unwrap();
     let metadata = &text[72..];
     let streams = stream_headers(metadata);
     let names: Vec<&str> = streams.iter().map(|(name, _, _)| name.as_str()).collect();
@@ -308,7 +308,7 @@ fn test_stream_offsets_stay_in_bounds() {
 
 #[test]
 fn test_mscorlib_reference_present() {
-    let text = build_managed_text(&sample_program(), &Default::default()).unwrap();
+    let text = build_managed_text(&sample_program(), &Default::default(), None).unwrap();
     let metadata = &text[72..];
 
     assert!(
@@ -332,7 +332,7 @@ fn test_assembly_row_version_and_flags() {
         name: "demo".to_owned(),
         version: [1, 2, 3, 4],
     };
-    let text = build_managed_text(&sample_program(), &asm).unwrap();
+    let text = build_managed_text(&sample_program(), &asm, None).unwrap();
     let metadata = &text[72..];
     const HASH_ALG_ID: [u8; 4] = [0x04, 0x80, 0x00, 0x00];
     let at = metadata
