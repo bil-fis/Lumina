@@ -317,6 +317,8 @@ pub struct MethodInfo {
     pub flat_index: u32,
     /// Index into the program's host function table when natively implemented.
     pub host_fn_idx: Option<u32>,
+    /// `@host("...")` name declared on the method, resolved into [`Self::host_fn_idx`].
+    pub host_fn_name: Option<String>,
 }
 
 /// A collected property.

@@ -14,7 +14,7 @@ fn compile(src: &str) -> lumina_lir::Program {
     let mut lexer = Lexer::new(&pre.text, fid);
     let (tokens, _) = lexer.tokenize();
     let (ast, _) = parse_source_file(tokens, fid, &sm);
-    let analyzed = analyze(&ast, &sm, Some(inject_builtins));
+    let analyzed = analyze(&ast, &mut sm, Some(inject_builtins));
     let (program, _) = lower_program(
         &ast,
         &analyzed.table,

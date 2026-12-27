@@ -6,6 +6,8 @@ edition = "2021"
 [dependencies]
 lumina-ast = { path = "../lumina-ast" }
 lumina-diag = { path = "../lumina-diag" }
+lumina-lexer = { path = "../lumina-lexer" }
+lumina-parser = { path = "../lumina-parser" }
 lumina-sema = { path = "../lumina-sema" }
 lumina-runtime = { path = "../lumina-runtime" }
 

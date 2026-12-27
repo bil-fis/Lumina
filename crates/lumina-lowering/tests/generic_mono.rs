@@ -21,7 +21,7 @@ fn analyze_src(src: &str) -> lumina_sema::AnalysisResult {
     let (ast, parse_diags) = parse_source_file(tokens, fid, sm);
     assert!(parse_diags.iter().all(|d| d.severity != Severity::Error));
     let ast = Box::leak(Box::new(ast));
-    analyze(ast, sm, Some(inject_builtins))
+    analyze(ast, &mut *sm, Some(inject_builtins))
 }
 
 #[test]
@@ -105,7 +105,7 @@ fn test_box_int_get_chunk_generated() {
     let (tokens, _) = lexer.tokenize();
     let (ast, _) = parse_source_file(tokens, fid, sm);
     let ast = Box::leak(Box::new(ast));
-    let analyzed = analyze(ast, sm, Some(inject_builtins));
+    let analyzed = analyze(ast, &mut *sm, Some(inject_builtins));
     let (program, diags) = lower_program(
         ast,
         &analyzed.table,

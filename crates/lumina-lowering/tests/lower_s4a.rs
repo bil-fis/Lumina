@@ -18,7 +18,7 @@ fn compile(src: &str) -> (Program, Vec<Diagnostic>) {
         parse_diags.iter().all(|d| d.severity != Severity::Error),
         "parse errors: {parse_diags:#?}"
     );
-    let analyzed = analyze(&ast, &sm, Some(inject_builtins));
+    let analyzed = analyze(&ast, &mut sm, Some(inject_builtins));
     let (program, lower_diags) = lower_program(
         &ast,
         &analyzed.table,
@@ -151,7 +151,7 @@ fn test_example_lu_describe_value_chunk() {
     let mut lexer = Lexer::new(&pre.text, fid);
     let (tokens, _) = lexer.tokenize();
     let (ast, _) = parse_source_file(tokens, fid, &sm);
-    let analyzed = analyze(&ast, &sm, Some(inject_builtins));
+    let analyzed = analyze(&ast, &mut sm, Some(inject_builtins));
     let (program, _) = lower_program(
         &ast,
         &analyzed.table,

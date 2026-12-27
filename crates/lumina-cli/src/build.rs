@@ -75,7 +75,7 @@ fn compile_file(file: &Path) -> Result<lumina_lir::Program, i32> {
         print_diags(&diags, &sm);
         return Err(1);
     }
-    let analyzed = lumina_sema::analyze(&ast, &sm, Some(lumina_stdlib::inject_builtins));
+    let analyzed = lumina_sema::analyze(&ast, &mut sm, Some(lumina_stdlib::inject_builtins));
     diags.extend(analyzed.diags.iter().cloned());
     if has_errors(&diags) {
         print_diags(&diags, &sm);

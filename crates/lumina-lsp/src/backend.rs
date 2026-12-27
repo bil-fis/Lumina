@@ -194,7 +194,7 @@ fn analyze_document(name: &str, text: &str) -> DocumentAnalysis {
     let analysis = if parse_has_error {
         None
     } else {
-        let analyzed = lumina_sema::analyze(&ast, &sm, Some(lumina_stdlib::inject_builtins));
+        let analyzed = lumina_sema::analyze(&ast, &mut sm, Some(lumina_stdlib::inject_builtins));
         diagnostics.extend(analyzed.diags.iter().cloned());
         Some(analyzed)
     };

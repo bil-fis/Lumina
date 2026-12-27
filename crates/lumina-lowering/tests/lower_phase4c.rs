@@ -23,7 +23,7 @@ fn compile(src: &str) -> (Program, Vec<Diagnostic>) {
         .collect();
     assert!(parse_errors.is_empty(), "parse errors: {parse_errors:#?}");
 
-    let analyzed = analyze(&ast, &sm, None);
+    let analyzed = analyze(&ast, &mut sm, None);
     let (program, lower_diags) = lower_program(
         &ast,
         &analyzed.table,

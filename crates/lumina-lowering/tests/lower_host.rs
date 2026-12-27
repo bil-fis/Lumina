@@ -18,7 +18,7 @@ fn compile(src: &str) -> (Program, Vec<Diagnostic>) {
         parse_diags.iter().all(|d| d.severity != Severity::Error),
         "parse errors: {parse_diags:#?}"
     );
-    let analyzed = analyze(&ast, &sm, Some(inject_builtins));
+    let analyzed = analyze(&ast, &mut sm, Some(inject_builtins));
     let (program, lower_diags) = lower_program(
         &ast,
         &analyzed.table,

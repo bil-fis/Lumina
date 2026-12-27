@@ -70,7 +70,7 @@ pub fn run_file(file: &Path, tier: Tier, program_args: &[String]) -> i32 {
         return 1;
     }
 
-    let analyzed = lumina_sema::analyze(&ast, &sm, Some(inject_builtins));
+    let analyzed = lumina_sema::analyze(&ast, &mut sm, Some(inject_builtins));
     diags.extend(analyzed.diags.iter().cloned());
     if has_errors(&diags) {
         print_diags(&diags, &sm);

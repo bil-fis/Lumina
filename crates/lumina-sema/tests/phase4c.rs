@@ -21,7 +21,7 @@ fn analyze_source(src: &str) -> (AnalysisResult, Expr) {
     let Stmt::Return(ret) = &method.body.as_ref().unwrap().stmts[0] else {
         panic!("expected return");
     };
-    (analyze(&ast, &sm, None), ret.expr.clone().unwrap())
+    (analyze(&ast, &mut sm, None), ret.expr.clone().unwrap())
 }
 
 #[test]

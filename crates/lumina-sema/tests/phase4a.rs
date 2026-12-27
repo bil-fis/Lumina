@@ -14,7 +14,7 @@ fn analyze_source(src: &str) -> AnalysisResult {
         diags.iter().all(|d| d.severity != Severity::Error),
         "parse errors: {diags:#?}"
     );
-    analyze(&ast, &sm, None)
+    analyze(&ast, &mut sm, None)
 }
 
 fn sole_handle(result: &AnalysisResult) -> MethodHandle {

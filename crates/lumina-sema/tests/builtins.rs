@@ -1,12 +1,10 @@
-use std::collections::HashMap;
-
 use lumina_ast::{Ident, Visibility};
 use lumina_diag::{Diagnostic, FileId, Severity, SourceMap, Span};
 use lumina_lexer::{Lexer, Preprocessor};
 use lumina_parser::parse_source_file;
 use lumina_sema::{
-    analyze, AnalysisResult, BuiltinInjector, FlatMethod, MemberTable, NamespaceNode, SemTy,
-    TypeId, TypeInfo, TypeKind,
+    analyze, AnalysisResult, BuiltinInjector, MemberTable, SemTy, SymbolTable, TypeId, TypeInfo,
+    TypeKind,
 };
 
 fn dummy_span() -> Span {
@@ -17,15 +15,9 @@ fn dummy_span() -> Span {
     }
 }
 
-fn inject_fake(
-    types: &mut Vec<TypeInfo>,
-    name_to_ty: &mut HashMap<String, SemTy>,
-    _root_ns: &mut NamespaceNode,
-    _flat_methods: &mut Vec<FlatMethod>,
-    _diags: &mut Vec<Diagnostic>,
-) {
-    let id = TypeId(types.len() as u32);
-    types.push(TypeInfo {
+fn inject_fake(table: &mut SymbolTable, _sm: &mut SourceMap, _diags: &mut Vec<Diagnostic>) {
+    let id = TypeId(table.types.len() as u32);
+    table.types.push(TypeInfo {
         id,
         name: Ident::new("Fake", dummy_span()),
         full_name: "Fake".to_owned(),
@@ -40,7 +32,7 @@ fn inject_fake(
         extends_resolved: Vec::new(),
         where_constraints: Vec::new(),
     });
-    name_to_ty.insert("Fake".to_owned(), SemTy::Class(id));
+    table.name_to_ty.insert("Fake".to_owned(), SemTy::Class(id));
 }
 
 fn analyze_source(src: &str, inject: Option<BuiltinInjector>) -> AnalysisResult {
@@ -54,7 +46,7 @@ fn analyze_source(src: &str, inject: Option<BuiltinInjector>) -> AnalysisResult 
         parse_diags.iter().all(|d| d.severity != Severity::Error),
         "parse errors: {parse_diags:#?}"
     );
-    analyze(&ast, &sm, inject)
+    analyze(&ast, &mut sm, inject)
 }
 
 #[test]

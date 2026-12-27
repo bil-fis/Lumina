@@ -1,8 +1,8 @@
 use std::collections::{HashMap, HashSet};
 
 use lumina_ast::{
-    ClassDecl, ClassMember, DocComment, EnumDecl, Expr, Ident, Item, MethodName, SourceFile,
-    StructDecl, TypeRef, Visibility, WhereClause, WhereConstraint,
+    Annotation, AnnotationArg, ClassDecl, ClassMember, DocComment, EnumDecl, Expr, Ident, Item,
+    MethodName, SourceFile, StructDecl, TypeRef, Visibility, WhereClause, WhereConstraint,
 };
 use lumina_diag::{Diagnostic, Label, Severity, Span};
 
@@ -166,6 +166,24 @@ fn joined(parts: &[Ident]) -> String {
         .map(|part| part.name.as_str())
         .collect::<Vec<_>>()
         .join(".")
+}
+
+/// Returns the name passed to the member's `@host("...")` annotation, if any.
+fn host_fn_name(annotations: &[Annotation]) -> Option<String> {
+    annotations
+        .iter()
+        .find(|annotation| {
+            annotation
+                .name
+                .segments
+                .last()
+                .is_some_and(|segment| segment.name == "host")
+        })
+        .and_then(|annotation| annotation.args.first())
+        .and_then(|arg| match arg {
+            AnnotationArg::Positional(Expr::String(value)) => Some(value.raw.clone()),
+            _ => None,
+        })
 }
 
 fn collect_names_in_items(
@@ -583,6 +601,7 @@ fn collect_decl_members(
                     has_body: method.body.is_some(),
                     span: method.span,
                     host_fn_idx: None,
+                    host_fn_name: host_fn_name(&method.annotations),
                 });
             }
             ClassMember::Property(property) => {
@@ -651,6 +670,7 @@ fn collect_decl_members(
                             has_body: true,
                             span: property.span,
                             host_fn_idx: None,
+                            host_fn_name: host_fn_name(&property.annotations),
                         });
                     getter_flat_index = Some(flat);
                 }
@@ -699,6 +719,7 @@ fn collect_decl_members(
                             has_body: true,
                             span: property.span,
                             host_fn_idx: None,
+                            host_fn_name: host_fn_name(&property.annotations),
                         });
                     setter_flat_index = Some(flat);
                 }

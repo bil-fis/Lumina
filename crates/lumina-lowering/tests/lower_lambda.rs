@@ -19,7 +19,7 @@ fn compile(src: &str) -> (Program, Vec<Diagnostic>) {
         .filter(|d| d.severity == Severity::Error)
         .count();
     assert_eq!(errors, 0, "parse errors: {parse_diags:#?}");
-    let analyzed = analyze(&ast, &sm, None);
+    let analyzed = analyze(&ast, &mut sm, None);
     let (program, lower_diags) = lower_program(
         &ast,
         &analyzed.table,

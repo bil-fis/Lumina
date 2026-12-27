@@ -126,6 +126,14 @@ impl SourceMap {
         id
     }
 
+    /// Returns the id of the file registered under `name`, when present.
+    pub fn find_by_name(&self, name: &str) -> Option<FileId> {
+        self.files
+            .iter()
+            .position(|file| file.name == name)
+            .map(|index| FileId(index as u32))
+    }
+
     /// Returns the registered file, or an empty file for an unknown id.
     pub fn file(&self, id: FileId) -> &SourceFile {
         match self.files.get(id.0 as usize) {

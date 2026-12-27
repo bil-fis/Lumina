@@ -20,7 +20,7 @@ pub(crate) fn hover_at(
     let table = &analysis.table;
     let docs = extract_docs(ast, table);
 
-    if let Some((signature, span, doc)) = declaration_hover(table, &docs, offset) {
+    if let Some((signature, span, doc)) = declaration_hover(table, &docs, FileId(0), offset) {
         return Some(make_hover(signature, doc, span, sm));
     }
 
@@ -115,10 +115,11 @@ enum ResolvedMember<'a> {
 fn declaration_hover<'a>(
     table: &'a SymbolTable,
     docs: &'a FileDoc,
+    file: FileId,
     offset: u32,
 ) -> Option<(String, Span, Option<&'a DocParsed>)> {
     for info in &table.types {
-        if contains(info.name.span, offset) {
+        if info.span.file == file && contains(info.name.span, offset) {
             return Some((
                 type_signature(info),
                 info.name.span,
@@ -127,7 +128,7 @@ fn declaration_hover<'a>(
         }
         for method in info.members.methods.values().flatten() {
             if let MethodName::Named(name) = &method.name {
-                if contains(name.span, offset) {
+                if method.span.file == file && contains(name.span, offset) {
                     return Some((
                         method_signature(method, table),
                         name.span,
@@ -137,7 +138,7 @@ fn declaration_hover<'a>(
             }
         }
         for field in info.members.fields.values() {
-            if contains(field.name.span, offset) {
+            if field.span.file == file && contains(field.name.span, offset) {
                 return Some((
                     field_signature(field, table),
                     field.name.span,
@@ -146,7 +147,7 @@ fn declaration_hover<'a>(
             }
         }
         for property in info.members.properties.values() {
-            if contains(property.name.span, offset) {
+            if property.span.file == file && contains(property.name.span, offset) {
                 return Some((
                     property_signature(property, table),
                     property.name.span,
@@ -155,7 +156,7 @@ fn declaration_hover<'a>(
             }
         }
         for constant in info.members.consts.values() {
-            if contains(constant.name.span, offset) {
+            if constant.span.file == file && contains(constant.name.span, offset) {
                 return Some((
                     const_signature(constant, table),
                     constant.name.span,

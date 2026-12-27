@@ -1,12 +1,10 @@
-use std::collections::HashMap;
-
 use lumina_ast::{Ident, Visibility};
 use lumina_diag::{Diagnostic, FileId, SourceMap, Span};
 use lumina_lexer::{Lexer, Preprocessor};
 use lumina_parser::parse_source_file;
 use lumina_sema::{
-    analyze, AnalysisResult, BuiltinInjector, FlatMethod, MemberTable, NamespaceNode, SemTy,
-    TypeId, TypeInfo, TypeKind,
+    analyze, AnalysisResult, BuiltinInjector, MemberTable, SemTy, SymbolTable, TypeId, TypeInfo,
+    TypeKind,
 };
 
 fn dummy_span() -> Span {
@@ -17,10 +15,10 @@ fn dummy_span() -> Span {
     }
 }
 
-fn inject_generic(types: &mut Vec<TypeInfo>, name_to_ty: &mut HashMap<String, SemTy>) {
+fn injector(table: &mut SymbolTable, _sm: &mut SourceMap, _diags: &mut Vec<Diagnostic>) {
     for (name, generics) in [("List", vec!["T"]), ("Map", vec!["K", "V"])] {
-        let id = TypeId(types.len() as u32);
-        types.push(TypeInfo {
+        let id = TypeId(table.types.len() as u32);
+        table.types.push(TypeInfo {
             id,
             name: Ident::new(name, dummy_span()),
             full_name: format!("Lumina.Generic.{name}"),
@@ -35,18 +33,10 @@ fn inject_generic(types: &mut Vec<TypeInfo>, name_to_ty: &mut HashMap<String, Se
             extends_resolved: Vec::new(),
             where_constraints: Vec::new(),
         });
-        name_to_ty.insert(format!("Lumina.Generic.{name}"), SemTy::Class(id));
+        table
+            .name_to_ty
+            .insert(format!("Lumina.Generic.{name}"), SemTy::Class(id));
     }
-}
-
-fn injector(
-    types: &mut Vec<TypeInfo>,
-    name_to_ty: &mut HashMap<String, SemTy>,
-    _root: &mut NamespaceNode,
-    _methods: &mut Vec<FlatMethod>,
-    _diags: &mut Vec<Diagnostic>,
-) {
-    inject_generic(types, name_to_ty);
 }
 
 fn analyze_source(src: &str) -> AnalysisResult {
@@ -56,7 +46,7 @@ fn analyze_source(src: &str) -> AnalysisResult {
     let mut lexer = Lexer::new(&pre.text, fid);
     let (tokens, _) = lexer.tokenize();
     let (ast, _) = parse_source_file(tokens, fid, &sm);
-    analyze(&ast, &sm, Some(injector as BuiltinInjector))
+    analyze(&ast, &mut sm, Some(injector as BuiltinInjector))
 }
 
 #[test]

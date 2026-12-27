@@ -15,7 +15,7 @@ fn analyze_source(src: &str) -> AnalysisResult {
         parse_diags.iter().all(|d| d.severity != Severity::Error),
         "parse errors: {parse_diags:#?}"
     );
-    analyze(&ast, &sm, None)
+    analyze(&ast, &mut sm, None)
 }
 
 fn has_error(diags: &[Diagnostic], code: &str) -> bool {

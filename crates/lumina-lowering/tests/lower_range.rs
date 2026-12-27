@@ -15,7 +15,7 @@ fn run_entry(src: &str, entry: &str) -> Value {
     let (tokens, _) = lexer.tokenize();
     let (ast, parse_diags) = parse_source_file(tokens, fid, &sm);
     assert!(parse_diags.iter().all(|d| d.severity != Severity::Error));
-    let analyzed = analyze(&ast, &sm, Some(inject_builtins));
+    let analyzed = analyze(&ast, &mut sm, Some(inject_builtins));
     let (program, diags): (Program, Vec<Diagnostic>) = lower_program(
         &ast,
         &analyzed.table,

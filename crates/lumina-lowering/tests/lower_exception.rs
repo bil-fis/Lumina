@@ -14,7 +14,7 @@ fn compile(src: &str) -> (Program, Vec<Diagnostic>) {
     let (tokens, _) = lexer.tokenize();
     let (ast, parse_diags) = parse_source_file(tokens, fid, &sm);
     assert!(parse_diags.iter().all(|d| d.severity != Severity::Error));
-    let analyzed = analyze(&ast, &sm, None);
+    let analyzed = analyze(&ast, &mut sm, None);
     let (program, lower_diags) = lower_program(
         &ast,
         &analyzed.table,

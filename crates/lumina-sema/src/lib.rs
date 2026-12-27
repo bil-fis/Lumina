@@ -169,15 +169,11 @@ pub struct AnalysisResult {
 
 /// Callback that injects built-in types and methods into an analysis table.
 ///
-/// Implementations (such as `lumina-stdlib`) supply the same signature and can
-/// be passed directly to [`analyze`] to make built-ins visible to user code.
-pub type BuiltinInjector = fn(
-    types: &mut Vec<TypeInfo>,
-    name_to_ty: &mut HashMap<String, SemTy>,
-    root_ns: &mut NamespaceNode,
-    flat_methods: &mut Vec<FlatMethod>,
-    diags: &mut Vec<Diagnostic>,
-);
+/// Implementations (such as `lumina-stdlib`) register the injected symbols in
+/// `table` and may add their declaration sources to `sm` so diagnostics and
+/// editors can refer to them. Pass one to [`analyze`] to make built-ins visible
+/// to user code.
+pub type BuiltinInjector = fn(&mut SymbolTable, &mut SourceMap, &mut Vec<Diagnostic>);
 
 /// Applies import declarations that change type visibility.
 ///
@@ -236,24 +232,18 @@ pub fn collect_imports(file: &SourceFile, table: &mut SymbolTable) {
 /// Analyzes declaration-level semantics of `file`.
 ///
 /// When `inject_builtins` is `Some`, built-in types are registered before user
-/// types are collected, so user `TypeId`s start after the injected ones.
+/// types are collected, so user `TypeId`s start after the injected ones. The
+/// injector may append the declaration sources it registers to `sm`.
 pub fn analyze(
     file: &SourceFile,
-    sm: &SourceMap,
+    sm: &mut SourceMap,
     inject_builtins: Option<BuiltinInjector>,
 ) -> AnalysisResult {
-    let _ = sm;
     let mut table = SymbolTable::new();
     let mut diags = Vec::new();
 
     let builtin_count = if let Some(inject) = inject_builtins {
-        inject(
-            &mut table.types,
-            &mut table.name_to_ty,
-            &mut table.root,
-            &mut table.flat_methods,
-            &mut diags,
-        );
+        inject(&mut table, sm, &mut diags);
         table.types.len()
     } else {
         0

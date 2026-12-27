@@ -15,7 +15,7 @@ fn analyze_source(src: &str) -> AnalysisResult {
         parse_diags.iter().all(|d| d.severity != Severity::Error),
         "parse errors: {parse_diags:#?}"
     );
-    analyze(&ast, &sm, Some(inject_builtins))
+    analyze(&ast, &mut sm, Some(inject_builtins))
 }
 
 fn find_type<'a>(result: &'a AnalysisResult, full_name: &str) -> &'a TypeInfo {
@@ -47,7 +47,7 @@ fn test_inject_registers_types() {
     assert!(result.table.name_to_ty.contains_key("Console"));
     assert!(result.table.name_to_ty.contains_key("Math"));
     let system = result.table.root.children.get("System").expect("System namespace");
-    assert_eq!(system.types.len(), 4);
+    assert_eq!(system.types.len(), 20);
 }
 
 #[test]
@@ -59,7 +59,7 @@ fn test_inject_registers_methods() {
         console
             .members
             .methods
-            .get("WriteLine")
+            .get("Named(WriteLine)")
             .map_or(0, Vec::len),
         4
     );
