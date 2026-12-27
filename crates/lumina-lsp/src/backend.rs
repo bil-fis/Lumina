@@ -8,12 +8,12 @@ use lumina_sema::AnalysisResult;
 use tokio::sync::RwLock;
 use tower_lsp::jsonrpc::Result;
 use tower_lsp::lsp_types::{
-    Diagnostic as LspDiagnostic, DiagnosticSeverity, DidChangeTextDocumentParams,
-    DidCloseTextDocumentParams, DidOpenTextDocumentParams, DocumentSymbolParams,
-    DocumentSymbolResponse, GotoDefinitionParams, GotoDefinitionResponse, Hover, HoverParams,
-    HoverProviderCapability, InitializeParams, InitializeResult, InitializedParams, Location,
-    MessageType, NumberOrString, OneOf, Position, Range, ServerCapabilities, ServerInfo,
-    TextDocumentSyncCapability, TextDocumentSyncKind, Url,
+    CompletionOptions, CompletionParams, CompletionResponse, Diagnostic as LspDiagnostic,
+    DiagnosticSeverity, DidChangeTextDocumentParams, DidCloseTextDocumentParams,
+    DidOpenTextDocumentParams, DocumentSymbolParams, DocumentSymbolResponse, GotoDefinitionParams,
+    GotoDefinitionResponse, Hover, HoverParams, HoverProviderCapability, InitializeParams,
+    InitializeResult, InitializedParams, Location, MessageType, NumberOrString, OneOf, Position,
+    Range, ServerCapabilities, ServerInfo, TextDocumentSyncCapability, TextDocumentSyncKind, Url,
 };
 use tower_lsp::{Client, LanguageServer};
 
@@ -63,6 +63,11 @@ impl LanguageServer for Backend {
                 hover_provider: Some(HoverProviderCapability::Simple(true)),
                 definition_provider: Some(OneOf::Left(true)),
                 document_symbol_provider: Some(OneOf::Left(true)),
+                completion_provider: Some(CompletionOptions {
+                    trigger_characters: Some(vec![".".to_owned()]),
+                    resolve_provider: Some(false),
+                    ..Default::default()
+                }),
                 ..Default::default()
             },
             server_info: Some(ServerInfo {
@@ -159,6 +164,23 @@ impl LanguageServer for Backend {
         };
         Ok(Some(DocumentSymbolResponse::Nested(
             crate::symbols::document_symbols(ast, &cache.sm),
+        )))
+    }
+
+    async fn completion(&self, params: CompletionParams) -> Result<Option<CompletionResponse>> {
+        let position = params.text_document_position;
+        let cache = self.cache.read().await;
+        let Some(cache) = cache.get(&position.text_document.uri) else {
+            return Ok(None);
+        };
+        let (Some(ast), Some(analysis)) = (&cache.ast, &cache.analysis) else {
+            return Ok(None);
+        };
+        let Some(offset) = position_to_offset(cache.sm.text(FileId(0)), position.position) else {
+            return Ok(None);
+        };
+        Ok(Some(CompletionResponse::Array(
+            crate::navigation::completion_at(ast, analysis, &cache.sm, offset),
         )))
     }
 }
@@ -555,6 +577,92 @@ public class Program {
             definition, None,
             "stdlib definitions stay unresolved in v0.1"
         );
+    }
+
+    #[test]
+    fn test_completion_keywords() {
+        let analyzed = analyze_document("test.lu", "");
+        let ast = analyzed.cache.ast.as_ref().unwrap();
+        let analysis = analyzed.cache.analysis.as_ref().unwrap();
+        let labels = completion_labels(ast, analysis, &analyzed.cache.sm, 0);
+
+        assert!(labels.contains(&"fn".to_owned()), "labels: {labels:?}");
+        assert!(labels.contains(&"class".to_owned()), "labels: {labels:?}");
+        assert!(labels.contains(&"if".to_owned()), "labels: {labels:?}");
+    }
+
+    #[test]
+    fn test_completion_types() {
+        let analyzed = analyze_document("test.lu", "");
+        let ast = analyzed.cache.ast.as_ref().unwrap();
+        let analysis = analyzed.cache.analysis.as_ref().unwrap();
+        let labels = completion_labels(ast, analysis, &analyzed.cache.sm, 0);
+
+        assert!(labels.contains(&"Console".to_owned()), "labels: {labels:?}");
+        assert!(labels.contains(&"Math".to_owned()), "labels: {labels:?}");
+        assert!(labels.contains(&"Text".to_owned()), "labels: {labels:?}");
+    }
+
+    #[test]
+    fn test_completion_member_after_dot() {
+        let source = "class Rect { fn Area() -> int { return 1; } }\n\
+class P { static fn Main() -> int { var Rect r = new Rect(); return r.Area(); } }";
+        let analyzed = analyze_document("test.lu", source);
+        let ast = analyzed.cache.ast.as_ref().unwrap();
+        let analysis = analyzed.cache.analysis.as_ref().unwrap();
+        let offset = source.find("r.Area").unwrap() as u32 + 2;
+        let labels = completion_labels(ast, analysis, &analyzed.cache.sm, offset);
+
+        assert!(labels.contains(&"Area".to_owned()), "labels: {labels:?}");
+    }
+
+    #[test]
+    fn test_completion_string_member() {
+        let source = "class P { static fn Main() -> int { var string s = \"abc\"; var int n = s.Length; return n; } }";
+        let analyzed = analyze_document("test.lu", source);
+        let ast = analyzed.cache.ast.as_ref().unwrap();
+        let analysis = analyzed.cache.analysis.as_ref().unwrap();
+        let offset = source.find("s.Length").unwrap() as u32 + 2;
+        let labels = completion_labels(ast, analysis, &analyzed.cache.sm, offset);
+
+        assert!(labels.contains(&"Length".to_owned()), "labels: {labels:?}");
+        assert!(labels.contains(&"ToUpper".to_owned()), "labels: {labels:?}");
+        assert!(
+            labels.contains(&"CompareTo".to_owned()),
+            "labels: {labels:?}"
+        );
+    }
+
+    #[test]
+    fn test_completion_stdlib_console() {
+        let source = "class P { static fn Main() -> int { Console.WriteLine(\"hi\"); return 0; } }";
+        let analyzed = analyze_document("test.lu", source);
+        let ast = analyzed.cache.ast.as_ref().unwrap();
+        let analysis = analyzed.cache.analysis.as_ref().unwrap();
+        let offset = source.find("Console.").unwrap() as u32 + "Console.".len() as u32;
+        let labels = completion_labels(ast, analysis, &analyzed.cache.sm, offset);
+
+        assert!(
+            labels.contains(&"WriteLine".to_owned()),
+            "labels: {labels:?}"
+        );
+        assert!(labels.contains(&"Write".to_owned()), "labels: {labels:?}");
+        assert!(
+            labels.contains(&"ReadLine".to_owned()),
+            "labels: {labels:?}"
+        );
+    }
+
+    fn completion_labels(
+        ast: &SourceFile,
+        analysis: &AnalysisResult,
+        sm: &SourceMap,
+        offset: u32,
+    ) -> Vec<String> {
+        crate::navigation::completion_at(ast, analysis, sm, offset)
+            .into_iter()
+            .map(|item| item.label)
+            .collect()
     }
 
     fn hover_text(hover: Hover) -> String {

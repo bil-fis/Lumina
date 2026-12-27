@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use lumina_ast::{MethodName, OperatorKind, SourceFile, Visibility};
 use lumina_diag::{FileId, SourceMap, Span};
@@ -7,9 +7,317 @@ use lumina_sema::{
     MemberHandle, MemberKind, MethodHandle, MethodInfo, PropertyInfo, SemTy, SymbolTable, TypeId,
     TypeInfo, TypeKind,
 };
-use tower_lsp::lsp_types::{Hover, HoverContents, MarkupContent, MarkupKind};
+use tower_lsp::lsp_types::{
+    CompletionItem, CompletionItemKind, Documentation, Hover, HoverContents, MarkupContent,
+    MarkupKind,
+};
 
 use crate::backend::span_to_range;
+
+/// Keywords offered at positions where no member access is being completed.
+const KEYWORDS: &[&str] = &[
+    "fn",
+    "class",
+    "struct",
+    "enum",
+    "extends",
+    "interface",
+    "prop",
+    "const",
+    "var",
+    "if",
+    "else",
+    "while",
+    "for",
+    "in",
+    "switch",
+    "case",
+    "default",
+    "break",
+    "continue",
+    "return",
+    "try",
+    "catch",
+    "finally",
+    "throw",
+    "assert",
+    "new",
+    "this",
+    "null",
+    "true",
+    "false",
+    "async",
+    "await",
+    "import",
+    "from",
+    "namespace",
+    "public",
+    "private",
+    "protected",
+    "extern",
+    "static",
+    "is",
+    "as",
+    "typeof",
+    "sizeof",
+    "nameof",
+    "when",
+    "where",
+    "bool",
+    "int",
+    "float",
+    "double",
+    "long",
+    "char",
+    "string",
+    "object",
+    "void",
+];
+
+/// Computes completion items at `offset`.
+///
+/// When the cursor follows a `.`, the members of the receiver's type are
+/// offered; otherwise keywords and declared types are offered.
+pub(crate) fn completion_at(
+    ast: &SourceFile,
+    analysis: &AnalysisResult,
+    sm: &SourceMap,
+    offset: u32,
+) -> Vec<CompletionItem> {
+    let table = &analysis.table;
+    let docs = extract_docs(ast, table);
+    match receiver_before_dot(sm, offset) {
+        Some(receiver) => member_completions(table, &docs, &analysis.expr_types, &receiver),
+        None => global_completions(table),
+    }
+}
+
+/// The receiver of a member access whose dot ends right at the cursor.
+struct Receiver {
+    /// Identifier immediately before the dot, when the receiver is a name.
+    name: Option<String>,
+    /// Span of that identifier.
+    span: Option<Span>,
+    /// Offset of the dot itself.
+    dot: u32,
+}
+
+fn receiver_before_dot(sm: &SourceMap, offset: u32) -> Option<Receiver> {
+    let text = sm.text(FileId(0)).get(..offset as usize)?;
+    let head = text.trim_end().strip_suffix('.')?;
+    let dot = head.len() as u32;
+    let (name, span) = match identifier_tokens(head).last().copied() {
+        Some((start, end)) if end == head.len() => (
+            head.get(start..end).map(str::to_owned),
+            Some(Span {
+                file: FileId(0),
+                start: start as u32,
+                end: end as u32,
+            }),
+        ),
+        _ => (None, None),
+    };
+    Some(Receiver { name, span, dot })
+}
+
+fn member_completions(
+    table: &SymbolTable,
+    docs: &FileDoc,
+    expr_types: &HashMap<Span, SemTy>,
+    receiver: &Receiver,
+) -> Vec<CompletionItem> {
+    if let Some(name) = &receiver.name {
+        // A type name before the dot means static member access.
+        if let Some(ty) = table.name_to_ty.get(name) {
+            return type_members(table, docs, ty, true);
+        }
+    }
+    match receiver_type(expr_types, receiver) {
+        Some(ty) => type_members(table, docs, &ty, false),
+        None => Vec::new(),
+    }
+}
+
+fn receiver_type(expr_types: &HashMap<Span, SemTy>, receiver: &Receiver) -> Option<SemTy> {
+    let ending = expr_types
+        .iter()
+        .filter(|(span, _)| span.file == FileId(0) && span.end == receiver.dot)
+        .min_by_key(|(span, _)| span_len(**span))
+        .map(|(_, ty)| ty.clone());
+    if ending.is_some() {
+        return ending;
+    }
+    let span = receiver.span?;
+    expr_types
+        .iter()
+        .filter(|(candidate, _)| {
+            candidate.file == span.file
+                && candidate.start <= span.start
+                && candidate.end >= span.end
+        })
+        .min_by_key(|(candidate, _)| span_len(**candidate))
+        .map(|(_, ty)| ty.clone())
+}
+
+fn type_members(
+    table: &SymbolTable,
+    docs: &FileDoc,
+    ty: &SemTy,
+    only_static: bool,
+) -> Vec<CompletionItem> {
+    if let SemTy::Nullable(inner) = ty {
+        return type_members(table, docs, inner, only_static);
+    }
+    if matches!(ty, SemTy::String) {
+        // `string` is a primitive alias; its members live on `System.String`.
+        if let Some(wrapper) = table.name_to_ty.get("String").cloned() {
+            if type_id(&wrapper).is_some() {
+                return type_members(table, docs, &wrapper, only_static);
+            }
+        }
+        return Vec::new();
+    }
+    if matches!(ty, SemTy::Array(_)) {
+        return vec![completion_item(
+            "Length".to_owned(),
+            CompletionItemKind::FIELD,
+            Some("int".to_owned()),
+            None,
+        )];
+    }
+    let Some(id) = type_id(ty) else {
+        return Vec::new();
+    };
+    let Some(info) = table.types.get(id.0 as usize) else {
+        return Vec::new();
+    };
+    let mut items = Vec::new();
+    for method in info.members.methods.values().flatten() {
+        let MethodName::Named(name) = &method.name else {
+            continue;
+        };
+        if method.is_static != only_static || !is_completable(&method.visibility) {
+            continue;
+        }
+        let doc = member_doc(docs, method.span)
+            .cloned()
+            .or_else(|| method.doc.as_ref().map(parse_doc_comment));
+        items.push(completion_item(
+            name.name.clone(),
+            CompletionItemKind::METHOD,
+            Some(method_signature(method, table)),
+            doc.as_ref(),
+        ));
+    }
+    for field in info.members.fields.values() {
+        if field.is_static != only_static || !is_completable(&field.visibility) {
+            continue;
+        }
+        items.push(completion_item(
+            field.name.name.clone(),
+            CompletionItemKind::FIELD,
+            Some(field.ty.display(table)),
+            member_doc(docs, field.span),
+        ));
+    }
+    for property in info.members.properties.values() {
+        if property.is_static != only_static || !is_completable(&property.visibility) {
+            continue;
+        }
+        let doc = member_doc(docs, property.span)
+            .cloned()
+            .or_else(|| property.doc.as_ref().map(parse_doc_comment));
+        items.push(completion_item(
+            property.name.name.clone(),
+            CompletionItemKind::PROPERTY,
+            Some(property.ty.display(table)),
+            doc.as_ref(),
+        ));
+    }
+    if only_static {
+        for constant in info.members.consts.values() {
+            if !is_completable(&constant.visibility) {
+                continue;
+            }
+            let ty = constant
+                .ty
+                .as_ref()
+                .map(|ty| ty.display(table))
+                .unwrap_or_default();
+            items.push(completion_item(
+                constant.name.name.clone(),
+                CompletionItemKind::CONSTANT,
+                Some(ty),
+                member_doc(docs, constant.span),
+            ));
+        }
+    }
+    items
+}
+
+fn global_completions(table: &SymbolTable) -> Vec<CompletionItem> {
+    let mut items = Vec::new();
+    let mut seen = HashSet::new();
+    for keyword in KEYWORDS {
+        if seen.insert((*keyword).to_owned()) {
+            items.push(completion_item(
+                (*keyword).to_owned(),
+                CompletionItemKind::KEYWORD,
+                None,
+                None,
+            ));
+        }
+    }
+    for info in &table.types {
+        if !seen.insert(info.name.name.clone()) {
+            continue;
+        }
+        let kind = match info.kind {
+            TypeKind::Class => CompletionItemKind::CLASS,
+            TypeKind::Struct => CompletionItemKind::STRUCT,
+            TypeKind::Enum => CompletionItemKind::ENUM,
+            TypeKind::Interface => CompletionItemKind::INTERFACE,
+        };
+        let doc = info.doc.as_ref().map(parse_doc_comment);
+        items.push(completion_item(
+            info.name.name.clone(),
+            kind,
+            Some(info.full_name.clone()),
+            doc.as_ref(),
+        ));
+    }
+    items
+}
+
+fn is_completable(visibility: &Visibility) -> bool {
+    matches!(visibility, Visibility::Public | Visibility::Inherit)
+}
+
+fn completion_item(
+    label: String,
+    kind: CompletionItemKind,
+    detail: Option<String>,
+    doc: Option<&DocParsed>,
+) -> CompletionItem {
+    CompletionItem {
+        label,
+        kind: Some(kind),
+        detail,
+        documentation: doc.map(|doc| {
+            Documentation::MarkupContent(MarkupContent {
+                kind: MarkupKind::Markdown,
+                value: doc_markdown(doc),
+            })
+        }),
+        ..Default::default()
+    }
+}
+
+fn doc_markdown(doc: &DocParsed) -> String {
+    let mut value = String::new();
+    append_doc(&mut value, doc);
+    value.trim_start().to_owned()
+}
 
 pub(crate) fn hover_at(
     ast: &SourceFile,
