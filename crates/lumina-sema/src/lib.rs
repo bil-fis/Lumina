@@ -248,6 +248,8 @@ fn warn_lumina_std(file: &SourceFile, diags: &mut Vec<Diagnostic>) {
                       not compiled in user code. Use `lumina build --build-std` to \
                       compile stdlib sources."
                 .to_owned(),
+            message_key: None,
+            message_args: Default::default(),
             span: annotation.span,
             labels: Vec::new(),
             notes: Vec::new(),

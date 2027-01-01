@@ -112,11 +112,15 @@ fn compile_sources(
                     code: "LUM0710",
                     severity: Severity::Error,
                     message: "CLR usage requires `<EnableDotNet>true</EnableDotNet>`".to_owned(),
+                    message_key: None,
+                    message_args: Default::default(),
                     span: token.span,
                     labels: vec![lumina_diag::Label {
                         span: token.span,
                         message: "CLR usage requires `<EnableDotNet>true</EnableDotNet>`"
                             .to_owned(),
+                        message_key: None,
+                        message_args: Default::default(),
                     }],
                     notes: Vec::new(),
                     suggestions: Vec::new(),

@@ -3,4 +3,10 @@ name = "lumina-diag"
 version = "0.2.1"
 edition = "2021"
 
+[features]
+i18n-section = []
+
 [dependencies]
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Console"] }

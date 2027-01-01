@@ -1,9 +1,11 @@
 //! Structured diagnostics, source positions and plain-text rendering shared by
 //! every stage of the Lumina compiler.
 
+pub mod color;
 pub mod explain;
+pub mod i18n;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::OnceLock;
 
 /// Identifier of a source file registered in a [`SourceMap`].
@@ -51,8 +53,12 @@ pub enum Severity {
 pub struct Label {
     /// Source range the message points at.
     pub span: Span,
-    /// Message shown next to the carets.
+    /// Message shown next to the carets (English fallback).
     pub message: String,
+    /// Optional i18n key for the label message.
+    pub message_key: Option<String>,
+    /// Placeholder arguments for the label template.
+    pub message_args: HashMap<String, String>,
 }
 
 /// A machine-applicable edit suggested to the user.
@@ -73,8 +79,12 @@ pub struct Diagnostic {
     pub code: &'static str,
     /// Importance of this diagnostic.
     pub severity: Severity,
-    /// Top-level message.
+    /// Top-level message (English fallback).
     pub message: String,
+    /// Optional i18n key for the top-level message.
+    pub message_key: Option<String>,
+    /// Placeholder arguments for the message template.
+    pub message_args: HashMap<String, String>,
     /// Primary source range.
     pub span: Span,
     /// Additional messages attached to source ranges.
@@ -236,31 +246,83 @@ fn line_char_len(sm: &SourceMap, file: FileId, line: u32) -> u32 {
 }
 
 #[derive(Debug)]
-struct Annotation<'a> {
+struct Annotation {
     start_col: u32,
     width: usize,
-    message: &'a str,
+    message: String,
 }
 
 /// Renders `diagnostic` as plain text using source information from `sm`.
+///
+/// Translation follows [`i18n::current_lang`]; colors follow
+/// [`color::should_colorize`]. The layout matches the traditional Lumina
+/// diagnostic format.
 pub fn render(diagnostic: &Diagnostic, sm: &SourceMap) -> String {
+    render_with_options(
+        diagnostic,
+        sm,
+        i18n::current_lang(),
+        color::should_colorize(),
+    )
+}
+
+/// Renders `diagnostic` in a specific language with plain text.
+pub fn render_with_lang(diagnostic: &Diagnostic, sm: &SourceMap, lang: &str) -> String {
+    render_with_options(diagnostic, sm, lang, false)
+}
+
+/// Renders a diagnostic with colors when the output supports them.
+pub fn render_with_color(diagnostic: &Diagnostic, sm: &SourceMap) -> String {
+    render_with_options(diagnostic, sm, i18n::current_lang(), true)
+}
+
+/// Renders a diagnostic with explicit language and color settings.
+pub fn render_with_options(
+    diagnostic: &Diagnostic,
+    sm: &SourceMap,
+    lang: &str,
+    colored: bool,
+) -> String {
     let mut out = String::new();
     let start = sm.line_col(diagnostic.span);
+    let sev_color = match diagnostic.severity {
+        Severity::Error | Severity::Hint => color::error(),
+        Severity::Warning => color::warning(),
+        Severity::Info => color::note(),
+    };
+    let paint = |text: &str, paint: &str| {
+        if colored {
+            format!("{paint}{text}{}", color::reset())
+        } else {
+            text.to_owned()
+        }
+    };
+    let message = resolve_message(
+        diagnostic.message_key.as_deref(),
+        &diagnostic.message_args,
+        &diagnostic.message,
+        &format!("{}.message", diagnostic.code),
+        lang,
+    );
 
     out.push_str(&format!(
         "{}[{}]: {}\n",
-        severity_name(diagnostic.severity),
-        diagnostic.code,
-        diagnostic.message
+        paint(severity_name(diagnostic.severity), sev_color),
+        paint(diagnostic.code, color::error()),
+        message
     ));
     out.push_str(&format!(
-        " --> {}:{}:{}\n",
+        "{} --> {}:{}:{}\n",
+        if colored { color::muted() } else { "" },
         sm.file(diagnostic.span.file).name,
         start.0.line,
         start.0.col
     ));
+    if colored {
+        out.push_str(color::reset());
+    }
 
-    let mut annotations: BTreeMap<(u32, u32), Vec<Annotation<'_>>> = BTreeMap::new();
+    let mut annotations: BTreeMap<(u32, u32), Vec<Annotation>> = BTreeMap::new();
     let mut labels: Vec<&Label> = diagnostic.labels.iter().collect();
     labels.sort_by_key(|label| (label.span.file.0, label.span.start, label.span.end));
 
@@ -281,8 +343,15 @@ pub fn render(diagnostic: &Diagnostic, sm: &SourceMap) -> String {
                 continue;
             }
 
+            let label_text = resolve_message(
+                label.message_key.as_deref(),
+                &label.message_args,
+                &label.message,
+                &format!("{}.label", diagnostic.code),
+                lang,
+            );
             let message = if first_segment {
-                label.message.as_str()
+                label_text.as_str()
             } else {
                 ""
             };
@@ -294,18 +363,25 @@ pub fn render(diagnostic: &Diagnostic, sm: &SourceMap) -> String {
                 .push(Annotation {
                     start_col: line_start_col,
                     width,
-                    message,
+                    message: message.to_owned(),
                 });
         }
 
         if !emitted {
+            let label_text = resolve_message(
+                label.message_key.as_deref(),
+                &label.message_args,
+                &label.message,
+                &format!("{}.label", diagnostic.code),
+                lang,
+            );
             annotations
                 .entry((label.span.file.0, from.line))
                 .or_default()
                 .push(Annotation {
                     start_col: from.col,
                     width: 1,
-                    message: label.message.as_str(),
+                    message: label_text,
                 });
         }
     }
@@ -325,10 +401,12 @@ pub fn render(diagnostic: &Diagnostic, sm: &SourceMap) -> String {
     }
     let pad = " ".repeat(gutter_width + 1);
 
-    out.push_str(&format!("{}|\n", pad));
+    let muted = if colored { color::muted() } else { "" };
+    let reset = if colored { color::reset() } else { "" };
+    out.push_str(&format!("{muted}{pad}|{reset}\n"));
     for ((file_id, line), mut segment) in annotations {
         out.push_str(&format!(
-            "{:>width$} | {}\n",
+            "{:>width$} {muted}|{reset} {}\n",
             line,
             sm.line_text(FileId(file_id), line),
             width = gutter_width
@@ -336,51 +414,88 @@ pub fn render(diagnostic: &Diagnostic, sm: &SourceMap) -> String {
         segment.sort_by_key(|annotation| annotation.start_col);
         for annotation in segment {
             let spaces = " ".repeat(annotation.start_col.saturating_sub(1) as usize);
-            let carets = "^".repeat(annotation.width);
+            let carets = paint(&"^".repeat(annotation.width), sev_color);
             if annotation.message.is_empty() {
-                out.push_str(&format!("{}| {}{}\n", pad, spaces, carets));
+                out.push_str(&format!("{muted}{pad}|{reset} {spaces}{carets}\n"));
             } else {
                 out.push_str(&format!(
-                    "{}| {}{} {}\n",
-                    pad, spaces, carets, annotation.message
+                    "{muted}{pad}|{reset} {spaces}{carets} {}\n",
+                    annotation.message
                 ));
             }
         }
     }
 
-    for note in &diagnostic.notes {
-        out.push_str(&format!("   = note: {}\n", note));
+    for (index, note) in diagnostic.notes.iter().enumerate() {
+        let key = format!("{}.note.{index}", diagnostic.code);
+        let note = resolve_message(Some(&key), &diagnostic.message_args, note, &key, lang);
+        out.push_str(&format!(
+            "   {}= note:{reset} {note}\n",
+            if colored { color::note() } else { "" }
+        ));
     }
 
     for suggestion in &diagnostic.suggestions {
-        out.push_str(&format!("   = 建议: {}\n", suggestion.message));
+        let key = format!("{}.suggestion", diagnostic.code);
+        let message = resolve_message(
+            Some(&key),
+            &diagnostic.message_args,
+            &suggestion.message,
+            &key,
+            lang,
+        );
+        out.push_str(&format!(
+            "   {}= 建议: {message}\n",
+            if colored { color::hint() } else { "" }
+        ));
+        if colored {
+            out.push_str(color::reset());
+        }
         let (from, to) = sm.line_col(suggestion.span);
         for line in from.line..=to.line {
             out.push_str(&format!(
-                "{}| - {}\n",
-                pad,
+                "{muted}{pad}|{reset} - {}\n",
                 sm.line_text(FileId(suggestion.span.file.0), line)
             ));
         }
         for replacement in suggestion.replacement.split('\n') {
             let replacement = replacement.strip_suffix('\r').unwrap_or(replacement);
-            out.push_str(&format!("{}| + {}\n", pad, replacement));
+            out.push_str(&format!("{muted}{pad}|{reset} + {replacement}\n"));
         }
     }
 
     if explain::lookup(diagnostic.code).is_some() {
+        let hint = i18n::lookup("LUM0000.hint", lang)
+            .unwrap_or("run `lumina --explain {code}` for details");
+        let mut hint_args = diagnostic.message_args.clone();
+        hint_args
+            .entry("code".to_owned())
+            .or_insert_with(|| diagnostic.code.to_owned());
+        let hint = i18n::fill_template(hint, &hint_args);
         out.push_str(&format!(
-            "   = hint: run `lumina --explain {}` for details\n",
-            diagnostic.code
+            "   {}= hint: {}\n",
+            if colored { color::hint() } else { "" },
+            hint
         ));
+        if colored {
+            out.push_str(color::reset());
+        }
     }
 
     out
 }
 
-/// Renders a diagnostic with colors when the output supports them.
-///
-/// Color output is not implemented yet; this version delegates to [`render`].
-pub fn render_with_color(diagnostic: &Diagnostic, sm: &SourceMap) -> String {
-    render(diagnostic, sm)
+/// Resolves a message from the i18n catalog, falling back to the English text.
+fn resolve_message(
+    key: Option<&str>,
+    args: &HashMap<String, String>,
+    fallback: &str,
+    default_key: &str,
+    lang: &str,
+) -> String {
+    let key = key.unwrap_or(default_key);
+    match i18n::lookup(key, lang) {
+        Some(template) => i18n::fill_template(template, args),
+        None => fallback.to_owned(),
+    }
 }

@@ -63,8 +63,10 @@ fn mapping_error(span: Span, ty: &SemTy) -> Diagnostic {
         code: "LUM0701",
         severity: Severity::Error,
         message: message.clone(),
+        message_key: None,
+        message_args: Default::default(),
         span,
-        labels: vec![Label { span, message }],
+        labels: vec![Label { span, message, message_key: None, message_args: Default::default() }],
         notes: Vec::new(),
         suggestions: Vec::new(),
     }

@@ -1,4 +1,4 @@
-use lumina_diag::{render, Diagnostic, Label, Severity, SourceMap, Span, Suggestion};
+use lumina_diag::{render, Diagnostic, FileId, Label, Severity, SourceMap, Span, Suggestion};
 
 #[test]
 fn add_stores_text_and_assigns_incrementing_file_ids() {
@@ -72,10 +72,14 @@ fn render_full_diagnostic_matches_expected_text() {
         code: "LUM0001",
         severity: Severity::Error,
         message: "unexpected token".to_owned(),
+        message_key: None,
+        message_args: Default::default(),
         span,
         labels: vec![Label {
             span,
             message: "expected ')'".to_owned(),
+            message_key: None,
+            message_args: Default::default(),
         }],
         notes: vec!["第一条 note".to_owned(), "第二条 note".to_owned()],
         suggestions: vec![Suggestion {
@@ -114,6 +118,8 @@ fn render_places_two_labels_on_the_same_line_on_separate_rows() {
         code: "LUM0002",
         severity: Severity::Error,
         message: "two labels".to_owned(),
+        message_key: None,
+        message_args: Default::default(),
         span: Span {
             file,
             start: 0,
@@ -127,6 +133,8 @@ fn render_places_two_labels_on_the_same_line_on_separate_rows() {
                     end: 9,
                 },
                 message: "second".to_owned(),
+                message_key: None,
+                message_args: Default::default(),
             },
             Label {
                 span: Span {
@@ -135,6 +143,8 @@ fn render_places_two_labels_on_the_same_line_on_separate_rows() {
                     end: 1,
                 },
                 message: "first".to_owned(),
+                message_key: None,
+                message_args: Default::default(),
             },
         ],
         notes: Vec::new(),
@@ -167,10 +177,14 @@ fn render_marks_every_line_covered_by_a_multiline_span() {
         code: "LUM0003",
         severity: Severity::Warning,
         message: "cross line".to_owned(),
+        message_key: None,
+        message_args: Default::default(),
         span,
         labels: vec![Label {
             span,
             message: "crosses lines".to_owned(),
+            message_key: None,
+            message_args: Default::default(),
         }],
         notes: Vec::new(),
         suggestions: Vec::new(),
@@ -200,7 +214,13 @@ fn test_render_has_hint() {
         code: "LUM0304",
         severity: Severity::Error,
         message: "type mismatch".to_owned(),
-        span: Span { file, start: 0, end: 1 },
+        message_key: None,
+        message_args: Default::default(),
+        span: Span {
+            file,
+            start: 0,
+            end: 1,
+        },
         labels: Vec::new(),
         notes: Vec::new(),
         suggestions: Vec::new(),
@@ -210,4 +230,137 @@ fn test_render_has_hint() {
         rendered.contains("= hint: run `lumina --explain LUM0304` for details"),
         "rendered: {rendered}"
     );
+}
+
+fn i18n_diagnostic() -> Diagnostic {
+    use std::collections::HashMap;
+    let mut sm = SourceMap::new();
+    let file = sm.add("example.lu", "var int x = \"hello\";");
+    let _ = file;
+    Diagnostic {
+        code: "LUM0304",
+        severity: Severity::Error,
+        message: "type mismatch".to_owned(),
+        message_key: Some("LUM0304.message".into()),
+        message_args: HashMap::from([
+            ("expected".to_owned(), "int".to_owned()),
+            ("got".to_owned(), "string".to_owned()),
+            ("context".to_owned(), "Main".to_owned()),
+            ("type_a".to_owned(), "string".to_owned()),
+            ("type_b".to_owned(), "int".to_owned()),
+        ]),
+        span: Span {
+            file: FileId(0),
+            start: 12,
+            end: 19,
+        },
+        labels: vec![Label {
+            span: Span {
+                file: FileId(0),
+                start: 12,
+                end: 19,
+            },
+            message: "expected int, found string".to_owned(),
+            message_key: Some("LUM0304.label".into()),
+            message_args: HashMap::from([
+                ("expected".to_owned(), "int".to_owned()),
+                ("got".to_owned(), "string".to_owned()),
+            ]),
+        }],
+        notes: vec!["in function Main, string cannot be converted to int".to_owned()],
+        suggestions: Vec::new(),
+    }
+}
+
+#[test]
+fn test_render_with_lang_zh_cn() {
+    let mut sm = SourceMap::new();
+    sm.add("example.lu", "var int x = \"hello\";");
+    let rendered = lumina_diag::render_with_lang(&i18n_diagnostic(), &sm, "zh-CN");
+    assert!(rendered.contains("类型不匹配"), "{rendered}");
+    assert!(rendered.contains("期望 int，实际 string"), "{rendered}");
+    assert!(rendered.contains("在函数 Main 中"), "{rendered}");
+}
+
+#[test]
+fn test_render_with_lang_en() {
+    let mut sm = SourceMap::new();
+    sm.add("example.lu", "var int x = \"hello\";");
+    let rendered = lumina_diag::render_with_lang(&i18n_diagnostic(), &sm, "en");
+    assert!(rendered.contains("type mismatch"), "{rendered}");
+    assert!(
+        rendered.contains("expected int, found string"),
+        "{rendered}"
+    );
+}
+
+#[test]
+fn test_render_fallback_english() {
+    let mut sm = SourceMap::new();
+    sm.add("example.lu", "var int x = \"hello\";");
+    let rendered = lumina_diag::render_with_lang(&i18n_diagnostic(), &sm, "ja");
+    assert!(rendered.contains("type mismatch"), "{rendered}");
+}
+
+#[test]
+fn test_render_color_on() {
+    let mut sm = SourceMap::new();
+    sm.add("example.lu", "var int x = \"hello\";");
+    let rendered = lumina_diag::render_with_options(&i18n_diagnostic(), &sm, "en", true);
+    assert!(rendered.contains("\x1b["), "{rendered:?}");
+    assert!(
+        rendered.contains(lumina_diag::color::error()),
+        "{rendered:?}"
+    );
+    assert!(
+        rendered.contains(lumina_diag::color::muted()),
+        "{rendered:?}"
+    );
+}
+
+#[test]
+fn test_render_color_off() {
+    let mut sm = SourceMap::new();
+    sm.add("example.lu", "var int x = \"hello\";");
+    let rendered = lumina_diag::render_with_options(&i18n_diagnostic(), &sm, "en", false);
+    assert!(!rendered.contains("\x1b["), "{rendered:?}");
+}
+
+#[test]
+fn test_render_i18n_message_args() {
+    let mut sm = SourceMap::new();
+    sm.add("example.lu", "var int x = \"hello\";");
+    let rendered = lumina_diag::render_with_lang(&i18n_diagnostic(), &sm, "zh-CN");
+    assert!(rendered.contains("期望 int，实际 string"), "{rendered}");
+    assert!(!rendered.contains("{expected}"), "{rendered}");
+}
+
+#[test]
+fn test_render_i18n_label() {
+    let mut sm = SourceMap::new();
+    sm.add("example.lu", "var int x = \"hello\";");
+    let rendered = lumina_diag::render_with_lang(&i18n_diagnostic(), &sm, "zh-CN");
+    assert!(rendered.contains("期望 int，实际 string"), "{rendered}");
+}
+
+#[test]
+fn test_render_i18n_note() {
+    let mut sm = SourceMap::new();
+    sm.add("example.lu", "var int x = \"hello\";");
+    let rendered = lumina_diag::render_with_lang(&i18n_diagnostic(), &sm, "zh-CN");
+    assert!(
+        rendered.contains("在函数 Main 中，string 不能转换为 int"),
+        "{rendered}"
+    );
+}
+
+#[test]
+fn test_render_i18n_hint() {
+    let mut d = i18n_diagnostic();
+    d.code = "LUM0304";
+    let mut sm = SourceMap::new();
+    sm.add("example.lu", "var int x = \"hello\";");
+    let rendered = lumina_diag::render_with_lang(&d, &sm, "zh-CN");
+    assert!(rendered.contains("= hint:"), "{rendered}");
+    assert!(rendered.contains("LUM0304"), "{rendered}");
 }

@@ -501,8 +501,10 @@ impl<'a> FnCtx<'a> {
             code: "LUM0501",
             severity: Severity::Warning,
             message: message.clone(),
+            message_key: Some("LUM0501.message".into()),
+            message_args: Default::default(),
             span,
-            labels: vec![Label { span, message }],
+            labels: vec![Label { span, message, message_key: Some("LUM0501.label".into()), message_args: Default::default() }],
             notes: Vec::new(),
             suggestions: Vec::new(),
         });
@@ -510,12 +512,15 @@ impl<'a> FnCtx<'a> {
 
     fn error(&mut self, code: &'static str, message: impl Into<String>, span: Span) {
         let message = message.into();
+        let args = extract_message_args(&message);
         self.diags.push(Diagnostic {
             code,
             severity: Severity::Error,
             message: message.clone(),
+            message_key: Some(format!("{code}.message")),
+            message_args: args.clone(),
             span,
-            labels: vec![Label { span, message }],
+            labels: vec![Label { span, message, message_key: Some(format!("{code}.label")), message_args: args }],
             notes: Vec::new(),
             suggestions: Vec::new(),
         });
@@ -1978,4 +1983,22 @@ fn clr_call_return_ty(segments: &[Ident]) -> SemTy {
         ["System", "Math", "Sqrt"] => SemTy::Double,
         _ => SemTy::Error,
     }
+}
+
+/// Extracts placeholder arguments from an English diagnostic message so the
+/// i18n template can reproduce the same values in another language.
+fn extract_message_args(message: &str) -> std::collections::HashMap<String, String> {
+    let mut args = std::collections::HashMap::new();
+    if let Some(rest) = message.strip_prefix("expected ") {
+        if let Some((expected, tail)) = rest.split_once(", found ") {
+            args.insert("expected".to_owned(), expected.to_owned());
+            args.insert("got".to_owned(), tail.to_owned());
+        }
+    }
+    if let Some(start) = message.find('`') {
+        if let Some(end) = message[start + 1..].find('`') {
+            args.insert("name".to_owned(), message[start + 1..start + 1 + end].to_owned());
+        }
+    }
+    args
 }

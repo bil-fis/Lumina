@@ -397,12 +397,17 @@ fn append_text(target: &mut String, line: &str) {
 fn malformed(diags: &mut Vec<Diagnostic>, span: Span, message: &str) {
     diags.push(Diagnostic {
         code: "LUM0322",
+        // i18n key below
         severity: Severity::Warning,
         message: message.to_owned(),
+        message_key: None,
+        message_args: Default::default(),
         span,
         labels: vec![Label {
             span,
             message: message.to_owned(),
+            message_key: None,
+            message_args: Default::default(),
         }],
         notes: Vec::new(),
         suggestions: Vec::new(),
