@@ -164,3 +164,23 @@ fn test_method_handle_call_count() {
     interp.tier_up(0);
     assert_eq!(interp.call_count(0), 2);
 }
+
+#[test]
+fn test_jit_abi_doc() {
+    let manifest_dir = env!("CARGO_MANIFEST_DIR");
+    let doc = std::path::Path::new(manifest_dir)
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .join("docs/jit-abi.md");
+    let text = std::fs::read_to_string(&doc).expect("docs/jit-abi.md should exist");
+    for section in [
+        "## Calling Convention",
+        "## Method Signature",
+        "## Safepoints",
+        "## Tiered Compilation",
+    ] {
+        assert!(text.contains(section), "missing `{section}` in jit-abi.md");
+    }
+}
