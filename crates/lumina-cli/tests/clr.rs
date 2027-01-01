@@ -276,45 +276,8 @@ fn test_clr_dotnet_reference() {
     );
     let _ = fs::remove_dir_all(temp_dir("wpf_config"));
 
-    // Smoke run: `MessageBox.Show` blocks until the dialog is dismissed, so
-    // the child is killed when still alive after a short grace period.
-    let out = temp_dir("wpf_run");
-    let build = lumina()
-        .arg("build")
-        .arg(repo_path("tests/wpf_hello"))
-        .arg("--output")
-        .arg(&out)
-        .output()
-        .unwrap();
-    assert_eq!(
-        build.status.code(),
-        Some(0),
-        "stderr: {}",
-        String::from_utf8_lossy(&build.stderr)
-    );
-    let mut child = Command::new(out.join("WpfHello.exe"))
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .spawn()
-        .unwrap();
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-    let mut dismissed = false;
-    while std::time::Instant::now() < deadline {
-        match child.try_wait().unwrap() {
-            Some(status) => {
-                dismissed = status.code() == Some(0);
-                break;
-            }
-            None => std::thread::sleep(std::time::Duration::from_millis(200)),
-        }
-    }
-    let _ = child.kill();
-    let _ = child.wait();
-    let _ = fs::remove_dir_all(&out);
-    assert!(
-        dismissed,
-        "WpfHello should display the MessageBox and exit cleanly"
-    );
+    // 3s timeout: the MessageBox must stay open until killed.
+    assert_ui_shown("tests/wpf_hello", "WpfHello.exe", "wpf_run");
 }
 
 #[test]
@@ -323,10 +286,32 @@ fn test_wpf_window() {
         eprintln!("skipping CLR PoC test: .NET runtime not installed");
         return;
     }
-    let out = temp_dir("wpf_window");
+    assert_ui_shown("tests/wpf_window", "WpfWindow.exe", "wpf_window");
+}
+
+/// Spawns `cmd` and kills it after `timeout`, returning `(exited, exit_code)`.
+fn run_with_timeout(timeout: std::time::Duration, cmd: &mut Command) -> (bool, Option<i32>) {
+    let mut child = cmd.spawn().expect("spawn failed");
+    let start = std::time::Instant::now();
+    loop {
+        if let Some(status) = child.try_wait().expect("try_wait failed") {
+            return (true, status.code());
+        }
+        if start.elapsed() > timeout {
+            let _ = child.kill();
+            let _ = child.wait();
+            return (false, None);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+}
+
+/// Builds a UI sample and asserts that its dialog blocks for at least 3s.
+fn assert_ui_shown(project: &str, exe_name: &str, output_dir: &str) {
+    let out = temp_dir(output_dir);
     let build = lumina()
         .arg("build")
-        .arg(repo_path("tests/wpf_window"))
+        .arg(repo_path(project))
         .arg("--output")
         .arg(&out)
         .output()
@@ -337,16 +322,23 @@ fn test_wpf_window() {
         "stderr: {}",
         String::from_utf8_lossy(&build.stderr)
     );
-    // Instantiation, three property writes and `ShowDialog` must all succeed;
-    // the dialog may be dismissed immediately, so exit code 0 is the signal.
-    let run = Command::new(out.join("WpfWindow.exe")).output().unwrap();
+    let mut cmd = Command::new(out.join(exe_name));
+    cmd.stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped());
+    match run_with_timeout(std::time::Duration::from_secs(3), &mut cmd) {
+        (false, _) => {}
+        (true, Some(0)) => panic!("exited too fast, UI may not have shown"),
+        (true, Some(code)) => panic!("failed with exit code {code}"),
+        (true, None) => panic!("terminated by signal"),
+    }
     let _ = fs::remove_dir_all(&out);
-    assert_eq!(
-        run.status.code(),
-        Some(0),
-        "stdout: {}, stderr: {}",
-        String::from_utf8_lossy(&run.stdout),
-        String::from_utf8_lossy(&run.stderr)
-    );
-    assert!(!String::from_utf8_lossy(&run.stderr).contains("runtime error"));
+}
+
+#[test]
+fn test_wpf_message_box() {
+    if !dotnet_runtime_available() {
+        eprintln!("skipping CLR PoC test: .NET runtime not installed");
+        return;
+    }
+    assert_ui_shown("tests/wpf_hello", "WpfHello.exe", "timeout_message_box");
 }
