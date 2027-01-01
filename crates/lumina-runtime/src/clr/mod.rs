@@ -185,12 +185,11 @@ impl ClrRuntime {
         }
         // `System.Console.WriteLine` is not `[UnmanagedCallersOnly]`, so hostfxr
         // cannot hand out a direct function pointer (it returns 0x80004003).
-        // Route the v0.1 PoC through the small `UnmanagedCallersOnly` bridge.
-        let use_bridge = type_name == "System.Console"
-            && method_name == "WriteLine"
-            && param_tys.len() == 1
-            && param_tys[0] == ValueType::String;
-        let (assembly_path, resolved_type, resolved_method) = if use_bridge {
+        // Route supported calls through the typed `UnmanagedCallersOnly` bridge
+        // (CLR-6): one bridge method per parameter type combination.
+        let bridge_method = bridge_write_line_method(param_tys.first());
+        let use_bridge = bridge_method.is_some();
+        let (assembly_path, resolved_type, resolved_method) = if let Some(name) = bridge_method {
             let path = runtime_dir().join("LuminaClrBridge.dll");
             if !path.exists() {
                 return Err(RuntimeError::ClrMethodNotFound {
@@ -202,7 +201,7 @@ impl ClrRuntime {
             (
                 Some(path.to_string_lossy().into_owned()),
                 "Lumina.Clr.Bridge, LuminaClrBridge".to_owned(),
-                "WriteLine".to_owned(),
+                name.to_owned(),
             )
         } else {
             (None, type_name.to_owned(), method_name.to_owned())
@@ -236,11 +235,15 @@ impl ClrRuntime {
             });
         }
         // Build the native call frame with libffi, marshalling `System.String`
-        // as a UTF-16 pointer. Storage outlives `call_args`.
+        // as a UTF-16 pointer. Typed storage outlives `call_args` (CLR-6).
         let mut wide_storage: Vec<Vec<u16>> = Vec::with_capacity(args.len());
-        let mut bool_storage: Vec<i32> = vec![0; args.len()];
+        let mut int_storage: Vec<i32> = vec![0; args.len()];
+        let mut long_storage: Vec<i64> = vec![0; args.len()];
+        let mut float_storage: Vec<f32> = vec![0.0; args.len()];
+        let mut double_storage: Vec<f64> = vec![0.0; args.len()];
+        let mut char_storage: Vec<u16> = vec![0; args.len()];
         let mut c_param_tys: Vec<Type> = Vec::with_capacity(param_tys.len());
-        for (arg, ty) in args.iter().zip(param_tys.iter()) {
+        for (index, (arg, ty)) in args.iter().zip(param_tys.iter()).enumerate() {
             match (arg, ty) {
                 (Value::String(text), ValueType::String) => {
                     wide_storage.push(to_utf16(text));
@@ -250,22 +253,33 @@ impl ClrRuntime {
                     wide_storage.push(Vec::new());
                     c_param_tys.push(Type::pointer());
                 }
-                (Value::Int(_) | Value::Bool(_), ValueType::Int | ValueType::Bool) => {
-                    wide_storage.push(Vec::new());
+                (Value::Int(value), ValueType::Int) => {
+                    int_storage[index] = *value;
                     c_param_tys.push(Type::i32());
                 }
-                (Value::Long(_), ValueType::Long) => {
-                    wide_storage.push(Vec::new());
+                (Value::Bool(value), ValueType::Bool) => {
+                    int_storage[index] = i32::from(*value);
+                    c_param_tys.push(Type::i32());
+                }
+                (Value::Long(value), ValueType::Long) => {
+                    long_storage[index] = *value;
                     c_param_tys.push(Type::i64());
                 }
-                (Value::Double(_), ValueType::Double) => {
-                    wide_storage.push(Vec::new());
+                (Value::Float(value), ValueType::Float) => {
+                    float_storage[index] = *value;
+                    c_param_tys.push(Type::f32());
+                }
+                (Value::Double(value), ValueType::Double) => {
+                    double_storage[index] = *value;
                     c_param_tys.push(Type::f64());
                 }
+                (Value::Char(value), ValueType::Char) => {
+                    char_storage[index] = u16::try_from(*value)
+                        .map_err(|_| RuntimeError::ClrUnsupportedType(ty.clone()))?;
+                    c_param_tys.push(Type::u16());
+                }
                 _ => {
-                    return Err(RuntimeError::ClrCallFailed {
-                        message: format!("unsupported CLR argument type {:?}", arg.type_name()),
-                    });
+                    return Err(RuntimeError::ClrUnsupportedType(ty.clone()));
                 }
             }
         }
@@ -283,29 +297,42 @@ impl ClrRuntime {
             .first()
             .map_or(0, |wide| wide.len().saturating_sub(1) as i32);
         let (c_param_tys, call_args) = if use_bridge {
-            (
-                vec![Type::pointer(), Type::i32()],
-                vec![ffi_arg(&ptr_storage[0]), ffi_arg(&bridge_length)],
-            )
+            // The bridge entry point is selected by parameter type (CLR-6);
+            // the string overload takes a UTF-16 pointer plus code-unit length.
+            let call_args: Vec<Arg> = match param_tys.first() {
+                Some(ValueType::String) => {
+                    vec![ffi_arg(&ptr_storage[0]), ffi_arg(&bridge_length)]
+                }
+                Some(ValueType::Int) => vec![ffi_arg(&int_storage[0])],
+                Some(ValueType::Long) => vec![ffi_arg(&long_storage[0])],
+                Some(ValueType::Float) => vec![ffi_arg(&float_storage[0])],
+                Some(ValueType::Double) => vec![ffi_arg(&double_storage[0])],
+                Some(ValueType::Bool) => vec![ffi_arg(&int_storage[0])],
+                Some(ValueType::Char) => vec![ffi_arg(&char_storage[0])],
+                _ => Vec::new(),
+            };
+            let c_param_tys: Vec<Type> = match param_tys.first() {
+                Some(ValueType::String) => vec![Type::pointer(), Type::i32()],
+                Some(ValueType::Int) => vec![Type::i32()],
+                Some(ValueType::Long) => vec![Type::i64()],
+                Some(ValueType::Float) => vec![Type::f32()],
+                Some(ValueType::Double) => vec![Type::f64()],
+                Some(ValueType::Bool) => vec![Type::i32()],
+                Some(ValueType::Char) => vec![Type::u16()],
+                _ => Vec::new(),
+            };
+            (c_param_tys, call_args)
         } else {
             let mut call_args: Vec<Arg> = Vec::with_capacity(args.len());
-            for (index, (arg, ty)) in args.iter().zip(param_tys.iter()).enumerate() {
-                let value = match (arg, ty) {
-                    (Value::String(_) | Value::Null, ValueType::String | ValueType::Object) => {
-                        ffi_arg(&ptr_storage[index])
-                    }
-                    (Value::Int(value), ValueType::Int) => ffi_arg(value),
-                    (Value::Bool(value), ValueType::Bool) => {
-                        bool_storage[index] = i32::from(*value);
-                        ffi_arg(&bool_storage[index])
-                    }
-                    (Value::Long(value), ValueType::Long) => ffi_arg(value),
-                    (Value::Double(value), ValueType::Double) => ffi_arg(value),
-                    _ => {
-                        return Err(RuntimeError::ClrCallFailed {
-                            message: format!("unsupported CLR argument type {:?}", arg.type_name()),
-                        });
-                    }
+            for (index, ty) in param_tys.iter().enumerate() {
+                let value = match ty {
+                    ValueType::String | ValueType::Object => ffi_arg(&ptr_storage[index]),
+                    ValueType::Int | ValueType::Bool => ffi_arg(&int_storage[index]),
+                    ValueType::Long => ffi_arg(&long_storage[index]),
+                    ValueType::Float => ffi_arg(&float_storage[index]),
+                    ValueType::Double => ffi_arg(&double_storage[index]),
+                    ValueType::Char => ffi_arg(&char_storage[index]),
+                    _ => return Err(RuntimeError::ClrUnsupportedType(ty.clone())),
                 };
                 call_args.push(value);
             }
@@ -316,6 +343,21 @@ impl ClrRuntime {
             cif.call::<()>(CodePtr(fn_ptr), &call_args);
         }
         Ok(Value::Null)
+    }
+}
+
+/// Maps a `System.Console.WriteLine` parameter type to its bridge method name
+/// (CLR-6). Returns `None` when no typed bridge exists for the signature.
+fn bridge_write_line_method(param_ty: Option<&ValueType>) -> Option<&'static str> {
+    match param_ty? {
+        ValueType::String => Some("WriteLine"),
+        ValueType::Int => Some("WriteLineInt"),
+        ValueType::Long => Some("WriteLineLong"),
+        ValueType::Float => Some("WriteLineFloat"),
+        ValueType::Double => Some("WriteLineDouble"),
+        ValueType::Bool => Some("WriteLineBool"),
+        ValueType::Char => Some("WriteLineChar"),
+        _ => None,
     }
 }
 

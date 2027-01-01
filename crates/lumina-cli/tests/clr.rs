@@ -110,3 +110,47 @@ fn test_clr_hello_runs() {
         "Hello from .NET"
     );
 }
+
+#[test]
+fn test_clr_write_line_int() {
+    if !dotnet_runtime_available() {
+        eprintln!("skipping CLR PoC test: .NET runtime not installed");
+        return;
+    }
+    let dir = temp_dir("write_int");
+    fs::create_dir_all(dir.join("src")).unwrap();
+    fs::write(
+        dir.join("App.mproj"),
+        "<Project><PropertyGroup><Name>ClrInt</Name><Sources>src</Sources><EnableDotNet>true</EnableDotNet></PropertyGroup></Project>",
+    )
+    .unwrap();
+    fs::write(
+        dir.join("src/main.lu"),
+        "public class Program { @EntryMain public static fn Main() -> int { DotNet.System.Console.WriteLine(42); return 0; } }",
+    )
+    .unwrap();
+    let out = dir.join("out");
+    let build = lumina()
+        .arg("build")
+        .arg(&dir)
+        .arg("--output")
+        .arg(&out)
+        .output()
+        .unwrap();
+    assert_eq!(
+        build.status.code(),
+        Some(0),
+        "stderr: {}",
+        String::from_utf8_lossy(&build.stderr)
+    );
+    let run = Command::new(out.join("ClrInt.exe")).output().unwrap();
+    let stdout = String::from_utf8_lossy(&run.stdout);
+    let _ = fs::remove_dir_all(&dir);
+    assert_eq!(
+        run.status.code(),
+        Some(0),
+        "stderr: {}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    assert_eq!(stdout.trim(), "42");
+}
