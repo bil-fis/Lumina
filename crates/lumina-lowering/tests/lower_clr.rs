@@ -16,18 +16,21 @@ fn compile(src: &str) -> (lumina_lir::Program, Vec<Diagnostic>) {
     let mut diags = lex_diags;
     diags.extend(parse_diags);
     if diags.iter().any(|d| d.severity == Severity::Error) {
-        return (lumina_lir::Program {
-            chunks: Vec::new(),
-            entry: None,
-            types: Vec::new(),
-            fields: Vec::new(),
-            methods: Vec::new(),
-            host_functions: Vec::new(),
-            extern_functions: Vec::new(),
-            clr_methods: Vec::new(),
-            method_handles: Vec::new(),
-            type_init_chunks: Vec::new(),
-        }, diags);
+        return (
+            lumina_lir::Program {
+                chunks: Vec::new(),
+                entry: None,
+                types: Vec::new(),
+                fields: Vec::new(),
+                methods: Vec::new(),
+                host_functions: Vec::new(),
+                extern_functions: Vec::new(),
+                clr_methods: Vec::new(),
+                method_handles: Vec::new(),
+                type_init_chunks: Vec::new(),
+            },
+            diags,
+        );
     }
     let analyzed = analyze(&ast, &mut sm, Some(lumina_stdlib::inject_builtins));
     diags.extend(analyzed.diags.iter().cloned());
@@ -78,11 +81,15 @@ fn test_lower_dotnet_colon_call() {
 
 #[test]
 fn test_lower_dotnet_non_void_return() {
+    // `Math.Sqrt` is outside the v0.1 CLR return allow-list, so using its
+    // (unknown) result as a value reports `LUM0711`.
     let (_, diags) = compile(
-        "public class Program { public static fn Main() -> int { var DotNet.System.String s = DotNet.System.Console.ReadLine(); return 0; } }",
+        "public class Program { public static fn Main() -> int { var string s = DotNet.System.Math.Sqrt(4.0); return 0; } }",
     );
     assert!(
-        diags.iter().any(|d| d.code == "LUM0711" && d.severity == Severity::Error),
+        diags
+            .iter()
+            .any(|d| d.code == "LUM0711" && d.severity == Severity::Error),
         "diags: {diags:#?}"
     );
 }

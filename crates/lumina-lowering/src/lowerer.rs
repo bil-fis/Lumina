@@ -937,7 +937,8 @@ impl<'a> MethodLowerer<'a> {
                 }
             }
             Stmt::Expr(value) => {
-                let leaves_value = !matches!(&value.expr, Expr::Call(call) if is_dotnet_call(call))
+                let leaves_value = !matches!(&value.expr, Expr::Call(call)
+                    if is_dotnet_call(call) && self.clr_return_ty_of(call).is_none())
                     && !matches!(&value.expr, Expr::Call(call)
                     if self
                         .resolved_calls
@@ -1852,9 +1853,19 @@ impl<'a> MethodLowerer<'a> {
         }
     }
 
+    /// Returns the supported CLR return type of a `DotNet.` call, if any (CLR-7).
+    ///
+    /// v0.1 only supports `string` returns (marshalled through the bridge).
+    fn clr_return_ty_of(&self, call: &CallExpr) -> Option<ValueType> {
+        self.expr_type(call.span)
+            .and_then(|sem| sem_ty_to_value_type(&sem, call.span).ok())
+            .filter(|ty| matches!(ty, ValueType::String))
+    }
+
     fn lower_call(&mut self, value: &CallExpr) {
         if is_dotnet_call(value) {
-            if !self.in_expr_stmt {
+            let return_ty = self.clr_return_ty_of(value);
+            if !self.in_expr_stmt && return_ty.is_none() {
                 self.diags.push(lumina_diag::Diagnostic {
                     code: "LUM0711",
                     severity: lumina_diag::Severity::Error,
@@ -1893,7 +1904,7 @@ impl<'a> MethodLowerer<'a> {
                     type_name,
                     method_name: method_name.to_owned(),
                     param_tys,
-                    return_ty: None,
+                    return_ty,
                 });
                 for arg in &value.args {
                     self.lower_expr(arg);

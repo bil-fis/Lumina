@@ -168,8 +168,8 @@ impl ClrRuntime {
 
     /// Invokes a CLR method with the given arguments.
     ///
-    /// Only void-returning methods with primitive or string parameters are
-    /// supported in this version.
+    /// Void returns and `string` returns (via the bridge, CLR-7) are supported;
+    /// parameters may be primitives or strings.
     pub fn call_clr_method(
         &self,
         type_name: &str,
@@ -178,19 +178,24 @@ impl ClrRuntime {
         param_tys: &[ValueType],
         return_ty: Option<&ValueType>,
     ) -> Result<Value, RuntimeError> {
-        if return_ty.is_some() {
-            return Err(RuntimeError::ClrCallFailed {
-                message: "CLR methods with return values are not supported".to_owned(),
-            });
+        if let Some(ty) = return_ty {
+            if !matches!(ty, ValueType::String) {
+                return Err(RuntimeError::ClrUnsupportedType(ty.clone()));
+            }
         }
         // `System.Console.WriteLine` is not `[UnmanagedCallersOnly]`, so hostfxr
         // cannot hand out a direct function pointer (it returns 0x80004003).
         // Route supported calls through the typed `UnmanagedCallersOnly` bridge
         // (CLR-6): one bridge method per parameter type combination.
-        let bridge_method = bridge_write_line_method(param_tys.first());
-        let use_bridge = bridge_method.is_some();
-        let (assembly_path, resolved_type, resolved_method) = if let Some(name) = bridge_method {
-            let path = runtime_dir().join("LuminaClrBridge.dll");
+        let use_bridge = type_name == "System.Console"
+            && (bridge_write_line_method(param_tys.first()).is_some() || method_name == "ReadLine");
+        let bridge_method_name = if method_name == "ReadLine" {
+            Some("ReadLine")
+        } else {
+            bridge_write_line_method(param_tys.first())
+        };
+        let (assembly_path, resolved_type, resolved_method) = if use_bridge {
+            let path = bridge_assembly_path()?;
             if !path.exists() {
                 return Err(RuntimeError::ClrMethodNotFound {
                     type_name: type_name.to_owned(),
@@ -200,8 +205,8 @@ impl ClrRuntime {
             }
             (
                 Some(path.to_string_lossy().into_owned()),
-                "Lumina.Clr.Bridge, LuminaClrBridge".to_owned(),
-                name.to_owned(),
+                BRIDGE_TYPE_NAME.to_owned(),
+                bridge_method_name.unwrap_or_default().to_owned(),
             )
         } else {
             (None, type_name.to_owned(), method_name.to_owned())
@@ -338,12 +343,76 @@ impl ClrRuntime {
             }
             (c_param_tys, call_args)
         };
-        let cif = Cif::new(c_param_tys, Type::void());
-        unsafe {
-            cif.call::<()>(CodePtr(fn_ptr), &call_args);
+        let returns_string = matches!(return_ty, Some(ValueType::String));
+        let cif = Cif::new(
+            c_param_tys,
+            if returns_string {
+                Type::pointer()
+            } else {
+                Type::void()
+            },
+        );
+        if returns_string {
+            let result: *mut u16 = unsafe { cif.call(CodePtr(fn_ptr), &call_args) };
+            let text = unsafe { read_utf16_string(result) };
+            self.free_bridge_pointer(result)?;
+            Ok(Value::String(text.into()))
+        } else {
+            unsafe {
+                cif.call::<()>(CodePtr(fn_ptr), &call_args);
+            }
+            Ok(Value::Null)
         }
-        Ok(Value::Null)
     }
+
+    /// Loads a bridge method's native entry point by name.
+    fn load_bridge_fn(&self, method: &str) -> Result<*mut c_void, RuntimeError> {
+        let assembly_path = to_utf16(&bridge_assembly_path()?.to_string_lossy());
+        let type_name = to_utf16(BRIDGE_TYPE_NAME);
+        let method_name = to_utf16(method);
+        let mut fn_ptr: *mut c_void = ptr::null_mut();
+        let rc = unsafe {
+            (self.load_fn)(
+                assembly_path.as_ptr(),
+                type_name.as_ptr(),
+                method_name.as_ptr(),
+                // `UNMANAGEDCALLERSONLY_METHOD` is `(const char_t*)-1`.
+                usize::MAX as *const u16,
+                ptr::null_mut(),
+                &mut fn_ptr,
+            )
+        };
+        if rc != 0 || fn_ptr.is_null() {
+            return Err(RuntimeError::ClrMethodNotFound {
+                type_name: BRIDGE_TYPE_NAME.to_owned(),
+                method_name: method.to_owned(),
+                message: format!("load_assembly_and_get_function_pointer returned {rc:#x}"),
+            });
+        }
+        Ok(fn_ptr)
+    }
+
+    /// Frees a pointer the bridge allocated with `Marshal.StringToHGlobalUni`.
+    fn free_bridge_pointer(&self, ptr: *mut u16) -> Result<(), RuntimeError> {
+        let fn_ptr = self.load_bridge_fn("FreeHGlobal")?;
+        let cif = Cif::new(vec![Type::pointer()], Type::void());
+        unsafe {
+            cif.call::<()>(CodePtr(fn_ptr), &[ffi_arg(&ptr)]);
+        }
+        Ok(())
+    }
+}
+
+/// Reads a NUL-terminated UTF-16 string from a native pointer.
+///
+/// # Safety
+/// `ptr` must point to a NUL-terminated UTF-16 buffer.
+unsafe fn read_utf16_string(ptr: *const u16) -> String {
+    let mut len = 0usize;
+    while *ptr.add(len) != 0 {
+        len += 1;
+    }
+    String::from_utf16_lossy(std::slice::from_raw_parts(ptr, len))
 }
 
 /// Maps a `System.Console.WriteLine` parameter type to its bridge method name
@@ -359,6 +428,22 @@ fn bridge_write_line_method(param_ty: Option<&ValueType>) -> Option<&'static str
         ValueType::Char => Some("WriteLineChar"),
         _ => None,
     }
+}
+
+/// Assembly-qualified name of the bridge type inside `LuminaClrBridge.dll`.
+const BRIDGE_TYPE_NAME: &str = "Lumina.Clr.Bridge, LuminaClrBridge";
+
+/// Returns the path of the bridge assembly next to the runtime configuration.
+fn bridge_assembly_path() -> Result<PathBuf, RuntimeError> {
+    let path = runtime_dir().join("LuminaClrBridge.dll");
+    if !path.exists() {
+        return Err(RuntimeError::ClrMethodNotFound {
+            type_name: BRIDGE_TYPE_NAME.to_owned(),
+            method_name: "*".to_owned(),
+            message: format!("bridge assembly not found: {}", path.display()),
+        });
+    }
+    Ok(path)
 }
 
 /// Returns the directory containing `runtime_config.json` and the CLR bridge.

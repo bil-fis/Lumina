@@ -154,3 +154,59 @@ fn test_clr_write_line_int() {
     );
     assert_eq!(stdout.trim(), "42");
 }
+
+#[test]
+fn test_clr_read_line() {
+    if !dotnet_runtime_available() {
+        eprintln!("skipping CLR PoC test: .NET runtime not installed");
+        return;
+    }
+    let dir = temp_dir("read_line");
+    fs::create_dir_all(dir.join("src")).unwrap();
+    fs::write(
+        dir.join("App.mproj"),
+        "<Project><PropertyGroup><Name>ClrEcho</Name><Sources>src</Sources><EnableDotNet>true</EnableDotNet></PropertyGroup></Project>",
+    )
+    .unwrap();
+    fs::write(
+        dir.join("src/main.lu"),
+        "public class Program { @EntryMain public static fn Main() -> int { var string s = DotNet.System.Console.ReadLine(); Console.WriteLine(s); return 0; } }",
+    )
+    .unwrap();
+    let out = dir.join("out");
+    let build = lumina()
+        .arg("build")
+        .arg(&dir)
+        .arg("--output")
+        .arg(&out)
+        .output()
+        .unwrap();
+    assert_eq!(
+        build.status.code(),
+        Some(0),
+        "stderr: {}",
+        String::from_utf8_lossy(&build.stderr)
+    );
+    let mut child = Command::new(out.join("ClrEcho.exe"))
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    use std::io::Write as _;
+    child
+        .stdin
+        .as_mut()
+        .unwrap()
+        .write_all(b"hello clr\n")
+        .unwrap();
+    let run = child.wait_with_output().unwrap();
+    let stdout = String::from_utf8_lossy(&run.stdout);
+    let _ = fs::remove_dir_all(&dir);
+    assert_eq!(
+        run.status.code(),
+        Some(0),
+        "stderr: {}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    assert_eq!(stdout.trim(), "hello clr");
+}

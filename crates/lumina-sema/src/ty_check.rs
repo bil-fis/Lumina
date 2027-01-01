@@ -967,7 +967,10 @@ impl<'a> FnCtx<'a> {
 
     fn check_path_expr(&mut self, value: &PathExpr) -> SemTy {
         let segments = &value.path.segments;
-        if segments.first().is_some_and(|segment| segment.name == "DotNet") {
+        if segments
+            .first()
+            .is_some_and(|segment| segment.name == "DotNet")
+        {
             return SemTy::Error;
         }
         if segments.len() == 1 {
@@ -1546,7 +1549,7 @@ impl<'a> FnCtx<'a> {
             }
             Expr::Path(path) if path.path.segments.len() >= 2 => {
                 if path.path.segments[0].name == "DotNet" {
-                    return SemTy::Error;
+                    return clr_call_return_ty(&path.path.segments);
                 }
                 let method_name = &path.path.segments[path.path.segments.len() - 1].name;
                 let type_name = path.path.segments[..path.path.segments.len() - 1]
@@ -1958,4 +1961,20 @@ fn is_exception(ty: &SemTy, table: &SymbolTable) -> Option<bool> {
         }
     }
     Some(false)
+}
+
+/// Returns the known return type of a `DotNet.` call (CLR-7).
+///
+/// v0.1 maps a small allow-list of `System.Console` members; everything else
+/// is treated as unsupported (`SemTy::Error`), which the lowering layer turns
+/// into `LUM0711` when the result is used as a value.
+fn clr_call_return_ty(segments: &[Ident]) -> SemTy {
+    let names: Vec<&str> = segments[1..]
+        .iter()
+        .map(|segment| segment.name.as_str())
+        .collect();
+    match names.as_slice() {
+        ["System", "Console", "ReadLine"] => SemTy::String,
+        _ => SemTy::Error,
+    }
 }

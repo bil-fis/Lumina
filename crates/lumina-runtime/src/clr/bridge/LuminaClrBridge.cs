@@ -1,5 +1,5 @@
 // UnmanagedCallersOnly bridge used by the Lumina CLR host (CLR-6 typed
-// marshalling).
+// marshalling, CLR-7 string returns).
 using System;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -48,5 +48,18 @@ public static class Bridge
     public static void WriteLineChar(ushort x)
     {
         Console.WriteLine((char)x);
+    }
+
+    [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static unsafe ushort* ReadLine()
+    {
+        var line = Console.ReadLine() ?? string.Empty;
+        return (ushort*)Marshal.StringToHGlobalUni(line);
+    }
+
+    [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static void FreeHGlobal(IntPtr pointer)
+    {
+        Marshal.FreeHGlobal(pointer);
     }
 }
