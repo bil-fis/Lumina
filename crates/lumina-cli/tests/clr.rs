@@ -254,3 +254,65 @@ fn test_clr_invoke_reflection() {
     );
     assert_eq!(stdout.trim(), "4");
 }
+
+#[test]
+fn test_clr_dotnet_reference() {
+    if !dotnet_runtime_available() {
+        eprintln!("skipping CLR PoC test: .NET runtime not installed");
+        return;
+    }
+    let build = lumina()
+        .arg("build")
+        .arg(repo_path("tests/wpf_hello"))
+        .arg("--output")
+        .arg(temp_dir("wpf_config"))
+        .output()
+        .unwrap();
+    assert_eq!(
+        build.status.code(),
+        Some(0),
+        "stderr: {}",
+        String::from_utf8_lossy(&build.stderr)
+    );
+    let _ = fs::remove_dir_all(temp_dir("wpf_config"));
+
+    // Smoke run: `MessageBox.Show` blocks until the dialog is dismissed, so
+    // the child is killed when still alive after a short grace period.
+    let out = temp_dir("wpf_run");
+    let build = lumina()
+        .arg("build")
+        .arg(repo_path("tests/wpf_hello"))
+        .arg("--output")
+        .arg(&out)
+        .output()
+        .unwrap();
+    assert_eq!(
+        build.status.code(),
+        Some(0),
+        "stderr: {}",
+        String::from_utf8_lossy(&build.stderr)
+    );
+    let mut child = Command::new(out.join("WpfHello.exe"))
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    let mut dismissed = false;
+    while std::time::Instant::now() < deadline {
+        match child.try_wait().unwrap() {
+            Some(status) => {
+                dismissed = status.code() == Some(0);
+                break;
+            }
+            None => std::thread::sleep(std::time::Duration::from_millis(200)),
+        }
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+    let _ = fs::remove_dir_all(&out);
+    assert!(
+        dismissed,
+        "WpfHello should display the MessageBox and exit cleanly"
+    );
+}

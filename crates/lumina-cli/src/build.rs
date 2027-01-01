@@ -19,6 +19,7 @@ struct BuildSettings {
     manifest: lumina_codegen::ExecutableManifest,
     dotnet_enabled: bool,
     target_framework: String,
+    dotnet_references: Vec<String>,
 }
 
 fn print_diags(diags: &[Diagnostic], sm: &SourceMap) {
@@ -438,6 +439,7 @@ fn settings_from_mproj(
         manifest: manifest.to_executable_manifest(base)?,
         dotnet_enabled: manifest.dotnet.enabled,
         target_framework: manifest.dotnet.version.clone(),
+        dotnet_references: manifest.dotnet.references.clone(),
     })
 }
 
@@ -612,6 +614,7 @@ pub fn build_file(file: &Path, output: Option<&Path>, single_file: bool) -> i32 
                 manifest,
                 dotnet_enabled: false,
                 target_framework: "net8.0".to_owned(),
+                dotnet_references: Vec::new(),
             }
         }
         None => {
@@ -622,6 +625,7 @@ pub fn build_file(file: &Path, output: Option<&Path>, single_file: bool) -> i32 
                 manifest: lumina_codegen::ExecutableManifest::default(),
                 dotnet_enabled: false,
                 target_framework: "net8.0".to_owned(),
+                dotnet_references: Vec::new(),
             }
         }
     };
@@ -642,17 +646,42 @@ fn emit_build(
         manifest,
         dotnet_enabled,
         target_framework,
-    } = settings;
-    let needs_clr = dotnet_enabled || !program.clr_methods.is_empty();
+        dotnet_references,
+    } = settings;    let needs_clr = dotnet_enabled || !program.clr_methods.is_empty();
     if needs_clr {
         let config_dir = output.map_or_else(|| PathBuf::from("target"), Path::to_path_buf);
         if let Err(error) = fs::create_dir_all(&config_dir) {
             eprintln!("error: cannot create output directory: {error}");
             return 1;
         }
-        let version = target_framework.strip_prefix("net").unwrap_or("8.0");
+        let version = target_framework
+            .split('-')
+            .next()
+            .unwrap_or("net8.0")
+            .strip_prefix("net")
+            .unwrap_or("8.0");
+        // `<DotNetReference>` pulls in desktop framework assemblies (CLR-9);
+        // those live in `Microsoft.WindowsDesktop.App`, not the base runtime.
+        let uses_desktop = !dotnet_references.is_empty();
+        let framework = if uses_desktop {
+            "Microsoft.WindowsDesktop.App"
+        } else {
+            "Microsoft.NETCore.App"
+        };
+        let references = dotnet_references
+            .iter()
+            .map(|name| format!("    \"{name}\""))
+            .collect::<Vec<_>>()
+            .join(",\n");
+        let references_section = if uses_desktop {
+            format!(
+                ",\n  \"luminart\": {{\n    \"dotnetReferences\": [\n{references}\n    ]\n  }}"
+            )
+        } else {
+            String::new()
+        };
         let config = format!(
-            "{{\n  \"runtimeOptions\": {{\n    \"tfm\": \"{target_framework}\",\n    \"rollForward\": \"Major\",\n    \"framework\": {{ \"name\": \"Microsoft.NETCore.App\", \"version\": \"{version}.0\" }}\n  }}\n}}\n"
+            "{{\n  \"runtimeOptions\": {{\n    \"tfm\": \"{target_framework}\",\n    \"rollForward\": \"Major\",\n    \"framework\": {{ \"name\": \"{framework}\", \"version\": \"{version}.0\" }}\n  }}{references_section}\n}}\n"
         );
         if let Err(error) = fs::write(config_dir.join("runtime_config.json"), config) {
             eprintln!("error: cannot write runtime_config.json: {error}");

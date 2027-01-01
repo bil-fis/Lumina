@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project>
+  <PropertyGroup>
+    <Name>WpfHello</Name>
+    <Version>0.1.0</Version>
+    <Sources>src</Sources>
+    <EnableDotNet>true</EnableDotNet>
+    <TargetFramework>net8.0-windows</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <DotNetReference Include="System.Windows.Forms" />
+  </ItemGroup>
+</Project>

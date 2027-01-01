@@ -1,0 +1,9 @@
+namespace WpfHello;
+
+public class Program {
+    @EntryMain
+    public static fn Main() -> int {
+        DotNet.System.Windows.Forms.MessageBox.Show("Hello from Lumina!");
+        return 0;
+    }
+}

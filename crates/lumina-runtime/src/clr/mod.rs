@@ -45,6 +45,8 @@ unsafe extern "system" {
 /// A loaded .NET CLR host capable of invoking CLR methods.
 pub struct ClrRuntime {
     load_fn: LoadAssemblyFn,
+    /// `<DotNetReference>` names preloaded after initialization (CLR-9).
+    references: Vec<String>,
     #[cfg(windows)]
     module: LibraryHandle,
 }
@@ -161,11 +163,42 @@ impl ClrRuntime {
             });
         }
 
-        Ok(Self {
+        let runtime = Self {
             load_fn: unsafe { std::mem::transmute::<*mut c_void, LoadAssemblyFn>(delegate) },
+            references: Vec::new(),
             #[cfg(windows)]
             module,
-        })
+        };
+        let mut runtime = runtime;
+        // Preload `<DotNetReference>` assemblies (CLR-9).
+        if let Ok(config_text) = std::fs::read_to_string(runtime_config_path) {
+            let names = json::parse_string_array_field(&config_text, "dotnetReferences");
+            if !names.is_empty() {
+                if let Err(error) = runtime.preload_assemblies(&names) {
+                    eprintln!("warning: CLR reference preload failed: {error}");
+                } else {
+                    runtime.references = names;
+                }
+            }
+        }
+        Ok(runtime)
+    }
+
+    /// Loads every `<DotNetReference>` assembly through the bridge (CLR-9).
+    fn preload_assemblies(&self, names: &[String]) -> Result<(), RuntimeError> {
+        let names_json = json::write_string_array(names);
+        let names_wide = to_utf16(&names_json);
+        let fn_ptr = self.load_bridge_fn("PreloadAssemblies")?;
+        let cif = Cif::new(vec![Type::pointer()], Type::void());
+        unsafe {
+            cif.call::<()>(CodePtr(fn_ptr), &[ffi_arg(&names_wide.as_ptr())]);
+        }
+        Ok(())
+    }
+
+    /// Returns the `<DotNetReference>` names preloaded by this runtime.
+    pub fn references(&self) -> &[String] {
+        &self.references
     }
 
     /// Invokes a CLR method with the given arguments.

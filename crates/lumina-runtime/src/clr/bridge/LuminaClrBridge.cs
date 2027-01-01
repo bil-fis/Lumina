@@ -1,7 +1,9 @@
 // UnmanagedCallersOnly bridge used by the Lumina CLR host (CLR-6 typed
 // marshalling, CLR-7 string returns, CLR-8 reflection).
+#nullable enable
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
@@ -100,6 +102,28 @@ public static class Bridge
         return (ushort*)Marshal.StringToHGlobalUni(result);
     }
 
+    private static string? preloadDiagnostics;
+
+    [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static unsafe void PreloadAssemblies(ushort* namesJson)
+    {
+        var names = System.Text.Json.JsonSerializer.Deserialize<string[]>(
+            new string((char*)namesJson)) ?? Array.Empty<string>();
+        var errors = new List<string>();
+        foreach (var name in names)
+        {
+            try
+            {
+                Assembly.Load(new AssemblyName(name));
+            }
+            catch (Exception e)
+            {
+                errors.Add($"{name}: {e.Message}");
+            }
+        }
+        preloadDiagnostics = errors.Count == 0 ? "preload ok" : string.Join("; ", errors);
+    }
+
     private static Type ResolveType(string name)
     {
         var byCoreLib = Type.GetType($"{name}, System.Private.CoreLib");
@@ -120,7 +144,36 @@ public static class Bridge
                 return candidate;
             }
         }
-        throw new TypeLoadException($"CLR type not found: {name}");
+        // Last resort: load the type's assembly from the shared framework
+        // directory (framework assemblies are not in the default TPA when the
+        // host starts the runtime through hostfxr).
+        try
+        {
+            var runtimeDir = System.Runtime.InteropServices.RuntimeEnvironment.GetRuntimeDirectory();
+            var shortName = name.Substring(name.LastIndexOf('.') + 1);
+            var loaded = Assembly.LoadFrom(Path.Combine(runtimeDir, shortName + ".dll"));
+            var fromDisk = loaded.GetType(name);
+            if (fromDisk != null)
+            {
+                return fromDisk;
+            }
+            throw new TypeLoadException(
+                $"CLR type not found: {name} (preload={preloadDiagnostics}, runtimeDir={runtimeDir}, loadedAssemblies="
+                + string.Join(",", AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetName().Name))
+                + ")"
+            );
+        }
+        catch (TypeLoadException)
+        {
+            throw;
+        }
+        catch (Exception e)
+        {
+            throw new TypeLoadException(
+                $"CLR type not found: {name} ({e.Message}); preload={preloadDiagnostics}; loadedAssemblies="
+                + string.Join(",", AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetName().Name))
+            );
+        }
     }
 
     private static object? ConvertArg(System.Text.Json.JsonElement element, Type target)

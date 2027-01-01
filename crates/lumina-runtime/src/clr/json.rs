@@ -230,3 +230,40 @@ fn parse_error_object(bytes: &[u8], pos: &mut usize) -> Result<Value, RuntimeErr
         message: "unsupported JSON object from CLR bridge".to_owned(),
     })
 }
+
+/// Extracts a top-level `"<field>": ["a", "b"]` string array from the
+/// generated `runtime_config.json` text (CLR-9).
+///
+/// The config is produced by `lumina build`, so a targeted scan is enough.
+pub fn parse_string_array_field(text: &str, field: &str) -> Vec<String> {
+    let marker = format!("\"{field}\":");
+    let Some(start) = text.find(&marker) else {
+        return Vec::new();
+    };
+    let bytes = text.as_bytes();
+    let Some(open) = bytes[start + marker.len()..].iter().position(|&b| b == b'[') else {
+        return Vec::new();
+    };
+    let open = start + marker.len() + open;
+    let Some(close) = bytes[open..].iter().position(|&b| b == b']') else {
+        return Vec::new();
+    };
+    let body = &text[open + 1..open + close];
+    body.split(',')
+        .map(|item| item.trim().trim_matches('"').trim().to_owned())
+        .filter(|item| !item.is_empty())
+        .collect()
+}
+
+/// Serializes a string list as a JSON array for the bridge (CLR-9).
+pub fn write_string_array(values: &[String]) -> String {
+    let mut out = String::from("[");
+    for (index, value) in values.iter().enumerate() {
+        if index > 0 {
+            out.push(',');
+        }
+        write_json_string(value, &mut out);
+    }
+    out.push(']');
+    out
+}
