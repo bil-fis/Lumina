@@ -9,6 +9,7 @@ use std::thread::JoinHandle;
 use lumina_lir::{CatchType, Constant, Op, Program, ReturnKind, ValueType, VerifiedChunk};
 
 use crate::clr::ClrRuntime;
+use crate::engine::ExecutionEngine;
 use crate::error::{RuntimeError, TraceEntry};
 use crate::ffi::FfiRuntime;
 use crate::gc::Heap;
@@ -22,8 +23,10 @@ pub struct Interpreter {
     statics: Vec<Option<Value>>,
     host_fns: Vec<HostFn>,
     program_args: Vec<String>,
-    program: Option<Arc<Program>>,
-    verified: Option<Arc<Vec<VerifiedChunk>>>,
+    /// Program currently loaded into the engine (interpreter or JIT).
+    pub(crate) program: Option<Arc<Program>>,
+    /// Verified chunk metadata for the loaded program.
+    pub(crate) verified: Option<Arc<Vec<VerifiedChunk>>>,
     /// Join handles for threads started by `Thread.Start`, keyed by thread id.
     thread_handles: HashMap<u64, JoinHandle<()>>,
     /// Extra GC roots live during a host function call (operand stack, locals,
@@ -466,8 +469,7 @@ impl Interpreter {
         if self.statics.len() < program.fields.len() {
             self.statics.resize(program.fields.len(), None);
         }
-        self.program = Some(Arc::new(program.clone()));
-        self.verified = Some(Arc::new(verified.to_vec()));
+        self.load_program(program, verified)?;
         if !program.clr_methods.is_empty() && self.clr.is_none() {
             let config = std::env::var("LUMINA_RUNTIME_CONFIG")
                 .ok()
@@ -481,14 +483,42 @@ impl Interpreter {
                 self.clr = Some(ClrRuntime::new(&config.to_string_lossy())?);
             }
         }
-        match self.run_chunk(program, verified, entry_chunk_idx, args) {
+        match self.execute_chunk(entry_chunk_idx, args) {
             Err(RuntimeError::ProcessExit(code)) => Ok(Value::Int(code)),
             other => other,
         }
     }
 
+    /// Loads a program and its verification metadata into the engine so
+    /// [`ExecutionEngine::execute_chunk`](crate::engine::ExecutionEngine) can
+    /// run any of its chunks.
+    pub fn load_program(
+        &mut self,
+        program: &Program,
+        verified: &[VerifiedChunk],
+    ) -> Result<(), RuntimeError> {
+        if self.host_fns.len() != program.host_functions.len() {
+            return Err(RuntimeError::HostFnsMismatch {
+                expected: program.host_functions.len(),
+                got: self.host_fns.len(),
+            });
+        }
+        if verified.len() != program.chunks.len() {
+            return Err(RuntimeError::VerifyMismatch {
+                program_chunks: program.chunks.len(),
+                verified_chunks: verified.len(),
+            });
+        }
+        if self.statics.len() < program.fields.len() {
+            self.statics.resize(program.fields.len(), None);
+        }
+        self.program = Some(Arc::new(program.clone()));
+        self.verified = Some(Arc::new(verified.to_vec()));
+        Ok(())
+    }
+
     /// Runs a chunk, maintaining the method-level call stack for exception traces.
-    fn run_chunk(
+    pub(crate) fn run_chunk(
         &mut self,
         program: &Program,
         verified: &[VerifiedChunk],

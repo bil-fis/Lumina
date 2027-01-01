@@ -168,6 +168,8 @@ pub enum RuntimeError {
     },
     /// A `CallClr` instruction ran without an initialized CLR host.
     ClrNotInitialized,
+    /// `execute_chunk` was called before a program was loaded.
+    ProgramNotLoaded,
 }
 
 impl fmt::Display for RuntimeError {
@@ -257,6 +259,7 @@ impl fmt::Display for RuntimeError {
             } => write!(f, "CLR method {type_name}.{method_name} not found: {message}"),
             RuntimeError::ClrCallFailed { message } => write!(f, "CLR call failed: {message}"),
             RuntimeError::ClrNotInitialized => write!(f, "CLR host not initialized"),
+            RuntimeError::ProgramNotLoaded => write!(f, "no program loaded"),
         }
     }
 }

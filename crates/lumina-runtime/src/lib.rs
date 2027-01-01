@@ -1,7 +1,8 @@
 //! Minimal LIR runtime for the Lumina interpreter.
 
-mod error;
 pub mod clr;
+pub mod engine;
+mod error;
 pub mod ffi;
 pub mod gc;
 mod interp;
@@ -9,6 +10,7 @@ pub mod runtime_metadata;
 mod value;
 
 pub use clr::ClrRuntime;
+pub use engine::ExecutionEngine;
 pub use error::{RuntimeError, TraceEntry};
 pub use gc::{Gc, GcTrace, Heap, Tracer};
 pub use interp::{HostFn, Interpreter};
