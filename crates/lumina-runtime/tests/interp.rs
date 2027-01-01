@@ -31,6 +31,7 @@ fn run(
         is_static: true,
         exception_table: Vec::new(),
         safepoints: Vec::new(),
+        stack_maps: Vec::new(),
     };
     let program = Program {
         chunks: vec![chunk],
@@ -281,6 +282,7 @@ fn make_chunk(name: &str, ops: Vec<Op>, arg_count: u16, return_kind: ReturnKind)
         is_static: true,
         exception_table: Vec::new(),
         safepoints: Vec::new(),
+        stack_maps: Vec::new(),
     }
 }
 

@@ -79,3 +79,25 @@ fn test_safepoint_allocation_and_loop() {
         chunk.safepoints
     );
 }
+
+#[test]
+fn test_stack_map_allocation() {
+    let program = compile(
+        "public class Point { public var x: int; } public class Program { @EntryMain public static fn Main() -> int { var Point p = new Point(); return 0; } }",
+    );
+    let chunk = &program.chunks[program.entry.unwrap() as usize];
+    let alloc_pc = chunk
+        .ops
+        .iter()
+        .position(|op| matches!(op, Op::NewObj(_)))
+        .expect("entry chunk with NewObj");
+    let index = chunk
+        .safepoints
+        .iter()
+        .position(|s| s.pc == alloc_pc as u32 && s.kind == SafepointKind::Allocation)
+        .expect("allocation safepoint");
+    let stack_map = &chunk.stack_maps[index];
+    assert_eq!(stack_map.pc, alloc_pc as u32);
+    // One-to-one correspondence between safepoints and stack maps (JIT-4).
+    assert_eq!(chunk.safepoints.len(), chunk.stack_maps.len());
+}

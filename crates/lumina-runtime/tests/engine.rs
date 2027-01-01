@@ -17,6 +17,7 @@ fn simple_program(entry_ops: Vec<Op>) -> lumina_lir::Program {
         is_static: true,
         exception_table: Vec::new(),
         safepoints: Vec::new(),
+        stack_maps: Vec::new(),
     };
     Program {
         chunks: vec![chunk],
@@ -84,6 +85,7 @@ fn test_method_handle_call_count() {
         is_static: true,
         exception_table: Vec::new(),
         safepoints: Vec::new(),
+        stack_maps: Vec::new(),
     };
     let entry = Chunk {
         id: 0,
@@ -107,6 +109,7 @@ fn test_method_handle_call_count() {
         is_static: true,
         exception_table: Vec::new(),
         safepoints: Vec::new(),
+        stack_maps: Vec::new(),
     };
     let program = Program {
         chunks: vec![entry, callee],

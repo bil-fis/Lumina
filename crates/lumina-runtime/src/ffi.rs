@@ -362,6 +362,7 @@ mod tests {
                 is_static: true,
                 exception_table: Vec::new(),
                 safepoints: Vec::new(),
+                stack_maps: Vec::new(),
             }],
             entry: Some(0),
             types: Vec::new(),

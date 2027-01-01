@@ -721,6 +721,7 @@ fn lower_one(
         is_static: method.is_static,
         exception_table: Vec::new(),
         safepoints: Vec::new(),
+        stack_maps: Vec::new(),
     });
     let chunk = {
         let mut lowerer = MethodLowerer::new(
@@ -824,6 +825,7 @@ fn lower_property_accessors(
                 is_static: property.is_static,
                 exception_table: Vec::new(),
                 safepoints: Vec::new(),
+                stack_maps: Vec::new(),
             });
             let placeholder = program.chunks[chunk_idx as usize].clone();
             let chunk = {

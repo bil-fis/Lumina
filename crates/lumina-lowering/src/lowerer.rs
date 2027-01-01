@@ -177,6 +177,8 @@ impl<'a> MethodLowerer<'a> {
                 max_stack: 0,
                 is_static: false,
                 exception_table: Vec::new(),
+                safepoints: Vec::new(),
+                stack_maps: Vec::new(),
             },
             diags,
             scopes: Vec::new(),
@@ -682,6 +684,8 @@ impl<'a> MethodLowerer<'a> {
             max_stack: 0,
             is_static: true,
             exception_table: Vec::new(),
+            safepoints: Vec::new(),
+            stack_maps: Vec::new(),
         };
         self.program.chunks.push(placeholder);
         self.pending_lambdas.push(PendingLambda {
@@ -917,10 +921,8 @@ impl<'a> MethodLowerer<'a> {
                             let declared = self.quiet_sem_type(&value.ty);
                             if let Some(source) = self.expr_type(initializer.span()) {
                                 if source != declared {
-                                    if let Some(&method_idx) = self
-                                        .table
-                                        .implicit_conversions
-                                        .get(&(source, declared))
+                                    if let Some(&method_idx) =
+                                        self.table.implicit_conversions.get(&(source, declared))
                                     {
                                         self.emit(Op::Call(method_idx));
                                     }
@@ -1711,7 +1713,10 @@ impl<'a> MethodLowerer<'a> {
                 self.emit(Op::Dup);
                 let null_branch = self.emit_jump(JumpOp::JumpIfNull);
                 let Some(handle) = self.member_handle(value.span) else {
-                    self.unsupported(value.span, "null-conditional member without resolved member");
+                    self.unsupported(
+                        value.span,
+                        "null-conditional member without resolved member",
+                    );
                     return;
                 };
                 self.emit_member_access_on_stack(handle, value.span);
@@ -1766,9 +1771,10 @@ impl<'a> MethodLowerer<'a> {
                         SemTy::Class(id) => Some(id.0),
                         _ => None,
                     }),
-                    SemTy::Class(id) | SemTy::Struct(id) | SemTy::Enum(id) | SemTy::Interface(id) => {
-                        Some(id.0)
-                    }
+                    SemTy::Class(id)
+                    | SemTy::Struct(id)
+                    | SemTy::Enum(id)
+                    | SemTy::Interface(id) => Some(id.0),
                     _ => None,
                 };
                 match type_id {
@@ -2050,7 +2056,8 @@ impl<'a> MethodLowerer<'a> {
                 self.emit(Op::LoadStaticField(handle.global_field_idx));
             }
             MemberKind::InstanceProperty {
-                getter: Some(getter), ..
+                getter: Some(getter),
+                ..
             } => {
                 let host_idx = self
                     .program_methods
@@ -2063,7 +2070,8 @@ impl<'a> MethodLowerer<'a> {
                 }
             }
             MemberKind::StaticProperty {
-                getter: Some(getter), ..
+                getter: Some(getter),
+                ..
             } => {
                 self.emit(Op::Pop); // static getter does not consume the receiver
                 let host_idx = self

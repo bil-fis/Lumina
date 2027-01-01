@@ -15,6 +15,7 @@ fn chunk(ops: Vec<Op>) -> Chunk {
         is_static: true,
         exception_table: Vec::new(),
         safepoints: Vec::new(),
+        stack_maps: Vec::new(),
     }
 }
 

@@ -225,6 +225,27 @@ pub struct Chunk {
     pub exception_table: Vec<ExceptionEntry>,
     /// GC coordination points (JIT-3), sorted by `pc`.
     pub safepoints: Vec<Safepoint>,
+    /// Live-slot maps for each safepoint (JIT-4), index-aligned with `safepoints`.
+    pub stack_maps: Vec<StackMap>,
+}
+
+/// Live local slots at one safepoint, used by a future JIT to let the GC scan
+/// native stack frames (JIT-4).
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct StackMap {
+    /// Instruction index of the corresponding safepoint.
+    pub pc: u32,
+    /// Local slots live at the safepoint.
+    pub live_slots: Vec<LiveSlot>,
+}
+
+/// One live local slot in a [`StackMap`] (JIT-4).
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct LiveSlot {
+    /// Local slot index.
+    pub slot: u16,
+    /// Whether the slot holds a GC reference.
+    pub is_ref: bool,
 }
 
 /// A GC coordination point inside a chunk (JIT-3).
