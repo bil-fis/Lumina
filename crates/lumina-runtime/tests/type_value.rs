@@ -14,6 +14,7 @@ fn chunk(ops: Vec<Op>) -> Chunk {
         max_stack: 8,
         is_static: true,
         exception_table: Vec::new(),
+        safepoints: Vec::new(),
     }
 }
 

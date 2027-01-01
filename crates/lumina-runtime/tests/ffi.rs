@@ -19,6 +19,7 @@ fn program() -> Program {
             max_stack: 0,
             is_static: true,
             exception_table: Vec::new(),
+            safepoints: Vec::new(),
         }],
         entry: Some(0),
         types: vec![LirTypeInfo {

@@ -11,7 +11,8 @@ pub const MAGIC: [u8; 4] = *b"LUMI";
 /// Version 2 added per-type static initialization chunks.
 /// Version 3 added `extern_functions` for dynamic `extern fn` calls.
 /// Version 4 added `clr_methods` for .NET CLR calls.
-pub const CURRENT_FORMAT_VERSION: u32 = 4;
+/// Version 5 added `Chunk::safepoints` for GC coordination (JIT-3).
+pub const CURRENT_FORMAT_VERSION: u32 = 5;
 
 const HEADER_LEN: usize = 16;
 const TRAILER_LEN: usize = 4;
@@ -54,7 +55,10 @@ impl std::fmt::Display for SerializeError {
                 write!(f, "unsupported .lumina version {got} (max {max})")
             }
             Self::ChecksumMismatch { expected, got } => {
-                write!(f, "checksum mismatch: expected {expected:08x}, got {got:08x}")
+                write!(
+                    f,
+                    "checksum mismatch: expected {expected:08x}, got {got:08x}"
+                )
             }
             Self::TooShort => write!(f, ".lumina blob too short"),
             Self::Encode(message) => write!(f, "encode error: {message}"),

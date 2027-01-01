@@ -16,6 +16,7 @@ fn sample_program() -> Program {
             max_stack: 2,
             is_static: true,
             exception_table: Vec::new(),
+            safepoints: Vec::new(),
         }],
         entry: None,
         types: Vec::new(),

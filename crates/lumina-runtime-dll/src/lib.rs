@@ -235,6 +235,7 @@ mod tests {
                 max_stack: 2,
                 is_static: true,
                 exception_table: Vec::new(),
+                safepoints: Vec::new(),
             }],
             entry: Some(0),
             types: Vec::new(),

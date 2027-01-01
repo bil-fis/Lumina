@@ -6,6 +6,7 @@
 mod link;
 mod lowerer;
 mod map;
+mod safepoint;
 
 pub use link::{
     build_program_metadata, collect_generic_instances, mangle_generic_name,
@@ -379,6 +380,8 @@ pub fn lower_program_files(
         }
     }
 
+    safepoint::annotate_safepoints(&mut program);
+
     (program, diags)
 }
 
@@ -717,6 +720,7 @@ fn lower_one(
         max_stack: 0,
         is_static: method.is_static,
         exception_table: Vec::new(),
+        safepoints: Vec::new(),
     });
     let chunk = {
         let mut lowerer = MethodLowerer::new(
@@ -819,6 +823,7 @@ fn lower_property_accessors(
                 max_stack: 0,
                 is_static: property.is_static,
                 exception_table: Vec::new(),
+                safepoints: Vec::new(),
             });
             let placeholder = program.chunks[chunk_idx as usize].clone();
             let chunk = {

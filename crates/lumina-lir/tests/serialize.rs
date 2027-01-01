@@ -17,6 +17,7 @@ fn program(ops: Vec<Op>) -> Program {
             max_stack: 4,
             is_static: true,
             exception_table: Vec::new(),
+            safepoints: Vec::new(),
         }],
         entry: Some(0),
         types: Vec::new(),
@@ -92,11 +93,11 @@ fn test_deserialize_bad_version() {
 
 #[test]
 fn test_serialize_version_2() {
-    assert_eq!(CURRENT_FORMAT_VERSION, 4);
+    assert_eq!(CURRENT_FORMAT_VERSION, 5);
     let blob = serialize_program(&program(vec![Op::RetVoid])).unwrap();
     assert_eq!(
         u32::from_le_bytes(blob[4..8].try_into().unwrap()),
-        4
+        5
     );
 }
 
@@ -110,7 +111,7 @@ fn test_deserialize_v1_rejected() {
     let error = deserialize_program(&blob).unwrap_err();
     assert!(matches!(
         error,
-        SerializeError::UnsupportedVersion { got: 1, max: 4 }
+        SerializeError::UnsupportedVersion { got: 1, max: 5 }
     ));
 }
 

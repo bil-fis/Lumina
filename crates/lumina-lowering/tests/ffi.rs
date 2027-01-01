@@ -87,7 +87,7 @@ fn test_lowers_extern_calls() {
     let verified = lumina_lir::verify(&program).expect("program should verify");
     assert_eq!(verified.len(), program.chunks.len());
     let blob = serialize_program(&program).expect("serialize");
-    assert_eq!(CURRENT_FORMAT_VERSION, 4);
+    assert_eq!(CURRENT_FORMAT_VERSION, 5);
     let decoded = deserialize_program(&blob).expect("deserialize");
     assert_eq!(decoded.extern_functions.len(), 2);
 }

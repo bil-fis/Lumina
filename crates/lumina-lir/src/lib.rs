@@ -223,6 +223,29 @@ pub struct Chunk {
     pub is_static: bool,
     /// Exception handlers active for instruction ranges in this chunk.
     pub exception_table: Vec<ExceptionEntry>,
+    /// GC coordination points (JIT-3), sorted by `pc`.
+    pub safepoints: Vec<Safepoint>,
+}
+
+/// A GC coordination point inside a chunk (JIT-3).
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Safepoint {
+    /// Instruction index of the safepoint.
+    pub pc: u32,
+    /// What happens at this safepoint.
+    pub kind: SafepointKind,
+}
+
+/// Kind of safepoint (JIT-3).
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub enum SafepointKind {
+    /// A call (`Call` / `CallVirtual` / `CallHost` / `CallDelegate` /
+    /// `CallExtern` / `CallClr`).
+    Call,
+    /// An allocation (`NewObj` / `NewArray` / `NewArraySized` / `ArrayLit`).
+    Allocation,
+    /// A loop back edge (backward jump).
+    LoopBackEdge,
 }
 
 /// One catch handler entry in a chunk's exception table.

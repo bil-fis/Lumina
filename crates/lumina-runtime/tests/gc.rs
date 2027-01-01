@@ -43,6 +43,7 @@ fn alloc_program(allocations: usize) -> Program {
             max_stack: 4,
             is_static: true,
             exception_table: Vec::new(),
+            safepoints: Vec::new(),
         }],
         entry: Some(0),
         types: vec![LirTypeInfo {

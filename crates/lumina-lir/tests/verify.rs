@@ -39,6 +39,7 @@ fn chunk(ops: Vec<Op>, locals: Vec<ValueType>, arg_count: u16, constants: Vec<Co
         max_stack: 0,
         is_static: true,
         exception_table: Vec::new(),
+        safepoints: Vec::new(),
     }
 }
 
