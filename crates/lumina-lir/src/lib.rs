@@ -35,6 +35,10 @@ pub struct Program {
     pub extern_functions: Vec<LirExternFn>,
     /// Metadata for .NET CLR methods, indexed by `Op::CallClr`.
     pub clr_methods: Vec<LirClrMethod>,
+    /// CLR types instantiable with `Op::NewClrObject`, indexed by instruction operand.
+    pub clr_object_types: Vec<LirClrType>,
+    /// CLR instance properties, indexed by `Op::GetClrProperty` / `Op::SetClrProperty`.
+    pub clr_properties: Vec<LirClrProperty>,
     /// Per-type static initialization chunk index (index = TypeId).
     /// `None` means the type has no static initializer.
     pub type_init_chunks: Vec<Option<u32>>,
@@ -51,6 +55,24 @@ pub struct LirClrMethod {
     pub param_tys: Vec<ValueType>,
     /// Return value type; `None` for void methods.
     pub return_ty: Option<ValueType>,
+}
+
+/// Metadata for one instantiable CLR type (`Op::NewClrObject`, CLR-10).
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct LirClrType {
+    /// Fully qualified CLR type name, e.g. `System.Windows.Window`.
+    pub type_name: String,
+    /// Constructor parameter value types in declaration order.
+    pub param_tys: Vec<ValueType>,
+}
+
+/// Metadata for one CLR instance property (CLR-10).
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct LirClrProperty {
+    /// Fully qualified CLR type name, used for diagnostics.
+    pub type_name: String,
+    /// Property name, e.g. `Title`.
+    pub property_name: String,
 }
 
 /// Metadata for one host function implemented by the embedding runtime.

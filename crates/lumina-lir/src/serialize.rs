@@ -12,7 +12,8 @@ pub const MAGIC: [u8; 4] = *b"LUMI";
 /// Version 3 added `extern_functions` for dynamic `extern fn` calls.
 /// Version 4 added `clr_methods` for .NET CLR calls.
 /// Version 5 added `Chunk::safepoints` for GC coordination (JIT-3).
-pub const CURRENT_FORMAT_VERSION: u32 = 5;
+/// Version 6 added `clr_object_types` / `clr_properties` for CLR instances.
+pub const CURRENT_FORMAT_VERSION: u32 = 6;
 
 const HEADER_LEN: usize = 16;
 const TRAILER_LEN: usize = 4;

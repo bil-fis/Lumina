@@ -254,6 +254,34 @@ impl Interpreter {
                     index,
                     &mut stack,
                 )?,
+                Op::NewClrObject(index) => clr_instance_op(
+                    self.clr.as_ref(),
+                    self.program.as_deref(),
+                    &op,
+                    index,
+                    &mut stack,
+                )?,
+                Op::CallClrInstance(index) => clr_instance_op(
+                    self.clr.as_ref(),
+                    self.program.as_deref(),
+                    &op,
+                    index,
+                    &mut stack,
+                )?,
+                Op::GetClrProperty(index) => clr_instance_op(
+                    self.clr.as_ref(),
+                    self.program.as_deref(),
+                    &op,
+                    index,
+                    &mut stack,
+                )?,
+                Op::SetClrProperty(index) => clr_instance_op(
+                    self.clr.as_ref(),
+                    self.program.as_deref(),
+                    &op,
+                    index,
+                    &mut stack,
+                )?,
                 Op::PushInt(value) => push(&mut stack, Value::Int(value), capacity)?,
                 Op::PushLong(value) => push(&mut stack, Value::Long(value), capacity)?,
                 Op::PushFloat(value) => push(&mut stack, Value::Float(value), capacity)?,
@@ -603,6 +631,34 @@ impl Interpreter {
                 Op::CallClr(index) => call_clr_op(
                     self.clr.as_ref(),
                     self.program.as_deref(),
+                    index,
+                    &mut stack,
+                )?,
+                Op::NewClrObject(index) => clr_instance_op(
+                    self.clr.as_ref(),
+                    self.program.as_deref(),
+                    &op,
+                    index,
+                    &mut stack,
+                )?,
+                Op::CallClrInstance(index) => clr_instance_op(
+                    self.clr.as_ref(),
+                    self.program.as_deref(),
+                    &op,
+                    index,
+                    &mut stack,
+                )?,
+                Op::GetClrProperty(index) => clr_instance_op(
+                    self.clr.as_ref(),
+                    self.program.as_deref(),
+                    &op,
+                    index,
+                    &mut stack,
+                )?,
+                Op::SetClrProperty(index) => clr_instance_op(
+                    self.clr.as_ref(),
+                    self.program.as_deref(),
+                    &op,
                     index,
                     &mut stack,
                 )?,
@@ -1458,6 +1514,7 @@ fn runtime_to_string(value: &Value, program: &Program) -> Result<String, Runtime
         Value::Delegate(_) => "<delegate>".to_owned(),
         Value::Array(_) => "<array>".to_owned(),
         Value::Type(ty) => format!("<Type:{}>", ty.type_id),
+        Value::ClrObject(handle) => format!("<clr object:{handle}>"),
     })
 }
 
@@ -1756,3 +1813,85 @@ fn call_clr_op(
 
 /// Invocation count at which `tier_up` is consulted (reserved for the JIT).
 const TIER_UP_THRESHOLD: u64 = 10_000;
+
+/// Executes `Op::NewClrObject` / `Op::CallClrInstance` /
+/// `Op::GetClrProperty` / `Op::SetClrProperty` (CLR-10).
+fn clr_instance_op(
+    clr: Option<&ClrRuntime>,
+    program: Option<&Program>,
+    op: &Op,
+    _index: u32,
+    stack: &mut Vec<Value>,
+) -> Result<(), RuntimeError> {
+    let program = program.ok_or(RuntimeError::ClrNotInitialized)?;
+    let clr = clr.ok_or(RuntimeError::ClrNotInitialized)?;
+    match op {
+        Op::NewClrObject(index) => {
+            let clr_type = program
+                .clr_object_types
+                .get(*index as usize)
+                .ok_or(RuntimeError::ClrNotInitialized)?;
+            let args = pop_n(stack, clr_type.param_tys.len())?;
+            let value = clr.new_clr_object(&clr_type.type_name, &args, &clr_type.param_tys)?;
+            stack.push(value);
+        }
+        Op::CallClrInstance(index) => {
+            let method = program
+                .clr_methods
+                .get(*index as usize)
+                .ok_or(RuntimeError::ClrNotInitialized)?;
+            let mut args = pop_n(stack, method.param_tys.len() + 1)?;
+            let this = args.remove(0);
+            let handle = clr_handle(&this)?;
+            let value =
+                clr.call_clr_instance(handle, &method.method_name, &args, &method.param_tys)?;
+            if method.return_ty.is_some() {
+                stack.push(value);
+            }
+        }
+        Op::GetClrProperty(index) => {
+            let property = program
+                .clr_properties
+                .get(*index as usize)
+                .ok_or(RuntimeError::ClrNotInitialized)?;
+            let this = pop(stack)?;
+            let handle = clr_handle(&this)?;
+            let value = clr.get_clr_property(handle, &property.property_name)?;
+            stack.push(value);
+        }
+        Op::SetClrProperty(index) => {
+            let property = program
+                .clr_properties
+                .get(*index as usize)
+                .ok_or(RuntimeError::ClrNotInitialized)?;
+            let value = pop(stack)?;
+            let this = pop(stack)?;
+            let handle = clr_handle(&this)?;
+            clr.set_clr_property(handle, &property.property_name, &value)?;
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+/// Extracts the GCHandle of a `Value::ClrObject`.
+fn clr_handle(value: &Value) -> Result<u64, RuntimeError> {
+    match value {
+        Value::ClrObject(handle) => Ok(*handle),
+        _ => Err(RuntimeError::ClrCallFailed {
+            message: format!("expected a CLR object, got {}", value.type_name()),
+        }),
+    }
+}
+
+/// Pops `count` values into argument order (bottom first).
+fn pop_n(stack: &mut Vec<Value>, count: usize) -> Result<Vec<Value>, RuntimeError> {
+    if stack.len() < count {
+        return Err(RuntimeError::StackUnderflow);
+    }
+    let mut args = vec![Value::Null; count];
+    for slot in (0..count).rev() {
+        args[slot] = pop(stack)?;
+    }
+    Ok(args)
+}

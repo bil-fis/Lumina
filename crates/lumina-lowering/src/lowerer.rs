@@ -953,6 +953,13 @@ impl<'a> MethodLowerer<'a> {
                                 | MemberKind::StaticProperty { .. })
                                 })))
                     && !matches!(&value.expr, Expr::Assign(assign)
+                    if matches!(assign.target.as_ref(), Expr::Member(member)
+                        if self.member_handle(member.span).is_none()
+                            && matches!(member.obj.as_ref(), Expr::Path(_))
+                            && self
+                                .expr_type(member.obj.as_ref().span())
+                                .is_none_or(|ty| ty.is_error())))
+                    && !matches!(&value.expr, Expr::Assign(assign)
                                 if matches!(assign.target.as_ref(), Expr::Index(_)));
                 self.in_expr_stmt = true;
                 self.lower_expr(&value.expr);
@@ -1990,6 +1997,36 @@ impl<'a> MethodLowerer<'a> {
         }
 
         if let Expr::Member(member) = value.callee.as_ref() {
+            if self.resolved_calls.get(&value.span).is_none()
+                && matches!(member.obj.as_ref(), Expr::Path(_))
+                && self
+                    .expr_type(member.obj.as_ref().span())
+                    .is_none_or(|ty| ty.is_error())
+            {
+                // CLR instance call on a DotNet-typed variable (CLR-10).
+                let param_tys: Vec<ValueType> = value
+                    .args
+                    .iter()
+                    .map(|arg| {
+                        self.expr_type(arg.span())
+                            .and_then(|sem| sem_ty_to_value_type(&sem, arg.span()).ok())
+                            .unwrap_or(ValueType::Object)
+                    })
+                    .collect();
+                let clr_idx = self.program.clr_methods.len() as u32;
+                self.program.clr_methods.push(lumina_lir::LirClrMethod {
+                    type_name: String::new(),
+                    method_name: member.name.name.clone(),
+                    param_tys,
+                    return_ty: Some(ValueType::Object),
+                });
+                self.lower_expr(&member.obj);
+                for arg in &value.args {
+                    self.lower_expr(arg);
+                }
+                self.emit(Op::CallClrInstance(clr_idx));
+                return;
+            }
             let Some(handle) = self.resolved_calls.get(&value.span).copied() else {
                 self.unsupported(value.span, "call to unresolved instance method");
                 return;
@@ -2104,6 +2141,25 @@ impl<'a> MethodLowerer<'a> {
             self.emit_const_value(&constant);
             return;
         }
+        if self.resolved_method_refs.get(&value.span).is_none()
+            && self.member_handle(value.span).is_none()
+            && matches!(value.obj.as_ref(), Expr::Path(_))
+            && self
+                .expr_type(value.obj.as_ref().span())
+                .is_none_or(|ty| ty.is_error())
+        {
+            // CLR property getter on a DotNet-typed variable (CLR-10).
+            let prop_idx = self.program.clr_properties.len() as u32;
+            self.program
+                .clr_properties
+                .push(lumina_lir::LirClrProperty {
+                    type_name: String::new(),
+                    property_name: value.name.name.clone(),
+                });
+            self.lower_expr(&value.obj);
+            self.emit(Op::GetClrProperty(prop_idx));
+            return;
+        }
         if let Some(handle) = self.resolved_method_refs.get(&value.span).copied() {
             let chunk_idx = self
                 .program
@@ -2185,6 +2241,35 @@ impl<'a> MethodLowerer<'a> {
     }
 
     fn lower_new(&mut self, value: &NewExpr) {
+        if let TypeRefKind::Named { path, .. } = &value.ty.kind {
+            if path.first().is_some_and(|segment| segment.name == "DotNet") {
+                // CLR instantiation (CLR-10): lower args, then allocate.
+                let type_name = path[1..]
+                    .iter()
+                    .map(|segment| segment.name.as_str())
+                    .collect::<Vec<_>>()
+                    .join(".");
+                let param_tys: Vec<ValueType> = value
+                    .args
+                    .iter()
+                    .map(|arg| {
+                        self.expr_type(arg.span())
+                            .and_then(|sem| sem_ty_to_value_type(&sem, arg.span()).ok())
+                            .unwrap_or(ValueType::Object)
+                    })
+                    .collect();
+                let clr_idx = self.program.clr_object_types.len() as u32;
+                self.program.clr_object_types.push(lumina_lir::LirClrType {
+                    type_name,
+                    param_tys,
+                });
+                for arg in &value.args {
+                    self.lower_expr(arg);
+                }
+                self.emit(Op::NewClrObject(clr_idx));
+                return;
+            }
+        }
         let handle = self.resolved_calls.get(&value.span).copied();
         if handle.is_none() && !value.args.is_empty() {
             self.unsupported(value.span, "new without resolved constructor");
@@ -2403,6 +2488,32 @@ impl<'a> MethodLowerer<'a> {
             return;
         }
         if let Expr::Member(member) = value.target.as_ref() {
+            if self.member_handle(member.span).is_none()
+                && matches!(member.obj.as_ref(), Expr::Path(_))
+                && self
+                    .expr_type(member.obj.as_ref().span())
+                    .is_none_or(|ty| ty.is_error())
+            {
+                // CLR property setter on a DotNet-typed variable (CLR-10).
+                if !matches!(value.op, AssignOp::Assign) || !self.in_expr_stmt {
+                    self.unsupported(
+                        value.span,
+                        "CLR property assignment is only supported as a statement",
+                    );
+                    return;
+                }
+                let prop_idx = self.program.clr_properties.len() as u32;
+                self.program
+                    .clr_properties
+                    .push(lumina_lir::LirClrProperty {
+                        type_name: String::new(),
+                        property_name: member.name.name.clone(),
+                    });
+                self.lower_expr(&member.obj);
+                self.lower_expr(&value.value);
+                self.emit(Op::SetClrProperty(prop_idx));
+                return;
+            }
             let Some(handle) = self.member_handle(member.span) else {
                 self.unsupported(member.span, "assignment to unresolved member");
                 return;

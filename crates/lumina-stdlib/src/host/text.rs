@@ -39,7 +39,8 @@ fn as_text(value: &Value) -> String {
         | Value::Map(_)
         | Value::Delegate(_)
         | Value::Stopwatch(_)
-        | Value::Type(_) => value.type_name().to_owned(),
+        | Value::Type(_)
+        | Value::ClrObject(_) => value.type_name().to_owned(),
     }
 }
 

@@ -528,3 +528,124 @@ impl Drop for ClrRuntime {
         }
     }
 }
+
+impl ClrRuntime {
+    /// Instantiates a CLR type and wraps it in a GCHandle (`Value::ClrObject`).
+    pub fn new_clr_object(
+        &self,
+        type_name: &str,
+        args: &[Value],
+        param_tys: &[ValueType],
+    ) -> Result<Value, RuntimeError> {
+        let args_json = json::write_args_json(args, param_tys)?;
+        let type_wide = to_utf16(type_name);
+        let args_wide = to_utf16(&args_json);
+        let fn_ptr = self.load_bridge_fn("NewClrObject")?;
+        let cif = Cif::new(vec![Type::pointer(), Type::pointer()], Type::pointer());
+        let handle: *mut c_void = unsafe {
+            cif.call(
+                CodePtr(fn_ptr),
+                &[ffi_arg(&type_wide.as_ptr()), ffi_arg(&args_wide.as_ptr())],
+            )
+        };
+        if handle.is_null() {
+            return Err(self.last_clr_error()?);
+        }
+        Ok(Value::ClrObject(handle as u64))
+    }
+
+    /// Invokes a CLR instance method on a `ClrObject` handle.
+    pub fn call_clr_instance(
+        &self,
+        handle: u64,
+        method_name: &str,
+        args: &[Value],
+        param_tys: &[ValueType],
+    ) -> Result<Value, RuntimeError> {
+        let args_json =
+            json::write_args_json(args, param_tys).map_err(|e| RuntimeError::ClrCallFailed {
+                message: format!("marshal args for {method_name}: {e}"),
+            })?;
+        let method_wide = to_utf16(method_name);
+        let args_wide = to_utf16(&args_json);
+        let handle_ptr = handle as usize as *mut c_void;
+        let fn_ptr = self.load_bridge_fn("CallClrInstance")?;
+        let cif = Cif::new(
+            vec![Type::pointer(), Type::pointer(), Type::pointer()],
+            Type::pointer(),
+        );
+        let result: *mut u16 = unsafe {
+            cif.call(
+                CodePtr(fn_ptr),
+                &[
+                    ffi_arg(&handle_ptr),
+                    ffi_arg(&method_wide.as_ptr()),
+                    ffi_arg(&args_wide.as_ptr()),
+                ],
+            )
+        };
+        let text = unsafe { read_utf16_string(result) };
+        self.free_bridge_pointer(result)?;
+        json::parse_result_json(&text)
+    }
+
+    /// Reads a CLR instance property.
+    pub fn get_clr_property(
+        &self,
+        handle: u64,
+        property_name: &str,
+    ) -> Result<Value, RuntimeError> {
+        let name_wide = to_utf16(property_name);
+        let handle_ptr = handle as usize as *mut c_void;
+        let fn_ptr = self.load_bridge_fn("GetClrProperty")?;
+        let cif = Cif::new(vec![Type::pointer(), Type::pointer()], Type::pointer());
+        let result: *mut u16 = unsafe {
+            cif.call(
+                CodePtr(fn_ptr),
+                &[ffi_arg(&handle_ptr), ffi_arg(&name_wide.as_ptr())],
+            )
+        };
+        let text = unsafe { read_utf16_string(result) };
+        self.free_bridge_pointer(result)?;
+        json::parse_result_json(&text)
+    }
+
+    /// Writes a CLR instance property.
+    pub fn set_clr_property(
+        &self,
+        handle: u64,
+        property_name: &str,
+        value: &Value,
+    ) -> Result<(), RuntimeError> {
+        let name_wide = to_utf16(property_name);
+        let json_text = json::write_scalar_json(value)?;
+        let json_wide = to_utf16(&json_text);
+        let handle_ptr = handle as usize as *mut c_void;
+        let fn_ptr = self.load_bridge_fn("SetClrProperty")?;
+        let cif = Cif::new(
+            vec![Type::pointer(), Type::pointer(), Type::pointer()],
+            Type::void(),
+        );
+        unsafe {
+            cif.call::<()>(
+                CodePtr(fn_ptr),
+                &[
+                    ffi_arg(&handle_ptr),
+                    ffi_arg(&name_wide.as_ptr()),
+                    ffi_arg(&json_wide.as_ptr()),
+                ],
+            );
+        }
+        Ok(())
+    }
+
+    /// Returns the last bridge error captured for pointer-returning entries.
+    fn last_clr_error(&self) -> Result<RuntimeError, RuntimeError> {
+        let fn_ptr = self.load_bridge_fn("LastClrError")?;
+        let cif = Cif::new(Vec::new(), Type::pointer());
+        let result: *mut u16 = unsafe { cif.call(CodePtr(fn_ptr), &[]) };
+        let text = unsafe { read_utf16_string(result) };
+        self.free_bridge_pointer(result)?;
+        Err(RuntimeError::ClrCallFailed { message: text })
+    }
+}

@@ -1,0 +1,13 @@
+namespace WpfWindow;
+
+public class Program {
+    @EntryMain
+    public static fn Main() -> int {
+        var DotNet.System.Windows.Window window = new DotNet.System.Windows.Window();
+        window.Title = "Hello from Lumina";
+        window.Width = 400.0;
+        window.Height = 300.0;
+        window.ShowDialog();
+        return 0;
+    }
+}

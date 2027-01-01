@@ -647,7 +647,8 @@ fn emit_build(
         dotnet_enabled,
         target_framework,
         dotnet_references,
-    } = settings;    let needs_clr = dotnet_enabled || !program.clr_methods.is_empty();
+    } = settings;
+    let needs_clr = dotnet_enabled || !program.clr_methods.is_empty();
     if needs_clr {
         let config_dir = output.map_or_else(|| PathBuf::from("target"), Path::to_path_buf);
         if let Err(error) = fs::create_dir_all(&config_dir) {
@@ -674,9 +675,7 @@ fn emit_build(
             .collect::<Vec<_>>()
             .join(",\n");
         let references_section = if uses_desktop {
-            format!(
-                ",\n  \"luminart\": {{\n    \"dotnetReferences\": [\n{references}\n    ]\n  }}"
-            )
+            format!(",\n  \"luminart\": {{\n    \"dotnetReferences\": [\n{references}\n    ]\n  }}")
         } else {
             String::new()
         };

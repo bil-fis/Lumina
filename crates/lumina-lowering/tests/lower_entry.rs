@@ -35,6 +35,8 @@ fn program(methods: Vec<LirMethod>) -> Program {
         host_functions: Vec::new(),
         extern_functions: Vec::new(),
         clr_methods: Vec::new(),
+        clr_object_types: Vec::new(),
+        clr_properties: Vec::new(),
         method_handles: Vec::new(),
         type_init_chunks: Vec::new(),
     }

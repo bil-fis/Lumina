@@ -161,6 +161,14 @@ pub enum Op {
     CallExtern(u32),
     /// Invoke a .NET CLR method by index into `Program::clr_methods`.
     CallClr(u32),
+    /// Instantiate a CLR type by index into `Program::clr_object_types`.
+    NewClrObject(u32),
+    /// Invoke a CLR instance method; `this` is a popped `ClrObject` handle.
+    CallClrInstance(u32),
+    /// Pop a `ClrObject` handle and push a property value.
+    GetClrProperty(u32),
+    /// Pop a value and a `ClrObject` handle, then write the property.
+    SetClrProperty(u32),
     /// Pop a key and map, then push the value (or null when absent).
     MapGet,
     /// Pop a value, key and map, then write the entry.
@@ -250,6 +258,10 @@ impl Op {
             Op::CallHost(_) => "CallHost",
             Op::CallExtern(_) => "CallExtern",
             Op::CallClr(_) => "CallClr",
+            Op::NewClrObject(_) => "NewClrObject",
+            Op::CallClrInstance(_) => "CallClrInstance",
+            Op::GetClrProperty(_) => "GetClrProperty",
+            Op::SetClrProperty(_) => "SetClrProperty",
             Op::MapGet => "MapGet",
             Op::MapSet => "MapSet",
             Op::MapContains => "MapContains",

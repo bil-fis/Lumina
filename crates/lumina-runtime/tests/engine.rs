@@ -28,6 +28,8 @@ fn simple_program(entry_ops: Vec<Op>) -> lumina_lir::Program {
         host_functions: Vec::new(),
         extern_functions: Vec::new(),
         clr_methods: Vec::new(),
+        clr_object_types: Vec::new(),
+        clr_properties: Vec::new(),
         method_handles: Vec::new(),
         type_init_chunks: Vec::new(),
     }
@@ -148,6 +150,8 @@ fn test_method_handle_call_count() {
         host_functions: Vec::new(),
         extern_functions: Vec::new(),
         clr_methods: Vec::new(),
+        clr_object_types: Vec::new(),
+        clr_properties: Vec::new(),
         type_init_chunks: Vec::new(),
     };
     let verified = verify(&program).expect("program should verify");

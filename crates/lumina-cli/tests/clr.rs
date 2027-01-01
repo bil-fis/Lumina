@@ -316,3 +316,37 @@ fn test_clr_dotnet_reference() {
         "WpfHello should display the MessageBox and exit cleanly"
     );
 }
+
+#[test]
+fn test_wpf_window() {
+    if !dotnet_runtime_available() {
+        eprintln!("skipping CLR PoC test: .NET runtime not installed");
+        return;
+    }
+    let out = temp_dir("wpf_window");
+    let build = lumina()
+        .arg("build")
+        .arg(repo_path("tests/wpf_window"))
+        .arg("--output")
+        .arg(&out)
+        .output()
+        .unwrap();
+    assert_eq!(
+        build.status.code(),
+        Some(0),
+        "stderr: {}",
+        String::from_utf8_lossy(&build.stderr)
+    );
+    // Instantiation, three property writes and `ShowDialog` must all succeed;
+    // the dialog may be dismissed immediately, so exit code 0 is the signal.
+    let run = Command::new(out.join("WpfWindow.exe")).output().unwrap();
+    let _ = fs::remove_dir_all(&out);
+    assert_eq!(
+        run.status.code(),
+        Some(0),
+        "stdout: {}, stderr: {}",
+        String::from_utf8_lossy(&run.stdout),
+        String::from_utf8_lossy(&run.stderr)
+    );
+    assert!(!String::from_utf8_lossy(&run.stderr).contains("runtime error"));
+}

@@ -283,6 +283,29 @@ fn check_basic(program: &Program, chunk: &Chunk, diags: &mut Vec<Diagnostic>) {
                     pc,
                 ));
             }
+            Op::NewClrObject(index) if *index as usize >= program.clr_object_types.len() => {
+                diags.push(diagnostic(
+                    "LUM0620",
+                    format!("CLR object type index {} out of bounds", index),
+                    pc,
+                ));
+            }
+            Op::CallClrInstance(index) if *index as usize >= program.clr_methods.len() => {
+                diags.push(diagnostic(
+                    "LUM0620",
+                    format!("CLR instance method index {} out of bounds", index),
+                    pc,
+                ));
+            }
+            Op::GetClrProperty(index) | Op::SetClrProperty(index)
+                if *index as usize >= program.clr_properties.len() =>
+            {
+                diags.push(diagnostic(
+                    "LUM0620",
+                    format!("CLR property index {} out of bounds", index),
+                    pc,
+                ));
+            }
             Op::LoadType(index) if *index as usize >= program.types.len() => {
                 diags.push(diagnostic(
                     "LUM0616",
@@ -491,6 +514,23 @@ fn effective_stack_effect(program: &Program, op: &Op) -> (u16, u16) {
                 u16::from(clr_method.return_ty.is_some()),
             )
         }
+        Op::NewClrObject(index) => {
+            let Some(clr_type) = program.clr_object_types.get(*index as usize) else {
+                return (0, 0);
+            };
+            (clr_type.param_tys.len() as u16, 1)
+        }
+        Op::CallClrInstance(index) => {
+            let Some(clr_method) = program.clr_methods.get(*index as usize) else {
+                return (0, 0);
+            };
+            (
+                clr_method.param_tys.len() as u16 + 1,
+                u16::from(clr_method.return_ty.is_some()),
+            )
+        }
+        Op::GetClrProperty(_) => (1, 1),
+        Op::SetClrProperty(_) => (2, 0),
         _ => stack_effect(op),
     }
 }

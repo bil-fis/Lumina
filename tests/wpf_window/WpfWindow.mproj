@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project>
+  <PropertyGroup>
+    <Name>WpfWindow</Name>
+    <Version>0.1.0</Version>
+    <Sources>src</Sources>
+    <EnableDotNet>true</EnableDotNet>
+    <TargetFramework>net8.0-windows</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <DotNetReference Include="PresentationFramework" />
+    <DotNetReference Include="WindowsBase" />
+  </ItemGroup>
+</Project>

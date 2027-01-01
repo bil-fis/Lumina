@@ -193,6 +193,7 @@ pub fn lookup(code: &str) -> Option<&'static str> {
         "LUM0616" => "LIR verification failed: unknown type pattern operand.",
         "LUM0617" => "LIR verification failed: primitive type pattern used with a non-primitive value.",
         "LUM0618" => "LIR verification failed: extern function index out of bounds.",
+        "LUM0620" => "LIR verification failed: CLR object type or property index out of bounds.",
 
         // ---- LUM07xx: entry point / CLI build ----
         "LUM0700" => "Lowering could not generate code for an expression or statement. The construct is parsed but has no LIR lowering yet.\nExample: an unsupported expression in a method body.",
@@ -241,7 +242,7 @@ mod tests {
             "LUM0504", "LUM0510", "LUM0511", "LUM0512", "LUM0513", "LUM0514", "LUM0515", "LUM0520",
             "LUM0521", "LUM0522", "LUM0530", "LUM0600", "LUM0601", "LUM0602", "LUM0603", "LUM0604",
             "LUM0605", "LUM0606", "LUM0607", "LUM0608", "LUM0609", "LUM0610", "LUM0611", "LUM0612",
-            "LUM0613", "LUM0614", "LUM0615", "LUM0616", "LUM0617", "LUM0618", "LUM0700", "LUM0701",
+            "LUM0613", "LUM0614", "LUM0615", "LUM0616", "LUM0617", "LUM0618", "LUM0620", "LUM0700", "LUM0701",
             "LUM0702", "LUM0703", "LUM0705", "LUM0706", "LUM0707", "LUM0709", "LUM0710", "LUM0711",
         ];
         for code in codes {

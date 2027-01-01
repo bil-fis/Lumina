@@ -48,6 +48,9 @@ fn write_value_json(arg: &Value, ty: &ValueType, out: &mut String) -> Result<(),
         (Value::Char(value), ValueType::Char) => {
             write_json_string(&value.to_string(), out);
         }
+        (Value::ClrObject(handle), ValueType::Object) => {
+            let _ = write!(out, "{{\"$clr\":{handle}}}");
+        }
         _ => return Err(RuntimeError::ClrUnsupportedType(ty.clone())),
     }
     Ok(())
@@ -98,7 +101,7 @@ fn parse_value(bytes: &[u8], pos: &mut usize) -> Result<Value, RuntimeError> {
             expect_literal(bytes, pos, "null")?;
             Ok(Value::Null)
         }
-        Some(b'{') => parse_error_object(bytes, pos),
+        Some(b'{') => parse_object(bytes, pos),
         Some(c) if c.is_ascii_digit() || *c == b'-' => parse_json_number(bytes, pos),
         _ => Err(RuntimeError::ClrCallFailed {
             message: "unsupported JSON result from CLR bridge".to_owned(),
@@ -201,9 +204,9 @@ fn parse_json_number(bytes: &[u8], pos: &mut usize) -> Result<Value, RuntimeErro
     }
 }
 
-/// Converts a bridge error document (`{"__clrError": "..."}`) into a runtime
-/// error, or returns `None` when the document is a regular value.
-fn parse_error_object(bytes: &[u8], pos: &mut usize) -> Result<Value, RuntimeError> {
+/// Parses a JSON object returned by the bridge: either a `{"$clr": handle}`
+/// live-object reference (CLR-10) or an error document.
+fn parse_object(bytes: &[u8], pos: &mut usize) -> Result<Value, RuntimeError> {
     *pos += 1; // opening brace
     skip_ws(bytes, pos);
     if bytes.get(*pos) == Some(&b'}') {
@@ -220,15 +223,30 @@ fn parse_error_object(bytes: &[u8], pos: &mut usize) -> Result<Value, RuntimeErr
     }
     *pos += 1;
     skip_ws(bytes, pos);
-    if key == "__clrError" {
-        let message = parse_json_string(bytes, pos)?;
-        return Err(RuntimeError::ClrCallFailed {
-            message: format!("CLR reflection failed: {message}"),
-        });
+    match key.as_str() {
+        "__clrError" => {
+            let message = parse_json_string(bytes, pos)?;
+            Err(RuntimeError::ClrCallFailed {
+                message: format!("CLR reflection failed: {message}"),
+            })
+        }
+        "$clr" => {
+            let handle = parse_json_number(bytes, pos)?;
+            Ok(Value::ClrObject(handle_as_handle(&handle)))
+        }
+        _ => Err(RuntimeError::ClrCallFailed {
+            message: "unsupported JSON object from CLR bridge".to_owned(),
+        }),
     }
-    Err(RuntimeError::ClrCallFailed {
-        message: "unsupported JSON object from CLR bridge".to_owned(),
-    })
+}
+
+/// Converts a parsed JSON number into a CLR GCHandle id (CLR-10).
+fn handle_as_handle(value: &Value) -> u64 {
+    match value {
+        Value::Int(number) => *number as u64,
+        Value::Long(number) => *number as u64,
+        _ => 0,
+    }
 }
 
 /// Extracts a top-level `"<field>": ["a", "b"]` string array from the
@@ -241,7 +259,10 @@ pub fn parse_string_array_field(text: &str, field: &str) -> Vec<String> {
         return Vec::new();
     };
     let bytes = text.as_bytes();
-    let Some(open) = bytes[start + marker.len()..].iter().position(|&b| b == b'[') else {
+    let Some(open) = bytes[start + marker.len()..]
+        .iter()
+        .position(|&b| b == b'[')
+    else {
         return Vec::new();
     };
     let open = start + marker.len() + open;
@@ -266,4 +287,34 @@ pub fn write_string_array(values: &[String]) -> String {
     }
     out.push(']');
     out
+}
+
+/// Serializes a single value as a JSON scalar for property writes (CLR-10).
+pub fn write_scalar_json(value: &Value) -> Result<String, RuntimeError> {
+    let mut out = String::new();
+    match value {
+        Value::String(text) => write_json_string(text, &mut out),
+        Value::Null => out.push_str("null"),
+        Value::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
+        Value::Int(v) => {
+            let _ = write!(out, "{v}");
+        }
+        Value::Long(v) => {
+            let _ = write!(out, "{v}");
+        }
+        Value::Float(v) => {
+            let _ = write!(out, "{v}");
+        }
+        Value::Double(v) => {
+            let _ = write!(out, "{v}");
+        }
+        Value::Char(v) => write_json_string(&v.to_string(), &mut out),
+        Value::ClrObject(handle) => {
+            let _ = write!(out, "{{\"$clr\":{handle}}}");
+        }
+        _other => {
+            return Err(RuntimeError::ClrUnsupportedType(ValueType::Object));
+        }
+    }
+    Ok(out)
 }

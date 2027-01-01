@@ -8,6 +8,7 @@ using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Threading;
 
 namespace Lumina.Clr;
 
@@ -96,7 +97,7 @@ public static class Bridge
         {
             result = System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, string>
             {
-                ["__clrError"] = e.Message,
+                ["__clrError"] = e.InnerException?.Message ?? e.Message,
             });
         }
         return (ushort*)Marshal.StringToHGlobalUni(result);
@@ -109,6 +110,16 @@ public static class Bridge
     {
         var names = System.Text.Json.JsonSerializer.Deserialize<string[]>(
             new string((char*)namesJson)) ?? Array.Empty<string>();
+        // WPF (`ShowDialog`) and several WinForms dialogs require an STA
+        // thread; the bootstrap starts on the MTA main thread.
+        try
+        {
+            Thread.CurrentThread.TrySetApartmentState(ApartmentState.STA);
+        }
+        catch
+        {
+            // Ignore: COM may already be initialized on this thread.
+        }
         var errors = new List<string>();
         foreach (var name in names)
         {
@@ -122,6 +133,114 @@ public static class Bridge
             }
         }
         preloadDiagnostics = errors.Count == 0 ? "preload ok" : string.Join("; ", errors);
+    }
+
+    private static string? lastClrError;
+
+    [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static unsafe IntPtr NewClrObject(ushort* typeName, ushort* argsJson)
+    {
+        try
+        {
+            lastClrError = null;
+            var type = ResolveType(new string((char*)typeName));
+            var rawArgs = System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.JsonElement[]>(
+                new string((char*)argsJson)) ?? Array.Empty<System.Text.Json.JsonElement>();
+            var ctor = type
+                .GetConstructors()
+                .Where(c => c.GetParameters().Length == rawArgs.Length)
+                .FirstOrDefault()
+                ?? throw new MissingMethodException(type.FullName, ".ctor");
+            var args = rawArgs
+                .Select((element, index) => ConvertArg(element, ctor.GetParameters()[index].ParameterType))
+                .ToArray();
+            var obj = Activator.CreateInstance(type, args)
+                ?? throw new InvalidOperationException($"cannot instantiate {type.FullName}");
+            return GCHandle.ToIntPtr(GCHandle.Alloc(obj));
+        }
+        catch (Exception e)
+        {
+            lastClrError = e.InnerException?.Message ?? e.Message;
+            return IntPtr.Zero;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static unsafe ushort* CallClrInstance(IntPtr handle, ushort* methodName, ushort* argsJson)
+    {
+        return InvokeOnInstance(handle, new string((char*)methodName), new string((char*)argsJson));
+    }
+
+    [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static unsafe ushort* GetClrProperty(IntPtr handle, ushort* propertyName)
+    {
+        try
+        {
+            var target = GCHandle.FromIntPtr(handle).Target
+                ?? throw new InvalidOperationException("dead CLR object handle");
+            var property = target.GetType().GetProperty(new string((char*)propertyName))
+                ?? throw new MissingMemberException(target.GetType().FullName, new string((char*)propertyName));
+            var value = property.GetValue(target);
+            return (ushort*)Marshal.StringToHGlobalUni(
+                value == null ? "null" : System.Text.Json.JsonSerializer.Serialize(value));
+        }
+        catch (Exception e)
+        {
+            return (ushort*)Marshal.StringToHGlobalUni(
+                System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, string>
+                {
+                    ["__clrError"] = e.InnerException?.Message ?? e.Message,
+                }));
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static unsafe void SetClrProperty(IntPtr handle, ushort* propertyName, ushort* json)
+    {
+        var target = GCHandle.FromIntPtr(handle).Target
+            ?? throw new InvalidOperationException("dead CLR object handle");
+        var property = target.GetType().GetProperty(new string((char*)propertyName))
+            ?? throw new MissingMemberException(target.GetType().FullName, new string((char*)propertyName));
+        var element = System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.JsonElement>(
+            new string((char*)json));
+        property.SetValue(target, ConvertArg(element, property.PropertyType));
+    }
+
+    [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static unsafe ushort* LastClrError()
+    {
+        return (ushort*)Marshal.StringToHGlobalUni(lastClrError ?? "unknown CLR error");
+    }
+
+    private static unsafe ushort* InvokeOnInstance(IntPtr handle, string methodName, string argsJson)
+    {
+        try
+        {
+            var target = GCHandle.FromIntPtr(handle).Target
+                ?? throw new InvalidOperationException("dead CLR object handle");
+            var rawArgs = System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.JsonElement[]>(argsJson)
+                ?? Array.Empty<System.Text.Json.JsonElement>();
+            var candidate = target
+                .GetType()
+                .GetMethods(BindingFlags.Public | BindingFlags.Instance)
+                .Where(m => m.Name == methodName && m.GetParameters().Length == rawArgs.Length)
+                .FirstOrDefault()
+                ?? throw new MissingMethodException(target.GetType().FullName, methodName);
+            var args = rawArgs
+                .Select((element, index) => ConvertArg(element, candidate.GetParameters()[index].ParameterType))
+                .ToArray();
+            var value = candidate.Invoke(target, args);
+            return (ushort*)Marshal.StringToHGlobalUni(
+                value == null ? "null" : System.Text.Json.JsonSerializer.Serialize(value));
+        }
+        catch (Exception e)
+        {
+            return (ushort*)Marshal.StringToHGlobalUni(
+                System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, string>
+                {
+                    ["__clrError"] = e.InnerException?.Message ?? e.Message,
+                }));
+        }
     }
 
     private static Type ResolveType(string name)
@@ -181,6 +300,11 @@ public static class Bridge
         if (element.ValueKind == System.Text.Json.JsonValueKind.Null)
         {
             return null;
+        }
+        if (element.ValueKind == System.Text.Json.JsonValueKind.Object
+            && element.TryGetProperty("$clr", out var clrHandle))
+        {
+            return GCHandle.FromIntPtr((IntPtr)clrHandle.GetInt64()).Target;
         }
         if (target == typeof(string))
         {

@@ -58,6 +58,11 @@ pub fn stack_effect(op: &Op) -> (u16, u16) {
         Op::JumpIfTrue(_) | Op::JumpIfFalse(_) | Op::JumpIfNull(_) | Op::Switch(_) => (1, 0),
         Op::RetValue | Op::AssertMsg | Op::Throw => (1, 0),
         Op::CallHost(_) | Op::CallExtern(_) | Op::CallClr(_) => (0, 0),
+        // CLR instance ops are resolved through the verifier's program-aware
+        // stack effect; these are safe fallbacks for unverified programs.
+        Op::NewClrObject(_) | Op::GetClrProperty(_) => (0, 1),
+        Op::SetClrProperty(_) => (0, 0),
+        Op::CallClrInstance(_) => (1, 0),
         Op::MapGet | Op::MapContains | Op::MapRemove => (2, 1),
         Op::MapSet => (3, 0),
         Op::MapLength => (1, 1),

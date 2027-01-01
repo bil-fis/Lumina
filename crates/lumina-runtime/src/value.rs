@@ -79,6 +79,8 @@ pub enum Value {
     Stopwatch(Rc<RefCell<StopwatchState>>),
     /// Runtime type handle.
     Type(Rc<TypeInstance>),
+    /// Live .NET object identified by its GCHandle (CLR-10).
+    ClrObject(u64),
 }
 
 impl Value {
@@ -101,6 +103,7 @@ impl Value {
             Value::TimeSpan(_) => "TimeSpan",
             Value::Stopwatch(_) => "Stopwatch",
             Value::Type(_) => "Type",
+            Value::ClrObject(_) => "clr object",
         }
     }
 

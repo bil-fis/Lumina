@@ -68,7 +68,11 @@ pub fn host_console_writeline_object(
     let text = match value {
         Value::Null => "null".to_owned(),
         Value::Bool(value) => {
-            if *value { "True".to_owned() } else { "False".to_owned() }
+            if *value {
+                "True".to_owned()
+            } else {
+                "False".to_owned()
+            }
         }
         Value::Int(value) => value.to_string(),
         Value::Long(value) => value.to_string(),
@@ -83,7 +87,8 @@ pub fn host_console_writeline_object(
         | Value::DateTime(_)
         | Value::TimeSpan(_)
         | Value::Stopwatch(_)
-        | Value::Type(_) => value.type_name().to_owned(),
+        | Value::Type(_)
+        | Value::ClrObject(_) => value.type_name().to_owned(),
     };
     interp.write_stdout(&text);
     interp.write_stdout("\n");
