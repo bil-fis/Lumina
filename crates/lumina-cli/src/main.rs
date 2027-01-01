@@ -4,12 +4,17 @@ mod check;
 mod mproj;
 mod run;
 
+include!(concat!(env!("OUT_DIR"), "/i18n_section.rs"));
+
 use args::{help_text, parse_args, Command};
 use build::build_dispatch;
 use check::run_check;
 use run::run_file;
 
 fn main() {
+    lumina_diag::color::enable_vt_mode();
+    lumina_diag::i18n::init();
+    lumina_diag::i18n::register_section_bytes(Some(i18n_blob()));
     let raw: Vec<String> = std::env::args().skip(1).collect();
     let no_args = raw.is_empty();
 

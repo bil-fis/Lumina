@@ -1,6 +1,7 @@
 [workspace]
 members = [
     "crates/lumina-diag",
+    "crates/lumina-i18nc",
     "crates/lumina-lexer",
     "crates/lumina-ast",
     "crates/lumina-parser",

@@ -229,7 +229,7 @@ fn lookup_section(blob: &'static [u8], key: &str, lang: &str) -> Option<&'static
         pos += 28;
         entries.push((id, name_off, name_len, msg_count, msg_table_off));
     }
-    let pool_start = pos;
+    let pool_start = pos + entries.iter().map(|entry| entry.3 * 16).sum::<usize>();
     let chosen = entries
         .iter()
         .find(|(_, off, len, _, _)| read_str(blob, pool_start + *off, *len) == Some(lang))
@@ -238,7 +238,7 @@ fn lookup_section(blob: &'static [u8], key: &str, lang: &str) -> Option<&'static
                 .iter()
                 .find(|(id, _, _, _, _)| *id == default_lang_id)
         })?;
-    let mut table_pos = pool_start + chosen.4;
+    let mut table_pos = pos + chosen.4;
     for _ in 0..chosen.3 {
         let key_off = read_u32(blob, table_pos)? as usize;
         let key_len = read_u32(blob, table_pos + 4)? as usize;

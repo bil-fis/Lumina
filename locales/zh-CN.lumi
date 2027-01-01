@@ -1,0 +1,42 @@
+[metadata]
+language = "zh-CN"
+name = "简体中文"
+english_name = "Simplified Chinese"
+
+[messages.LUM0304]
+message = "类型不匹配"
+label = "期望 {expected}，实际 {got}"
+note = "在函数 {context} 中，{type_a} 不能转换为 {type_b}"
+hint = "使用 `as` 或显式转换 `(T)x`"
+
+[messages.LUM0305]
+message = "未使用的变量"
+label = "变量 `{name}` 从未被使用"
+
+[messages.LUM0000]
+hint = "运行 `lumina --explain {code}` 查看详情"
+
+[help]
+title = "Lumina 编译器"
+usage = "用法："
+subcommands_title = "子命令："
+options_title = "选项："
+examples = "示例："
+
+[help.subcommands]
+check = "类型检查"
+run = "编译并运行 Lumina 源文件"
+build = "编译到原生可执行文件"
+explain = "显示错误码的详细信息"
+
+[help.options]
+dump_ast = "输出解析后的 AST"
+explain = "显示错误码的详细信息"
+help = "输出帮助信息"
+version = "输出版本"
+
+[hover."System.Console.WriteLine"]
+summary = "向标准输出写入一行文本。"
+
+[hover."System.Console.WriteLine".params]
+msg = "要写入的字符串"

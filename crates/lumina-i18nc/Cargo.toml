@@ -1,0 +1,16 @@
+[package]
+name = "lumina-i18nc"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "lumina_i18nc"
+path = "src/lib.rs"
+
+[[bin]]
+name = "lumina-i18nc"
+path = "src/main.rs"
+
+[dependencies]
+lumina-diag = { path = "../lumina-diag" }
+toml = "0.8"

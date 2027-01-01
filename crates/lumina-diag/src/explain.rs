@@ -3,6 +3,21 @@
 //! Every code emitted by the compiler has an entry here so users can run
 //! `lumina --explain LUMxxxx` to understand an error and how to fix it.
 
+/// All documented diagnostic codes.
+pub const KNOWN_CODES: &[&str] = &[
+    "LUM0001", "LUM0002", "LUM0003", "LUM0101", "LUM0102", "LUM0200", "LUM0201", "LUM0202",
+    "LUM0203", "LUM0204", "LUM0205", "LUM0206", "LUM0207", "LUM0208", "LUM0301", "LUM0302",
+    "LUM0303", "LUM0304", "LUM0305", "LUM0306", "LUM0307", "LUM0308", "LUM0309", "LUM0311",
+    "LUM0312", "LUM0313", "LUM0314", "LUM0315", "LUM0316", "LUM0320", "LUM0321", "LUM0322",
+    "LUM0402", "LUM0410", "LUM0411", "LUM0420", "LUM0430", "LUM0501", "LUM0502", "LUM0503",
+    "LUM0504", "LUM0510", "LUM0511", "LUM0512", "LUM0513", "LUM0514", "LUM0515", "LUM0520",
+    "LUM0521", "LUM0522", "LUM0530", "LUM0600", "LUM0601", "LUM0602", "LUM0603", "LUM0604",
+    "LUM0605", "LUM0606", "LUM0607", "LUM0608", "LUM0609", "LUM0610", "LUM0611", "LUM0612",
+    "LUM0613", "LUM0614", "LUM0615", "LUM0616", "LUM0617", "LUM0618", "LUM0620", "LUM0700",
+    "LUM0701", "LUM0702", "LUM0703", "LUM0705", "LUM0706", "LUM0707", "LUM0709", "LUM0710",
+    "LUM0711",
+];
+
 /// Returns the explanation for a diagnostic code, or `None` for unknown codes.
 pub fn lookup(code: &str) -> Option<&'static str> {
     Some(match code {
@@ -216,7 +231,7 @@ pub fn lookup(code: &str) -> Option<&'static str> {
 
 #[cfg(test)]
 mod tests {
-    use super::lookup;
+    use super::{lookup, KNOWN_CODES};
 
     #[test]
     fn test_lookup_known_code() {
@@ -233,19 +248,7 @@ mod tests {
 
     #[test]
     fn test_all_codes_documented() {
-        let codes = [
-            "LUM0001", "LUM0002", "LUM0003", "LUM0101", "LUM0102", "LUM0200", "LUM0201", "LUM0202",
-            "LUM0203", "LUM0204", "LUM0205", "LUM0206", "LUM0207", "LUM0208", "LUM0301", "LUM0302",
-            "LUM0303", "LUM0304", "LUM0305", "LUM0306", "LUM0307", "LUM0308", "LUM0309", "LUM0311",
-            "LUM0312", "LUM0313", "LUM0314", "LUM0315", "LUM0316", "LUM0320", "LUM0321", "LUM0322",
-            "LUM0402", "LUM0410", "LUM0411", "LUM0420", "LUM0430", "LUM0501", "LUM0502", "LUM0503",
-            "LUM0504", "LUM0510", "LUM0511", "LUM0512", "LUM0513", "LUM0514", "LUM0515", "LUM0520",
-            "LUM0521", "LUM0522", "LUM0530", "LUM0600", "LUM0601", "LUM0602", "LUM0603", "LUM0604",
-            "LUM0605", "LUM0606", "LUM0607", "LUM0608", "LUM0609", "LUM0610", "LUM0611", "LUM0612",
-            "LUM0613", "LUM0614", "LUM0615", "LUM0616", "LUM0617", "LUM0618", "LUM0620", "LUM0700",
-            "LUM0701", "LUM0702", "LUM0703", "LUM0705", "LUM0706", "LUM0707", "LUM0709", "LUM0710",
-            "LUM0711",
-        ];
+        let codes = KNOWN_CODES;
         for code in codes {
             assert!(lookup(code).is_some(), "missing explanation for {code}");
         }

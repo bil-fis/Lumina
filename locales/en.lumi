@@ -1,0 +1,42 @@
+[metadata]
+language = "en"
+name = "English"
+english_name = "English"
+
+[messages.LUM0304]
+message = "type mismatch"
+label = "expected {expected}, found {got}"
+note = "in function {context}, {type_a} cannot be converted to {type_b}"
+hint = "use `as` or explicit cast `(T)x`"
+
+[messages.LUM0305]
+message = "unused variable"
+label = "variable `{name}` is never used"
+
+[messages.LUM0000]
+hint = "run `lumina --explain {code}` for details"
+
+[help]
+title = "Lumina compiler"
+usage = "USAGE:"
+subcommands_title = "SUBCOMMANDS:"
+options_title = "OPTIONS:"
+examples = "EXAMPLES:"
+
+[help.subcommands]
+check = "Type-check source files without generating output"
+run = "Compile and run a Lumina source file"
+build = "Compile to a native executable"
+explain = "Show details for an error code"
+
+[help.options]
+dump_ast = "Print parsed AST to stdout"
+explain = "Show details for an error code"
+help = "Print this help"
+version = "Print version"
+
+[hover."System.Console.WriteLine"]
+summary = "Writes a line to standard output."
+
+[hover."System.Console.WriteLine".params]
+msg = "the string to write"

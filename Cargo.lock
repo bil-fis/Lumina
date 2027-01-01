@@ -497,6 +497,7 @@ dependencies = [
  "lumina-ast",
  "lumina-codegen",
  "lumina-diag",
+ "lumina-i18nc",
  "lumina-lexer",
  "lumina-lir",
  "lumina-lowering",
@@ -529,6 +530,14 @@ name = "lumina-diag"
 version = "0.2.1"
 dependencies = [
  "windows-sys",
+]
+
+[[package]]
+name = "lumina-i18nc"
+version = "0.1.0"
+dependencies = [
+ "lumina-diag",
+ "toml 0.8.23",
 ]
 
 [[package]]
