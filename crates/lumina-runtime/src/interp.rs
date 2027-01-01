@@ -27,6 +27,9 @@ pub struct Interpreter {
     pub(crate) program: Option<Arc<Program>>,
     /// Verified chunk metadata for the loaded program.
     pub(crate) verified: Option<Arc<Vec<VerifiedChunk>>>,
+    /// Call counters per flat method index, feeding future tier-up decisions
+    /// (JIT-2). `Program::method_handles` mirrors these counts when serialized.
+    call_counters: Vec<u64>,
     /// Join handles for threads started by `Thread.Start`, keyed by thread id.
     thread_handles: HashMap<u64, JoinHandle<()>>,
     /// Extra GC roots live during a host function call (operand stack, locals,
@@ -77,6 +80,7 @@ impl Interpreter {
             program_args: Vec::new(),
             program: None,
             verified: None,
+            call_counters: Vec::new(),
             thread_handles: HashMap::new(),
             active_roots: Vec::new(),
             call_stack: Vec::new(),
@@ -512,9 +516,44 @@ impl Interpreter {
         if self.statics.len() < program.fields.len() {
             self.statics.resize(program.fields.len(), None);
         }
+        if self.call_counters.len() < program.methods.len() {
+            self.call_counters.resize(program.methods.len(), 0);
+        }
         self.program = Some(Arc::new(program.clone()));
         self.verified = Some(Arc::new(verified.to_vec()));
         Ok(())
+    }
+
+    /// Records one invocation of the method at `method_idx` (JIT-2).
+    ///
+    /// Counts live in the engine rather than `Program::method_handles` because
+    /// `Program` is shared immutably across threads through `Arc`.
+    fn record_call(&mut self, method_idx: u32) {
+        let index = method_idx as usize;
+        if index >= self.call_counters.len() {
+            self.call_counters.resize(index + 1, 0);
+        }
+        self.call_counters[index] += 1;
+        if self.call_counters[index] == TIER_UP_THRESHOLD {
+            self.tier_up(method_idx);
+        }
+    }
+
+    /// Returns the recorded invocation count of the method at `method_idx`.
+    pub fn call_count(&self, method_idx: u32) -> u64 {
+        self.call_counters
+            .get(method_idx as usize)
+            .copied()
+            .unwrap_or(0)
+    }
+
+    /// Promotes the method at `method_idx` to a faster tier.
+    ///
+    /// Reserved for the JIT backend: tier-up will compile the backing chunk,
+    /// store the entry point in `Program::method_handles[method_idx]` and set
+    /// `tier`. The interpreter keeps executing chunks until then.
+    pub fn tier_up(&mut self, _method_idx: u32) {
+        // v0.1 intentionally empty; see docs/jit-abi.md for the planned flow.
     }
 
     /// Runs a chunk, maintaining the method-level call stack for exception traces.
@@ -698,6 +737,7 @@ impl Interpreter {
                     self.statics[field_idx as usize] = Some(value);
                 }
                 Op::Call(method_idx) => {
+                    self.record_call(method_idx);
                     let method = program
                         .methods
                         .get(method_idx as usize)
@@ -769,6 +809,7 @@ impl Interpreter {
                     if actual_idx == u32::MAX {
                         return Err(RuntimeError::CallVirtualUnimplemented(pc));
                     }
+                    self.record_call(actual_idx);
                     let actual = program
                         .methods
                         .get(actual_idx as usize)
@@ -1712,3 +1753,6 @@ fn call_clr_op(
     }
     Ok(())
 }
+
+/// Invocation count at which `tier_up` is consulted (reserved for the JIT).
+const TIER_UP_THRESHOLD: u64 = 10_000;

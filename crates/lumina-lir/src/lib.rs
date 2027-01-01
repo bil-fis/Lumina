@@ -27,6 +27,8 @@ pub struct Program {
     pub fields: Vec<LirField>,
     /// Flattened method metadata.
     pub methods: Vec<LirMethod>,
+    /// Per-method execution state (tier, JIT pointer, call count), index-aligned with `methods`.
+    pub method_handles: Vec<MethodHandle>,
     /// Metadata for host functions, indexed by `Op::CallHost`.
     pub host_functions: Vec<HostFnMeta>,
     /// Metadata for dynamically loaded `extern fn` declarations, indexed by `Op::CallExtern`.
@@ -166,6 +168,34 @@ pub struct LirMethod {
     pub return_ty: Option<ValueType>,
     /// Index into `Program.host_functions` when this method is host-implemented.
     pub host_fn_idx: Option<u32>,
+}
+
+/// Execution state for one method (tiered compilation, JIT-2).
+///
+/// Index-aligned with `Program::methods`. `jit_fn_ptr` is stored as `usize`
+/// (0 = none) so `Program` stays `Send + Sync` while being shared across
+/// threads through `Arc<Program>`.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct MethodHandle {
+    /// Index of the interpreted chunk backing this method.
+    pub chunk_idx: u32,
+    /// JIT entry point as a raw address; `0` until tier-up compiles it.
+    pub jit_fn_ptr: usize,
+    /// Execution tier: 0 = interpreter, 1 = baseline JIT, 2 = optimizing JIT.
+    pub tier: u8,
+    /// Invocation counter feeding future tier-up decisions.
+    pub call_count: u64,
+}
+
+impl MethodHandle {
+    /// Returns the JIT entry point, if one has been compiled.
+    pub fn jit_fn(&self) -> Option<*const u8> {
+        if self.jit_fn_ptr == 0 {
+            None
+        } else {
+            Some(self.jit_fn_ptr as *const u8)
+        }
+    }
 }
 
 /// One executable chunk of LIR instructions.

@@ -3,8 +3,8 @@ use std::collections::{HashMap, HashSet};
 use lumina_ast::{MethodName, OperatorKind};
 use lumina_diag::{Diagnostic, FileId, Span};
 use lumina_lir::{
-    BuiltinKind, HostFnMeta, LirExternFn, LirField, LirMethod, LirTypeInfo, LirTypeKind, Program,
-    ValueType,
+    BuiltinKind, HostFnMeta, LirExternFn, LirField, LirMethod, LirTypeInfo, LirTypeKind,
+    MethodHandle, Program, ValueType,
 };
 use lumina_sema::{SemTy, StdlibInfo, SymbolTable, TypeId};
 
@@ -116,6 +116,7 @@ pub fn build_program_metadata(
         host_functions,
         extern_functions,
         clr_methods: Vec::new(),
+        method_handles: Vec::new(),
         type_init_chunks: Vec::new(),
     };
 
@@ -229,6 +230,12 @@ pub fn build_program_metadata(
             return_ty,
             host_fn_idx: method.host_fn_idx,
         });
+        program.method_handles.push(MethodHandle {
+            chunk_idx: u32::MAX,
+            jit_fn_ptr: 0,
+            tier: 0,
+            call_count: 0,
+        });
     }
 
     let order = topological_types(&program.types);
@@ -333,6 +340,12 @@ fn build_instantiation_methods(
                     param_tys,
                     return_ty,
                     host_fn_idx,
+                });
+                program.method_handles.push(MethodHandle {
+                    chunk_idx: u32::MAX,
+                    jit_fn_ptr: 0,
+                    tier: 0,
+                    call_count: 0,
                 });
 
                 if let (Some(slot), Some(vtable)) = (

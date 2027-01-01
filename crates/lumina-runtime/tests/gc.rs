@@ -61,6 +61,7 @@ fn alloc_program(allocations: usize) -> Program {
         host_functions: Vec::new(),
         extern_functions: Vec::new(),
         clr_methods: Vec::new(),
+        method_handles: Vec::new(),
         type_init_chunks: Vec::new(),
     }
 }
