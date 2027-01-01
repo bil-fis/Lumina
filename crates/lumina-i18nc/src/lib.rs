@@ -276,6 +276,50 @@ pub fn extract_template(output: &Path) -> Result<usize, String> {
         fs::create_dir_all(parent)
             .map_err(|error| format!("cannot create {}: {error}", parent.display()))?;
     }
+    // Extract stdlib `/// *docs` documentation via `lumina-sema::extract_docs`.
+    for (name, source) in lumina_stdlib::embedded::STDLIB_FILES {
+        let mut sm = lumina_diag::SourceMap::new();
+        let fid = sm.add(*name, *source);
+        let pre = lumina_lexer::Preprocessor::run(source, &[])
+            .map_err(|error| format!("preprocess {name}: {error:?}"))?;
+        let (tokens, _) = lumina_lexer::Lexer::new(&pre.text, fid).tokenize();
+        let (ast, _) = lumina_parser::parse_source_file(tokens, fid, &sm);
+        let table = lumina_sema::SymbolTable::default();
+        let file_doc = lumina_sema::extract_docs(&ast, &table);
+        for ty_doc in &file_doc.types {
+            if let Some(doc) = &ty_doc.doc {
+                if !doc.summary.is_empty() {
+                    out.push_str(&format!(
+                        "[hover.\"{}\"]\nsummary = \"{}\"\n\n",
+                        ty_doc.full_name,
+                        esc(&doc.summary)
+                    ));
+                }
+            }
+            for member in &ty_doc.members {
+                if let Some(doc) = &member.doc {
+                    if !doc.summary.is_empty() {
+                        out.push_str(&format!(
+                            "[hover.\"{}.{}\"]\nsummary = \"{}\"\n\n",
+                            ty_doc.full_name,
+                            member.name,
+                            esc(&doc.summary)
+                        ));
+                    }
+                    if !doc.params.is_empty() {
+                        out.push_str(&format!(
+                            "[hover.\"{}.{}\".params]\n",
+                            ty_doc.full_name, member.name
+                        ));
+                        for (param, text) in &doc.params {
+                            out.push_str(&format!("{param} = \"{}\"\n", esc(text)));
+                        }
+                        out.push('\n');
+                    }
+                }
+            }
+        }
+    }
     fs::write(output, &out)
         .map_err(|error| format!("cannot write {}: {error}", output.display()))?;
     Ok(out.len())
@@ -409,4 +453,10 @@ fn read_pool_str(blob: &[u8], pool_start: usize, off: usize, len: usize) -> Resu
     std::str::from_utf8(bytes)
         .map(ToOwned::to_owned)
         .map_err(|_| "invalid UTF-8 in string pool".into())
+}
+
+fn esc(text: &str) -> String {
+    text.replace('\\', "\\\\")
+        .replace('"', "\\\"")
+        .replace('\n', " ")
 }

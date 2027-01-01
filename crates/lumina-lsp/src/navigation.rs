@@ -325,6 +325,16 @@ pub(crate) fn hover_at(
     sm: &SourceMap,
     offset: u32,
 ) -> Option<Hover> {
+    hover_at_with_lang(ast, analysis, sm, offset, lumina_diag::i18n::current_lang())
+}
+
+pub(crate) fn hover_at_with_lang(
+    ast: &SourceFile,
+    analysis: &AnalysisResult,
+    sm: &SourceMap,
+    offset: u32,
+    lang: &str,
+) -> Option<Hover> {
     let table = &analysis.table;
     let docs = extract_docs(ast, table);
 
@@ -347,9 +357,11 @@ pub(crate) fn hover_at(
     }
 
     if let Some((method, span)) = method_at(analysis, sm, offset) {
-        let doc = member_doc(&docs, method.span)
+        let source_doc = member_doc(&docs, method.span)
             .cloned()
             .or_else(|| method.doc.as_ref().map(parse_doc_comment));
+        let localized = localized_hover_doc(table, method, lang);
+        let doc = localized.or(source_doc);
         return Some(make_hover(
             method_signature(method, table),
             doc.as_ref(),
@@ -874,4 +886,37 @@ fn contains(span: Span, offset: u32) -> bool {
 
 fn span_len(span: Span) -> u32 {
     span.end.saturating_sub(span.start)
+}
+
+/// Returns a localized hover document for a method when the i18n catalog has
+/// one (`hover.<full_type_name>.<method_name>.summary` and optional
+/// `.params.<name>` entries); otherwise returns `None` so source `/// *docs`
+/// remain the fallback.
+fn localized_hover_doc(table: &SymbolTable, method: &MethodInfo, lang: &str) -> Option<DocParsed> {
+    let type_name = table
+        .types
+        .get(method.declaring_ty.0 as usize)
+        .map(|info| info.full_name.as_str())?;
+    let MethodName::Named(ident) = &method.name else {
+        return None;
+    };
+    let prefix = format!("hover.{type_name}.{}", ident.name);
+    let summary = lumina_diag::i18n::lookup(&format!("{prefix}.summary"), lang)?;
+    let mut params = Vec::new();
+    for (param, _) in &method.params {
+        if let Some(text) =
+            lumina_diag::i18n::lookup(&format!("{prefix}.params.{}", param.name), lang)
+        {
+            params.push((param.name.clone(), text.to_owned()));
+        }
+    }
+    Some(DocParsed {
+        summary: summary.to_owned(),
+        params,
+        returns: None,
+        throws: Vec::new(),
+        examples: Vec::new(),
+        deprecated: None,
+        span: method.span,
+    })
 }

@@ -13,4 +13,8 @@ path = "src/main.rs"
 
 [dependencies]
 lumina-diag = { path = "../lumina-diag" }
+lumina-lexer = { path = "../lumina-lexer" }
+lumina-parser = { path = "../lumina-parser" }
+lumina-sema = { path = "../lumina-sema" }
+lumina-stdlib = { path = "../lumina-stdlib" }
 toml = "0.8"

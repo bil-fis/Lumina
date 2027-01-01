@@ -537,6 +537,10 @@ name = "lumina-i18nc"
 version = "0.1.0"
 dependencies = [
  "lumina-diag",
+ "lumina-lexer",
+ "lumina-parser",
+ "lumina-sema",
+ "lumina-stdlib",
  "toml 0.8.23",
 ]
 

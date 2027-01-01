@@ -26,6 +26,10 @@ fn main() {
             lumina_i18nc::extract_template(Path::new(output))
                 .map(|bytes| format!("wrote {output} ({bytes} bytes)"))
         }
+        [command, flag, output] if command == "extract" && flag == "--output" => {
+            lumina_i18nc::extract_template(Path::new(output))
+                .map(|bytes| format!("wrote {output} ({bytes} bytes)"))
+        }
         [command, blob] if command == "dump" => lumina_i18nc::dump_blob(Path::new(blob)),
         _ => Err("usage: lumina-i18nc <build|check|extract|dump|stats> ...".into()),
     };

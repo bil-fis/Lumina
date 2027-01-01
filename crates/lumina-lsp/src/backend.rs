@@ -1060,3 +1060,79 @@ class P { static fn Main() -> int { var Rect r = new Rect(); return r.Area(); } 
         }
     }
 }
+
+#[cfg(test)]
+mod hover_i18n_tests {
+    use super::analyze_document;
+    use tower_lsp::lsp_types::HoverContents;
+
+    fn hover_text(hover: tower_lsp::lsp_types::Hover) -> String {
+        match hover.contents {
+            HoverContents::Markup(content) => content.value,
+            _ => String::new(),
+        }
+    }
+
+    #[test]
+    fn test_hover_stdlib_zh_cn() {
+        let source = "class P { static fn Main() -> int { Console.WriteLine(\"hi\"); return 0; } }";
+        let analyzed = analyze_document("test.lu", source);
+        let ast = analyzed.cache.ast.as_ref().unwrap();
+        let analysis = analyzed.cache.analysis.as_ref().unwrap();
+        let offset = source.find("WriteLine").unwrap() as u32 + 2;
+        let hover = crate::navigation::hover_at_with_lang(
+            ast,
+            analysis,
+            &analyzed.cache.sm,
+            offset,
+            "zh-CN",
+        )
+        .unwrap();
+        let text = hover_text(hover);
+        assert!(text.contains("向标准输出写入一行文本。"), "{text}");
+        assert!(text.contains("要写入的字符串"), "{text}");
+    }
+
+    #[test]
+    fn test_hover_stdlib_en() {
+        let source = "class P { static fn Main() -> int { Console.WriteLine(\"hi\"); return 0; } }";
+        let analyzed = analyze_document("test.lu", source);
+        let ast = analyzed.cache.ast.as_ref().unwrap();
+        let analysis = analyzed.cache.analysis.as_ref().unwrap();
+        let offset = source.find("WriteLine").unwrap() as u32 + 2;
+        let hover =
+            crate::navigation::hover_at_with_lang(ast, analysis, &analyzed.cache.sm, offset, "en")
+                .unwrap();
+        let text = hover_text(hover);
+        assert!(
+            text.contains("Writes a string followed by a newline."),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn test_hover_fallback_source_doc() {
+        let source = r#"namespace Demo;
+/// *docs
+/// 矩形
+/// docs*
+public class Rect {
+    public fn Area() -> float { return 1.0; }
+}
+public class Program {
+    public static fn Main() -> int {
+        var Rect r = new Rect();
+        return 0;
+    }
+}"#;
+        let analyzed = analyze_document("test.lu", source);
+        let ast = analyzed.cache.ast.as_ref().unwrap();
+        let analysis = analyzed.cache.analysis.as_ref().unwrap();
+        let offset = source.find("var Rect").unwrap() as u32 + 5;
+        let hover =
+            crate::navigation::hover_at_with_lang(ast, analysis, &analyzed.cache.sm, offset, "ja")
+                .unwrap();
+        let text = hover_text(hover);
+        assert!(text.contains("矩形"), "{text}");
+    }
+}
