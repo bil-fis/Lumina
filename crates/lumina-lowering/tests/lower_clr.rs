@@ -81,10 +81,10 @@ fn test_lower_dotnet_colon_call() {
 
 #[test]
 fn test_lower_dotnet_non_void_return() {
-    // `Math.Sqrt` is outside the v0.1 CLR return allow-list, so using its
-    // (unknown) result as a value reports `LUM0711`.
+    // `System.String.Concat` is outside the v0.1 CLR return allow-list, so
+    // using its (unknown) result as a value reports `LUM0711`.
     let (_, diags) = compile(
-        "public class Program { public static fn Main() -> int { var string s = DotNet.System.Math.Sqrt(4.0); return 0; } }",
+        "public class Program { public static fn Main() -> int { var string s = DotNet.System.String.Concat(\"a\", \"b\"); return 0; } }",
     );
     assert!(
         diags

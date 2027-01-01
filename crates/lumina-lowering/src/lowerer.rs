@@ -1855,11 +1855,11 @@ impl<'a> MethodLowerer<'a> {
 
     /// Returns the supported CLR return type of a `DotNet.` call, if any (CLR-7).
     ///
-    /// v0.1 only supports `string` returns (marshalled through the bridge).
+    /// v0.1 supports `string` (bridge pointer) and `double` (JSON reflection).
     fn clr_return_ty_of(&self, call: &CallExpr) -> Option<ValueType> {
         self.expr_type(call.span)
             .and_then(|sem| sem_ty_to_value_type(&sem, call.span).ok())
-            .filter(|ty| matches!(ty, ValueType::String))
+            .filter(|ty| matches!(ty, ValueType::String | ValueType::Double))
     }
 
     fn lower_call(&mut self, value: &CallExpr) {

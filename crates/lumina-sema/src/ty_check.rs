@@ -1975,6 +1975,7 @@ fn clr_call_return_ty(segments: &[Ident]) -> SemTy {
         .collect();
     match names.as_slice() {
         ["System", "Console", "ReadLine"] => SemTy::String,
+        ["System", "Math", "Sqrt"] => SemTy::Double,
         _ => SemTy::Error,
     }
 }

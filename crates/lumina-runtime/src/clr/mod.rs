@@ -3,6 +3,8 @@
 //! `hostfxr` is loaded on demand when a program contains `Op::CallClr`. Each
 //! interpreter owns its CLR host handle; there is no shared global state.
 
+pub mod json;
+
 use std::ffi::c_void;
 use std::path::{Path, PathBuf};
 use std::ptr;
@@ -168,49 +170,44 @@ impl ClrRuntime {
 
     /// Invokes a CLR method with the given arguments.
     ///
-    /// Void returns and `string` returns (via the bridge, CLR-7) are supported;
-    /// parameters may be primitives or strings.
+    /// All calls route through the bridge (CLR-6/7/8): `Console.WriteLine`
+    /// uses typed overloads, `Console.ReadLine` returns a string pointer, and
+    /// every other method goes through the generic reflection `Invoke` entry.
     pub fn call_clr_method(
         &self,
         type_name: &str,
         method_name: &str,
         args: &[Value],
         param_tys: &[ValueType],
-        return_ty: Option<&ValueType>,
+        _return_ty: Option<&ValueType>,
     ) -> Result<Value, RuntimeError> {
-        if let Some(ty) = return_ty {
-            if !matches!(ty, ValueType::String) {
-                return Err(RuntimeError::ClrUnsupportedType(ty.clone()));
-            }
-        }
+        let orig_type_name = type_name.to_owned();
+        let orig_method_name = method_name.to_owned();
         // `System.Console.WriteLine` is not `[UnmanagedCallersOnly]`, so hostfxr
         // cannot hand out a direct function pointer (it returns 0x80004003).
-        // Route supported calls through the typed `UnmanagedCallersOnly` bridge
-        // (CLR-6): one bridge method per parameter type combination.
-        let use_bridge = type_name == "System.Console"
-            && (bridge_write_line_method(param_tys.first()).is_some() || method_name == "ReadLine");
-        let bridge_method_name = if method_name == "ReadLine" {
+        // Route every call through the `UnmanagedCallersOnly` bridge instead.
+        let bridge_method_name = if type_name == "System.Console" && method_name == "ReadLine" {
             Some("ReadLine")
-        } else {
+        } else if type_name == "System.Console" {
             bridge_write_line_method(param_tys.first())
+        } else {
+            Some("Invoke")
         };
-        let (assembly_path, resolved_type, resolved_method) = if use_bridge {
+        let (assembly_path, resolved_type, resolved_method) = if let Some(name) = bridge_method_name
+        {
             let path = bridge_assembly_path()?;
-            if !path.exists() {
-                return Err(RuntimeError::ClrMethodNotFound {
-                    type_name: type_name.to_owned(),
-                    method_name: method_name.to_owned(),
-                    message: format!("bridge assembly not found: {}", path.display()),
-                });
-            }
             (
                 Some(path.to_string_lossy().into_owned()),
                 BRIDGE_TYPE_NAME.to_owned(),
-                bridge_method_name.unwrap_or_default().to_owned(),
+                name.to_owned(),
             )
         } else {
-            (None, type_name.to_owned(), method_name.to_owned())
+            return Err(RuntimeError::ClrUnsupportedType(
+                param_tys.first().cloned().unwrap_or(ValueType::Object),
+            ));
         };
+        let is_invoke = resolved_method == "Invoke";
+        let returns_pointer = is_invoke || resolved_method == "ReadLine";
         let assembly_path = assembly_path.as_deref().map(to_utf16);
         let type_name = to_utf16(&resolved_type);
         let method_name = to_utf16(&resolved_method);
@@ -222,12 +219,8 @@ impl ClrRuntime {
                     .map_or(ptr::null_mut(), |path| path.as_ptr()),
                 type_name.as_ptr(),
                 method_name.as_ptr(),
-                if use_bridge {
-                    // `UNMANAGEDCALLERSONLY_METHOD` is `(const char_t*)-1`.
-                    usize::MAX as *const u16
-                } else {
-                    ptr::null()
-                },
+                // `UNMANAGEDCALLERSONLY_METHOD` is `(const char_t*)-1`.
+                usize::MAX as *const u16,
                 ptr::null_mut(),
                 &mut fn_ptr,
             )
@@ -301,7 +294,38 @@ impl ClrRuntime {
         let bridge_length = wide_storage
             .first()
             .map_or(0, |wide| wide.len().saturating_sub(1) as i32);
-        let (c_param_tys, call_args) = if use_bridge {
+        let invoke_type = if is_invoke {
+            to_utf16(&orig_type_name)
+        } else {
+            Vec::new()
+        };
+        let invoke_method = if is_invoke {
+            to_utf16(&orig_method_name)
+        } else {
+            Vec::new()
+        };
+        let invoke_args_json = if is_invoke {
+            to_utf16(&json::write_args_json(args, param_tys)?)
+        } else {
+            Vec::new()
+        };
+        let invoke_ptrs = [
+            invoke_type.as_ptr(),
+            invoke_method.as_ptr(),
+            invoke_args_json.as_ptr(),
+        ];
+        let (c_param_tys, call_args) = if is_invoke {
+            // Generic reflection bridge (CLR-8): type name, method name and a
+            // JSON argument array; all UTF-16 pointers.
+            (
+                vec![Type::pointer(); 3],
+                vec![
+                    ffi_arg(&invoke_ptrs[0]),
+                    ffi_arg(&invoke_ptrs[1]),
+                    ffi_arg(&invoke_ptrs[2]),
+                ],
+            )
+        } else if resolved_method == "WriteLine" {
             // The bridge entry point is selected by parameter type (CLR-6);
             // the string overload takes a UTF-16 pointer plus code-unit length.
             let call_args: Vec<Arg> = match param_tys.first() {
@@ -343,20 +367,23 @@ impl ClrRuntime {
             }
             (c_param_tys, call_args)
         };
-        let returns_string = matches!(return_ty, Some(ValueType::String));
         let cif = Cif::new(
             c_param_tys,
-            if returns_string {
+            if returns_pointer {
                 Type::pointer()
             } else {
                 Type::void()
             },
         );
-        if returns_string {
+        if returns_pointer {
             let result: *mut u16 = unsafe { cif.call(CodePtr(fn_ptr), &call_args) };
             let text = unsafe { read_utf16_string(result) };
             self.free_bridge_pointer(result)?;
-            Ok(Value::String(text.into()))
+            if is_invoke {
+                json::parse_result_json(&text)
+            } else {
+                Ok(Value::String(text.into()))
+            }
         } else {
             unsafe {
                 cif.call::<()>(CodePtr(fn_ptr), &call_args);
