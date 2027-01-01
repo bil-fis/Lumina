@@ -187,10 +187,12 @@ pub fn build_locales(dir: &Path) -> Result<Vec<u8>, String> {
     let mut lang_records: Vec<(u32, u32, u32, u32, u32, u32, u32)> = Vec::new();
     let mut msg_tables: Vec<Vec<(u32, u32, u32, u32)>> = Vec::new();
     for (index, locale) in locales.iter().enumerate() {
+        // `name` holds the language tag used for runtime lookup (`zh-CN`, `en`),
+        // while `english_name` holds the human-readable native name.
         let name_off = pool.len() as u32;
-        pool.extend_from_slice(locale.name.as_bytes());
+        pool.extend_from_slice(locale.language.as_bytes());
         let english_off = pool.len() as u32;
-        pool.extend_from_slice(locale.english_name.as_bytes());
+        pool.extend_from_slice(locale.name.as_bytes());
         let mut table = Vec::new();
         for (key, value) in &locale.messages {
             let key_off = pool.len() as u32;
@@ -204,9 +206,9 @@ pub fn build_locales(dir: &Path) -> Result<Vec<u8>, String> {
         lang_records.push((
             index as u32,
             name_off,
-            locale.name.len() as u32,
+            locale.language.len() as u32,
             english_off,
-            locale.english_name.len() as u32,
+            locale.name.len() as u32,
             msg_count,
             msg_table_off,
         ));

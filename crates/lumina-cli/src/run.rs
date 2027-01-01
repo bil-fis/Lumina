@@ -126,7 +126,10 @@ pub fn run_file(file: &Path, tier: Tier, program_args: &[String]) -> i32 {
         Ok(Value::Int(code)) => code,
         Ok(_) => 0,
         Err(RuntimeError::Exception { value, trace }) => {
-            eprintln!("error: uncaught exception: {}", format_exception_value(&value));
+            eprintln!(
+                "error: uncaught exception: {}",
+                format_exception_value(&value)
+            );
             for frame in trace.iter().rev() {
                 eprintln!("  at {}", frame.method_name);
             }

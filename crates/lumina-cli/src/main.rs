@@ -25,6 +25,7 @@ fn main() {
             std::process::exit(2);
         }
     };
+    lumina_diag::i18n::set_lang(cli.lang.clone());
 
     let exit_code = match cli.command {
         Command::Help => {

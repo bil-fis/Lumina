@@ -22,6 +22,8 @@ pub struct Cli {
     pub output: Option<PathBuf>,
     /// Whether to build one self-contained executable.
     pub single_file: bool,
+    /// Explicit language override (`--lang=zh-CN`).
+    pub lang: Option<String>,
 }
 
 /// Execution tier for the `run` subcommand.
@@ -57,7 +59,19 @@ pub enum Command {
 
 /// Parses command-line arguments.
 pub fn parse_args(args: impl Iterator<Item = String>) -> Result<Cli, String> {
-    let mut args = args.peekable();
+    let mut raw: Vec<String> = Vec::new();
+    let mut lang: Option<String> = None;
+    let mut iter = args;
+    while let Some(argument) = iter.next() {
+        if let Some(value) = argument.strip_prefix("--lang=") {
+            lang = Some(value.to_owned());
+        } else if argument == "--lang" {
+            lang = Some(iter.next().ok_or("--lang requires a value")?);
+        } else {
+            raw.push(argument);
+        }
+    }
+    let mut args = raw.into_iter().peekable();
     let Some(first) = args.next() else {
         return Ok(Cli {
             command: Command::Help,
@@ -69,6 +83,7 @@ pub fn parse_args(args: impl Iterator<Item = String>) -> Result<Cli, String> {
             program_args: Vec::new(),
             output: None,
             single_file: false,
+            lang: lang.clone(),
         });
     };
 
@@ -87,6 +102,7 @@ pub fn parse_args(args: impl Iterator<Item = String>) -> Result<Cli, String> {
                 program_args: Vec::new(),
                 output: None,
                 single_file: false,
+                lang: lang.clone(),
             })
         }
         "help" | "--help" | "-h" => Ok(Cli {
@@ -99,6 +115,7 @@ pub fn parse_args(args: impl Iterator<Item = String>) -> Result<Cli, String> {
             program_args: Vec::new(),
             output: None,
             single_file: false,
+            lang: lang.clone(),
         }),
         "--version" | "-V" => Ok(Cli {
             command: Command::Version,
@@ -110,6 +127,7 @@ pub fn parse_args(args: impl Iterator<Item = String>) -> Result<Cli, String> {
             program_args: Vec::new(),
             output: None,
             single_file: false,
+            lang: lang.clone(),
         }),
         "check" => {
             let mut files = Vec::new();
@@ -140,6 +158,7 @@ pub fn parse_args(args: impl Iterator<Item = String>) -> Result<Cli, String> {
                 program_args: Vec::new(),
                 output: None,
                 single_file: false,
+                lang: lang.clone(),
             })
         }
         "run" => {
@@ -182,6 +201,7 @@ pub fn parse_args(args: impl Iterator<Item = String>) -> Result<Cli, String> {
                 program_args,
                 output: None,
                 single_file: false,
+                lang: lang.clone(),
             })
         }
         "build" => {
@@ -211,6 +231,7 @@ pub fn parse_args(args: impl Iterator<Item = String>) -> Result<Cli, String> {
                 program_args: Vec::new(),
                 output,
                 single_file,
+                lang,
             })
         }
         other if other.starts_with('-') => Err(format!("unknown flag '{other}'")),
@@ -220,35 +241,33 @@ pub fn parse_args(args: impl Iterator<Item = String>) -> Result<Cli, String> {
     }
 }
 
-/// Returns the help text printed by `lumina --help`.
+/// Returns the help text printed by `lumina --help`, in the active language.
 pub fn help_text() -> String {
+    let lang = lumina_diag::i18n::current_lang();
+    let tr = |key: &str, fallback: &str| {
+        lumina_diag::i18n::lookup(key, lang)
+            .unwrap_or(fallback)
+            .to_owned()
+    };
     format!(
-        concat!(
-            "Lumina compiler v{}\n",
-            "\n",
-            "USAGE:\n",
-            "    lumina <SUBCOMMAND> [OPTIONS] [FILES...]\n",
-            "\n",
-            "SUBCOMMANDS:\n",
-            "    check     Type-check source files without generating output\n",
-            "    run       Compile and run a source file [args...]\n",
-            "    build     Build a native executable from a source file\n",
-            "    explain   Show details for a diagnostic code (e.g. `lumina --explain LUM0304`)\n",
-            "\n",
-            "OPTIONS:\n",
-            "    --tier TIER   Execution tier for run: interp|jit|auto (default auto)\n",
-            "    --dump-ast    Print parsed AST to stdout\n",
-            "    --dump-doc    Print extracted documentation to stdout\n",
-            "    --deny-warnings Treat warnings as errors\n",
-            "    -h, --help    Print this help\n",
-            "    -V, --version Print version\n",
-            "\n",
-            "EXAMPLES:\n",
-            "    lumina check example.lu\n",
-            "    lumina run hello.lu\n",
-            "    lumina check src/*.lu --dump-ast\n",
-        ),
-        env!("CARGO_PKG_VERSION")
+        "{title} v{version}\n\n\
+         {usage}\n    lumina <SUBCOMMAND> [OPTIONS] [FILES...]\n\n\
+         {subcommands_title}\n    check     {check}\n    run       {run}\n    build     {build}\n    explain   {explain} (e.g. `lumina --explain LUM0304`)\n\n\
+         {options_title}\n    --tier TIER   Execution tier for run: interp|jit|auto (default auto)\n    --lang LANG   Language for diagnostics and help (e.g. zh-CN)\n    --dump-ast    {dump_ast}\n    --dump-doc    Print extracted documentation to stdout\n    --deny-warnings Treat warnings as errors\n    -h, --help    {help}\n    -V, --version {version_opt}\n\n\
+         {examples}\n    lumina check example.lu\n    lumina run hello.lu\n    lumina check src/*.lu --dump-ast\n",
+        title = tr("help.title", "Lumina compiler"),
+        version = env!("CARGO_PKG_VERSION"),
+        usage = tr("help.usage", "USAGE:"),
+        subcommands_title = tr("help.subcommands_title", "SUBCOMMANDS:"),
+        check = tr("help.subcommands.check", "Type-check source files without generating output"),
+        run = tr("help.subcommands.run", "Compile and run a source file [args...]"),
+        build = tr("help.subcommands.build", "Build a native executable from a source file"),
+        explain = tr("help.subcommands.explain", "Show details for a diagnostic code"),
+        options_title = tr("help.options_title", "OPTIONS:"),
+        dump_ast = tr("help.options.dump_ast", "Print parsed AST to stdout"),
+        help = tr("help.options.help", "Print this help"),
+        version_opt = tr("help.options.version", "Print version"),
+        examples = tr("help.examples", "EXAMPLES:"),
     )
 }
 
