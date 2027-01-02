@@ -84,6 +84,9 @@ pub(crate) fn completion_at(
     sm: &SourceMap,
     offset: u32,
 ) -> Vec<CompletionItem> {
+    if let Some(items) = crate::dotnet::completions(sm, offset, lumina_diag::i18n::current_lang()) {
+        return items;
+    }
     let table = &analysis.table;
     let docs = extract_docs(ast, table);
     match receiver_before_dot(sm, offset) {
@@ -256,7 +259,9 @@ fn type_members(
 }
 
 fn global_completions(table: &SymbolTable) -> Vec<CompletionItem> {
-    let mut items = Vec::new();
+    let mut items = vec![crate::dotnet::root_completion_item(
+        lumina_diag::i18n::current_lang(),
+    )];
     let mut seen = HashSet::new();
     for keyword in KEYWORDS {
         if seen.insert((*keyword).to_owned()) {
@@ -335,6 +340,9 @@ pub(crate) fn hover_at_with_lang(
     offset: u32,
     lang: &str,
 ) -> Option<Hover> {
+    if let Some(hover) = crate::dotnet::hover(sm, offset, lang) {
+        return Some(hover);
+    }
     let table = &analysis.table;
     let docs = extract_docs(ast, table);
 

@@ -1136,4 +1136,81 @@ public class Program {
         let text = hover_text(hover);
         assert!(text.contains("矩形"), "{text}");
     }
+
+    #[test]
+    fn test_dotnet_hover_namespace_and_method() {
+        let source = "class P { static fn Main() -> int { DotNet.System.Console.WriteLine(\"hi\"); return 0; } }";
+        let analyzed = analyze_document("test.lu", source);
+        let ast = analyzed.cache.ast.as_ref().unwrap();
+        let analysis = analyzed.cache.analysis.as_ref().unwrap();
+
+        let offset = source.find("DotNet").unwrap() as u32 + 2;
+        let hover =
+            crate::navigation::hover_at_with_lang(ast, analysis, &analyzed.cache.sm, offset, "en")
+                .expect("hover on DotNet namespace");
+        assert!(hover_text(hover).contains("namespace DotNet"));
+
+        let offset = source.find("Console").unwrap() as u32 + 2;
+        let hover =
+            crate::navigation::hover_at_with_lang(ast, analysis, &analyzed.cache.sm, offset, "en")
+                .expect("hover on DotNet.System.Console");
+        assert!(hover_text(hover).contains("class System.Console"));
+
+        let offset = source.find("WriteLine").unwrap() as u32 + 3;
+        let hover =
+            crate::navigation::hover_at_with_lang(ast, analysis, &analyzed.cache.sm, offset, "en")
+                .expect("hover on DotNet.System.Console.WriteLine");
+        assert!(hover_text(hover).contains("WriteLine(msg: string) -> void"));
+    }
+
+    #[test]
+    fn test_dotnet_hover_colon_colon_path() {
+        let source = "class P { static fn Main() -> int { DotNet::System.Console.WriteLine(\"hi\"); return 0; } }";
+        let analyzed = analyze_document("test.lu", source);
+        let ast = analyzed.cache.ast.as_ref().unwrap();
+        let analysis = analyzed.cache.analysis.as_ref().unwrap();
+        let offset = source.find("WriteLine").unwrap() as u32 + 2;
+        let hover = crate::navigation::hover_at_with_lang(
+            ast,
+            analysis,
+            &analyzed.cache.sm,
+            offset,
+            "zh-CN",
+        )
+        .expect("hover on ::-qualified DotNet method");
+        assert!(hover_text(hover).contains("WriteLine(msg: string) -> void"));
+    }
+
+    #[test]
+    fn test_dotnet_completions() {
+        let source = "class P { static fn Main() -> int { DotNet.System.Console.WriteLine(\"hi\"); return 0; } }";
+        let analyzed = analyze_document("test.lu", source);
+        let ast = analyzed.cache.ast.as_ref().unwrap();
+        let analysis = analyzed.cache.analysis.as_ref().unwrap();
+
+        let labels_at = |offset: u32| {
+            crate::navigation::completion_at(ast, analysis, &analyzed.cache.sm, offset)
+                .into_iter()
+                .map(|item| item.label)
+                .collect::<Vec<_>>()
+        };
+
+        let global = labels_at(0);
+        assert!(global.contains(&"DotNet".to_owned()), "{global:?}");
+
+        let offset = source.find("DotNet.").unwrap() as u32 + "DotNet.".len() as u32;
+        let labels = labels_at(offset);
+        assert!(labels.contains(&"System".to_owned()), "{labels:?}");
+
+        let offset = source.find("DotNet.System.").unwrap() as u32 + "DotNet.System.".len() as u32;
+        let labels = labels_at(offset);
+        assert!(labels.contains(&"Console".to_owned()), "{labels:?}");
+        assert!(labels.contains(&"Math".to_owned()), "{labels:?}");
+
+        let offset = source.find("DotNet.System.Console.").unwrap() as u32
+            + "DotNet.System.Console.".len() as u32;
+        let labels = labels_at(offset);
+        assert!(labels.contains(&"WriteLine".to_owned()), "{labels:?}");
+        assert!(labels.contains(&"ReadLine".to_owned()), "{labels:?}");
+    }
 }

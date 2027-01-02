@@ -40,7 +40,7 @@
 - 云沙箱复验（单文件版）：`score 0.8`、无恶意检出、无网络/落盘，仅 `console_output` 与 `has_pdb` 低危提示，节数 10（`many_sections` 已消除）
 
 ### 2.4 工具链与文档
-- `lumina`（CLI：check/run/build/explain/help/version）、`lumina-lsp`（hover/补全/跳转）、`lumina-i18nc`（动态 `read_dir` 遍历 `locales/*.lumi`，check/build/stats/dump/extract）、`luminapack`、`luminabase`/`luminabase-static`
+- `lumina`（CLI：check/run/build/explain/help/version）、`lumina-lsp`（hover/补全/跳转；`DotNet` CLR 命名空间由内建知识库提供中英双语 hover 与多级补全，不改 sema 语义）、`lumina-i18nc`（动态 `read_dir` 遍历 `locales/*.lumi`，check/build/stats/dump/extract）、`luminapack`、`luminabase`/`luminabase-static`
 - 文档：`README.md`、`CONTRIBUTING.md`（翻译工作流 + zh-CN 术语表 + 审查清单 + CI 门禁说明）、`CHANGELOG.md`、`docs/设计文档.md`、`docs/jit-abi.md`、`scripts/check-i18n-coverage.sh`
 - i18n 门禁：`scripts/check-i18n-coverage.sh` 验证所有 locale、blob 与四个用户二进制的 `LI18N` 节
 
