@@ -162,7 +162,11 @@ impl Interpreter {
         roots.extend_from_slice(locals);
         roots.extend_from_slice(args);
         roots.extend(self.statics.iter().flatten().cloned());
-        self.heap.collect(&roots);
+        if self.heap.incremental_active() {
+            self.heap.collect_incremental(&roots, 256);
+        } else {
+            self.heap.collect(&roots);
+        }
     }
 
     /// Registers one host function. Call before `execute_program`.
@@ -760,6 +764,8 @@ impl Interpreter {
                         .get_mut(field_idx as usize)
                         .ok_or(RuntimeError::InvalidFieldIdx(field_idx))?;
                     *slot = value;
+                    drop(fields);
+                    self.heap.write_barrier(object);
                 }
                 Op::LoadStaticField(field_idx) => {
                     let field = program

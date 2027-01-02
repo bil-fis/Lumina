@@ -27,7 +27,7 @@
 
 ### 2.2 执行与运行时
 - 解释器执行 LIR（`-` `--tier interp|jit|auto` 当前均解析为解释器）
-- **单代标记-清除 GC**（`Gc<T>` / `GC.Collect`）
+- **两代 GC**（`crates/lumina-runtime/src/gc/mod.rs`）：年轻代复制收集（句柄间接层 + `Box<T>` 所有权转移，存活 2 次 minor 后晋升）、老年代增量标记-清除（`collect_incremental` + 增量更新写屏障 `write_barrier`，解释器在 `StoreField` 与安全点调用）；`Gc<T>` / `GC.Collect` / `GC.CollectionCount` API 保持兼容
 - 多线程（`Thread.Start` / `Join` / `Sleep` / `CurrentId`）与 `lock`
 - FFI（`extern fn` + `libffi`）、.NET CLR 互操作预览（`DotNet.` / `DotNet::`，仅支持 void 返回方法）
 - 35 个 stdlib 类型 / 147 个 MethodDef 的 `Lumina.Runtime` 元数据镜像嵌入 `luminart.dll` 的 `.meta` 节
@@ -51,7 +51,7 @@
 3. **闭包（lambda 捕获外部变量）**：当前仅支持无捕获 lambda
 4. **完整反射（`System.Reflection`）**：设计第 19 章规划，stdlib 中无对应实现
 5. **调试器（DAP / `lumina debug`）**：属 MVP-B 规划，CLI 无 `debug` 子命令
-6. **两代 GC 与多线程写屏障/安全点**：当前为单代 mark-sweep；MVP-E 已移出后期
+6. **多线程并行安全点轮询与栈映射格式优化**：两代 GC 与写屏障已实现；多线程间并行 GC 协调与 LIR 栈映射位图格式尚未落地
 7. **包管理器 / `<PackageReference>`**：版本号包引用报 `LUM0709`，使用 `<ProjectReference>`；长期规划 #15
 8. **CLR 有返回值方法**：仅支持 void 返回（`LUM0711`）
 9. **Linux ELF / `.so`、AOT、反编译器、性能剖析器、IDE 插件**：长期规划 #17–#20
@@ -70,7 +70,7 @@
 2. async/await 状态机与 `Task`
 3. 闭包捕获
 4. 调试器（DAP）与 `lumina debug`
-5. 标准库反射与两代 GC
+5. 标准库反射与多线程安全点轮询
 
 ## 5. 近期提交记录
 
