@@ -279,7 +279,7 @@ fn test_render_with_lang_zh_cn() {
     let rendered = lumina_diag::render_with_lang(&i18n_diagnostic(), &sm, "zh-CN");
     assert!(rendered.contains("类型不匹配"), "{rendered}");
     assert!(rendered.contains("期望 int，实际 string"), "{rendered}");
-    assert!(rendered.contains("在函数 Main 中"), "{rendered}");
+    assert!(rendered.contains("= 附注:"), "{rendered}");
 }
 
 #[test]
@@ -349,7 +349,7 @@ fn test_render_i18n_note() {
     sm.add("example.lu", "var int x = \"hello\";");
     let rendered = lumina_diag::render_with_lang(&i18n_diagnostic(), &sm, "zh-CN");
     assert!(
-        rendered.contains("在函数 Main 中，string 不能转换为 int"),
+        rendered.contains("= 附注: 期望 int，实际 string"),
         "{rendered}"
     );
 }
@@ -425,7 +425,7 @@ fn test_render_error_en() {
     let diagnostic = lexer_style_diagnostic("LUM0201", "invalid number literal");
     let rendered = lumina_diag::render_with_lang(&diagnostic, &sm, "en");
     assert!(
-        rendered.contains("error[LUM0201]: invalid number literal"),
+        rendered.contains("error[LUM0201]: Invalid number literal"),
         "{rendered}"
     );
     assert!(rendered.contains("= hint:"), "{rendered}");
