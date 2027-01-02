@@ -39,6 +39,11 @@ pub fn load_locales(dir: &Path) -> Result<Vec<Locale>, String> {
     entries.iter().map(|path| load_locale(path)).collect()
 }
 
+/// Parses a single `.lumi` file into a [`Locale`].
+pub fn load_locale_file(path: &Path) -> Result<Locale, String> {
+    load_locale(path)
+}
+
 fn load_locale(path: &Path) -> Result<Locale, String> {
     let text = fs::read_to_string(path)
         .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
@@ -129,16 +134,35 @@ pub fn placeholders(text: &str) -> BTreeSet<String> {
     result
 }
 
-/// Checks placeholder syntax, placeholder parity and missing keys across locales.
+/// Result of a locale-directory check.
+#[derive(Debug, Clone)]
+pub struct CheckReport {
+    /// Number of (locale, key) translations verified against the reference.
+    pub translations: usize,
+    /// Non-fatal problems: keys present in a locale but missing from the
+    /// reference locale (`en`).
+    pub warnings: Vec<String>,
+}
+
+/// Checks placeholder syntax, key coverage against `en`, empty `message`
+/// values and placeholder parity across locales.
 ///
-/// `*.explain` entries hold long-form documentation (which may include code
-/// snippets with `{}`), so placeholder validation is skipped for them.
-pub fn check_locales(dir: &Path) -> Result<usize, String> {
+/// The reference locale is `en` (falling back to the first file when absent).
+/// A key missing from a locale is an **error**; a key not present in the
+/// reference is a **warning**. `*.explain` entries hold long-form
+/// documentation (which may include code snippets with `{}`), so placeholder
+/// validation is skipped for them.
+pub fn check_locales_detailed(dir: &Path) -> Result<CheckReport, String> {
     let locales = load_locales(dir)?;
-    let mut all_keys: BTreeSet<String> = BTreeSet::new();
+    let reference = locales
+        .iter()
+        .find(|locale| locale.language == "en")
+        .unwrap_or(&locales[0]);
     for locale in &locales {
         for (key, value) in &locale.messages {
-            all_keys.insert(key.clone());
+            if key.ends_with(".message") && value.trim().is_empty() {
+                return Err(format!("{}: empty `message` for `{key}`", locale.language));
+            }
             if key.ends_with(".explain") {
                 continue;
             }
@@ -166,31 +190,46 @@ pub fn check_locales(dir: &Path) -> Result<usize, String> {
             }
         }
     }
-    let reference = locales
-        .iter()
-        .find(|locale| locale.language == "en")
-        .unwrap_or(&locales[0]);
+    let mut warnings = Vec::new();
+    let mut translations = 0usize;
     for locale in &locales {
-        for key in &all_keys {
+        for key in locale.messages.keys() {
+            if reference.messages.contains_key(key) {
+                translations += 1;
+            } else if locale.language != reference.language {
+                warnings.push(format!(
+                    "{}: extra key `{key}` (not in {})",
+                    locale.language, reference.language
+                ));
+            }
+        }
+        for (key, reference_value) in &reference.messages {
             let Some(value) = locale.messages.get(key) else {
                 return Err(format!("{}: missing key `{key}`", locale.language));
             };
             if key.ends_with(".explain") {
                 continue;
             }
-            if placeholders(value)
-                != placeholders(reference.messages.get(key).map_or("", |s| s.as_str()))
-            {
+            if placeholders(value) != placeholders(reference_value) {
                 return Err(format!(
                     "{}: placeholder mismatch for `{key}`: expected {:?}, found {:?}",
                     locale.language,
-                    placeholders(reference.messages.get(key).map_or("", |s| s.as_str())),
+                    placeholders(reference_value),
                     placeholders(value)
                 ));
             }
         }
     }
-    Ok(locales.len() * all_keys.len())
+    Ok(CheckReport {
+        translations,
+        warnings,
+    })
+}
+
+/// Runs [`check_locales_detailed`] and returns only the translation count,
+/// ignoring warnings; any error still fails.
+pub fn check_locales(dir: &Path) -> Result<usize, String> {
+    check_locales_detailed(dir).map(|report| report.translations)
 }
 
 /// Compiles all `.lumi` files in `dir` into the compact `.i18n` binary blob.
@@ -358,13 +397,15 @@ fn documented_codes() -> Vec<&'static str> {
     codes
 }
 
-/// Returns human-readable statistics for the locale directory.
+/// Returns human-readable statistics for the locale directory: key count,
+/// number of covered `LUMxxxx` codes and the keys missing relative to `en`.
 pub fn locale_stats(dir: &Path) -> Result<String, String> {
     let locales = load_locales(dir)?;
     let en = locales
         .iter()
         .find(|locale| locale.language == "en")
         .unwrap_or(&locales[0]);
+    let lum_prefix = |key: &str| key.starts_with("LUM0");
     let mut lines = Vec::new();
     for locale in &locales {
         let translated = locale
@@ -372,13 +413,43 @@ pub fn locale_stats(dir: &Path) -> Result<String, String> {
             .keys()
             .filter(|key| locale.messages.get(*key) != en.messages.get(*key))
             .count();
-        lines.push(format!(
-            "{} ({}): {} keys, {} translated from en",
+        let mut lum_codes: BTreeSet<&str> = BTreeSet::new();
+        for key in locale.messages.keys().filter(|key| lum_prefix(key)) {
+            if let Some(code) = key.split('.').next() {
+                lum_codes.insert(code);
+            }
+        }
+        let missing: Vec<&String> = en
+            .messages
+            .keys()
+            .filter(|key| !locale.messages.contains_key(*key))
+            .collect();
+        let mut line = format!(
+            "{} ({}): {} keys, {} LUM codes covered, {} translated from en",
             locale.language,
             locale.name,
             locale.messages.len(),
+            lum_codes.len(),
             translated
-        ));
+        );
+        if !missing.is_empty() {
+            let shown: Vec<&String> = missing.iter().take(8).copied().collect();
+            line.push_str(&format!(
+                ", missing {} key(s): {}{}",
+                missing.len(),
+                shown
+                    .iter()
+                    .map(|key| key.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", "),
+                if missing.len() > shown.len() {
+                    ", ..."
+                } else {
+                    ""
+                }
+            ));
+        }
+        lines.push(line);
     }
     Ok(lines.join("\n"))
 }
