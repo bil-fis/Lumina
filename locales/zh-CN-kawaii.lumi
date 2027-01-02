@@ -1,0 +1,474 @@
+[metadata]
+language = "zh-CN-kawaii"
+name = "简体中文（萌化）"
+english_name = "Simplified Chinese (Kawaii)"
+
+[severity]
+error = "笨蛋！"
+warning = "杂鱼～"
+info = "人家告诉你哦~"
+hint = "悄悄提示你喵~"
+
+[label]
+note = "才...才不会告诉你..."
+hint = "人家悄悄提示你哦~"
+suggestion = "要记得这样改喵~"
+
+[cli]
+compile_failed = "寄了！一共 {count} 处笨蛋错误，快修改喵~"
+warnings_emitted = "盯你一眼：{count} 个警告杂鱼～"
+
+[packager]
+read_failed = "笨蛋！人家读不了 '{input}' 喵~：{error}"
+not_pe = "笨蛋！'{input}' 根本不是 PE 镜像喵~"
+build_failed = "寄了！人家不会构建 DLL 呜呜～：{error}"
+write_failed = "笨蛋！写不进 '{output}' 啦：{error}"
+packed = "打包好啦喵~ {input}（{input_bytes} 字节）→ {output}（{output_bytes} 字节）"
+
+[bootstrap]
+only_windows = "luminabase：L3e 只会在 Windows 上跑喵~；Linux ELF 引导器是 L3h"
+no_static_runtime = "luminabase：构建时忘了把静态运行时带上来呜呜～"
+
+[messages.LUM0001]
+message = "混...混蛋...编译器里面一团糟.."
+label = "混...混蛋...编译器里面一团糟.."
+explain = "编译器内部错误喵~（人家慌了）。\n\n这表示编译器自身出现了 bug，而不是你的程序有误。请报告触发此错误的源代码。"
+
+[messages.LUM0002]
+message = "编译器自己迷路了喵~"
+label = "编译器自己迷路了喵~"
+explain = "编译器内部不变量违例喵~。\n\n编译器进入了意外状态；请报告能复现问题的最小示例。"
+
+[messages.LUM0003]
+message = "这个嘛...人家还不会做喵~"
+label = "这个嘛...人家还不会做喵~"
+explain = "当前构建不支持该操作喵~。\n\n该特性已被识别，但尚未实现，对不起~做不到~"
+
+[messages.LUM0101]
+message = "读不到源文件喵~，是不是路径写错了呀？"
+label = "读不到源文件喵~，是不是路径写错了呀？"
+explain = "无法读取源文件喵~。\n\n请检查路径是否存在且可读。\n示例：`lumina check missing.lu`。"
+
+[messages.LUM0102]
+message = "源文件不见了呢~，人家找遍了喵！"
+label = "源文件不见了呢~，人家找遍了喵！"
+explain = "找不到源文件喵~。\n\n请确认路径与当前工作目录是否正确。\n示例：`lumina run ./src/app.lu`。"
+
+[messages.LUM0200]
+message = "这是什么字符呀，人家看不懂喵~"
+label = "这是什么字符呀，人家看不懂喵~"
+explain = "未知字符喵~。\n\n词法分析器无法识别该字节。\n示例：字符串之外出现多余的 `@` 或非 ASCII 标点。"
+
+[messages.LUM0201]
+message = "数字字面量写得乱七八糟喵~"
+label = "数字字面量写得乱七八糟喵~"
+explain = "无效的数字字面量喵~。请检查数字分隔符与后缀（`f`、`d`、`L`）。\n示例：`1__000` 或 `0xGG`。"
+
+[messages.LUM0202]
+message = "这个数字后缀人家看不懂喵~"
+label = "这个数字后缀人家看不懂喵~"
+explain = "无效的数字后缀喵~。\n\n数字字面量带有无法识别的后缀（例如 0xGG）。请检查数字字面量后面的后缀。"
+
+[messages.LUM0203]
+message = "块注释没关上喵~，快补个 `*/` 并对它道歉！"
+label = "块注释没关上喵~，快补个 `*/` 并对它道歉！"
+explain = "未终止的块注释喵~。\n\n请补上与之匹配的 `*/`。"
+
+[messages.LUM0204]
+message = "字符串里的转义序列不对劲喵~"
+label = "字符串里的转义序列不对劲喵~"
+explain = "无效的转义序列喵~。\n\n字符串中使用了无效的转义序列。可使用 `\\n`、`\\t`、`\\u{...}` 等。"
+
+[messages.LUM0205]
+message = "预处理指令写得怪怪的喵~"
+label = "预处理指令写得怪怪的喵~"
+explain = "无效的预处理指令喵~。\n\n请检查 `#if` / `#define` 的语法。"
+
+[messages.LUM0206]
+message = "`#if` 没等到它的 `#endif` 呢呜呜~"
+label = "`#if` 没等到它的 `#endif` 呢呜呜~"
+explain = "预处理条件不平衡喵~。\n\n`#if` 缺少与之匹配的 `#endif`。"
+
+[messages.LUM0207]
+message = "预处理定义重复还打架喵~"
+label = "预处理定义重复还打架喵~"
+explain = "重复或冲突的预处理定义喵~。\n\n同一预处理宏被重复定义且内容冲突。"
+
+[messages.LUM0208]
+message = "字符字面量必须恰好一个字符哦喵~"
+label = "字符字面量必须恰好一个字符哦喵~"
+explain = "无效的字符字面量喵~。\n\n字符字面量必须恰好包含一个字符。"
+
+[messages.LUM0301]
+message = "整数字面量太...太大了啊呜呜呜~"
+label = "整数字面量太...太大了啊呜呜呜~"
+explain = "整数字面量过大喵~。\n\n整数字面量超出范围或无法解析。请使用更小的值，或添加 `long` 后缀（`L`）。"
+
+[messages.LUM0302]
+message = "这个东西根本不能调用嘛，笨蛋！"
+label = "这个东西根本不能调用嘛，笨蛋！"
+explain = "被调用者不可调用喵~。\n\n`(` 前的值不是方法、委托或函数类型。常见原因：\n  - 方法名拼写错误\n  - 在类型上调用实例方法，或在实例上调用静态方法\n  - 漏写括号，或把字段当作函数使用\n\n示例：\n  var int x = 1; x();   // LUM0302：x 不可调用\n\n参见：LUM0303（未定义的成员）、LUM0311（参数数量错误）、LUM0316（重载有歧义）。"
+
+[messages.LUM0303]
+message = "哪有这个成员呀，人家翻遍了喵~"
+label = "哪有这个成员呀，人家翻遍了喵~"
+explain = "未定义的字段或成员喵~。\n\n请求的成员不存在于接收者类型上。常见原因：\n  - 字段或属性名拼写错误\n  - 从类外部访问私有成员\n  - 接收者类型错误（例如期望自定义类却得到 int）\n\n示例：\n  var string s = \"x\"; s.Count;   // LUM0303：string 没有 Count 成员\n\n参见：LUM0302（不可调用）、LUM0501（未定义的类型）。"
+
+[messages.LUM0304]
+message = "类型不对喵~，长点心吧喂！"
+label = "人家要的是 {expected}，你却给了 {got}，请对它道歉！"
+explain = "类型不匹配喵~，长点心吧喂！\n\n表达式的类型与期望的类型不一致。\n\n常见原因：\n  - 将一种类型的值赋给另一种类型的变量\n  - 函数返回类型错误\n  - 传递给方法的参数类型错误\n\n示例：\n  var int x = \"hello\";   // LUM0304：期望 int，实际 string\n\n参见：LUM0305（未定义的标识符）、LUM0316（重载有歧义）。"
+note = "人家要的是 {expected}，你却给了 {got}，请对它道歉！"
+
+[messages.LUM0305]
+message = "不声明就想用？你以为别的女孩子也会像我一样提醒你吗喵？"
+label = "未定义的标识符 `{name}` 喵~，是不是忘了它呀？"
+explain = "未定义的标识符喵~。\n\n名称在使用前未声明、拼写错误或不在作用域内。\n常见原因：\n  - 变量名或类型名拼写错误\n  - 缺少定义该名称的命名空间的 `import`\n  - 在代码块之外使用局部变量\n\n示例：\n  Console.WriteLine(missing);   // LUM0305: 未定义的标识符\n\n参见：LUM0501（未定义的类型）、LUM0303（未定义的成员）。"
+
+[messages.LUM0306]
+message = "条件必须是 bool 喵~，`1` 可不是真哦！"
+label = "条件必须是 bool 喵~，`1` 可不是真哦！"
+explain = "条件必须是 bool 喵~。\n\n`if`、`while` 和三元运算的条件必须是布尔表达式。\n示例：`if (1) { }` 应写成 `if (1 == 1) { }`。"
+
+[messages.LUM0307]
+message = "返回类型不对喵~，人家才不会帮你蒙混过关呢"
+label = "返回类型不对喵~：人家要 {expected}，你却给了 {got}"
+explain = "返回类型不匹配喵~。\n\n返回表达式的类型与函数声明的返回类型不一致。"
+
+[messages.LUM0308]
+message = "void 方法不许带返回值啦喵~，用 `return;` 才对！"
+label = "void 方法不许带返回值啦喵~，用 `return;` 才对！"
+explain = "void 方法不能返回值喵~。\n\n在 void 方法中请使用 `return;`，而不是 `return 表达式;`。"
+
+[messages.LUM0309]
+message = "这里不许用 `this` 喵~，人家会害羞的！"
+label = "这里不许用 `this` 喵~，人家会害羞的！"
+explain = "无效使用 `this` 喵~。\n\n在实例方法之外或静态上下文中使用了 `this`。"
+
+[messages.LUM0311]
+message = "实参太...太多了（或太少）喵~，数清楚啊喂！"
+label = "实参太...太多了（或太少）喵~，数清楚啊喂！"
+explain = "参数数量错误喵~。\n\n调用时提供的实参数量多于或少于目标方法接受的参数。\n常见原因：\n  - 漏写了必需的参数\n  - 多写了末尾的参数\n  - 没有匹配的构造函数重载\n\n示例：\n  f(1, 2);   // LUM0311：f 只期望 1 个参数\n\n参见：LUM0302（不可调用）、LUM0316（重载有歧义）。"
+
+[messages.LUM0312]
+message = "void 哪来的值呀喵~，人家拿不到嘛！"
+label = "void 哪来的值呀喵~，人家拿不到嘛！"
+explain = "此处不能使用 void 值喵~。\n\nvoid 方法不产生可用于赋值或表达式的值。"
+
+[messages.LUM0313]
+message = "不是数组或可索引集合，才不能 `[]` 喵~"
+label = "不是数组或可索引集合，才不能 `[]` 喵~"
+explain = "只能对数组或可索引集合使用 `[]` 喵~。\n\n只有数组（及可索引集合）才能使用 `[]` 进行索引。"
+
+[messages.LUM0314]
+message = "实参类型不对喵~，长点心吧喂！"
+label = "实参类型不对喵~，长点心吧喂！"
+explain = "参数类型不匹配喵~。\n\n调用中的某个实参类型不正确。"
+
+[messages.LUM0315]
+message = "这个表达式不能赋值喵~，`=` 左边要放得下东西才行！"
+label = "这个表达式不能赋值喵~，`=` 左边要放得下东西才行！"
+explain = "表达式不可赋值喵~。\n\n`=` 左侧必须是变量、字段或索引表达式。"
+
+[messages.LUM0316]
+message = "两个重载都一模一样合适，人家选不出来喵~"
+label = "两个重载都一模一样合适，人家选不出来喵~"
+explain = "重载有歧义喵~。\n\n有多个重载以相同代价匹配该调用，编译器无法选择。\n请添加显式转换或使用更具体的实参类型。\n\n示例：\n  f(null);   // LUM0316：同时匹配 f(string) 与 f(Object)\n\n参见：LUM0304（类型不匹配）、LUM0311（参数数量错误）。"
+
+[messages.LUM0320]
+message = "杂鱼～这行语句在 `return` / `throw` 后面，永远跑不到喵~"
+label = "杂鱼～这行语句在 `return` / `throw` 后面，永远跑不到喵~"
+explain = "不可达语句喵~。\n\n可到达性警告：位于 `return` / `throw` 之后的语句永远无法执行。"
+
+[messages.LUM0321]
+message = "把 `return` 忘了吧喵~？人家可没帮你补哦！"
+label = "把 `return` 忘了吧喵~？人家可没帮你补哦！"
+explain = "缺少 return 喵~。\n\n非 void 方法存在没有返回值的控制流路径。\n请在末尾或每个分支补上 `return`。\n\n示例：\n  fn F() -> int { if (x) { return 1; } }   // LUM0321：缺少 return\n\n参见：LUM0308（void 方法返回值）。"
+
+[messages.LUM0322]
+message = "算了半天结果没用上喵~，才...才不是抱怨你呢！"
+label = "算了半天结果没用上喵~，才...才不是抱怨你呢！"
+explain = "未使用的值喵~。\n\n未使用值警告：计算了表达式结果，但从未使用。"
+
+[messages.LUM0402]
+message = "这里冒出个奇怪的标记喵~，请添加上它并对它道歉！"
+label = "这里冒出个奇怪的标记喵~，请添加上它并对它道歉！"
+explain = "意外的标记喵~。\n\n解析器在此处遇到了语法不期望的标记。常见原因：\n  - 缺少分号、逗号或右括号\n  - 圆括号或花括号不配对\n  - 关键字拼写错误\n\n示例：\n  var int x = 1   // LUM0402: 期望 ';'"
+
+[messages.LUM0410]
+message = "这里该写声明喵~，class、interface、enum、struct、函数或命名空间都行！"
+label = "这里该写声明喵~，class、interface、enum、struct、函数或命名空间都行！"
+explain = "此处应为声明喵~。\n\n此位置应为 class、interface、enum、struct、函数或命名空间声明。"
+
+[messages.LUM0411]
+message = "这个东西不能放在这里喵~，笨蛋！"
+label = "这个东西不能放在这里喵~，笨蛋！"
+explain = "意外的项喵~。\n\n该标记不能出现在类、文件或 switch 分支的此处位置。"
+
+[messages.LUM0420]
+message = "这个一元运算符人家还不会喵~，直接用 `x` 就好啦"
+label = "这个一元运算符人家还不会喵~，直接用 `x` 就好啦"
+explain = "不支持的一元运算符喵~。\n\n例如一元 `+` 尚未实现，请直接使用 `x`。"
+
+[messages.LUM0430]
+message = "`switch` 分支或 `is` 里缺个模式喵~，快补上！"
+label = "`switch` 分支或 `is` 里缺个模式喵~，快补上！"
+explain = "此处应为模式喵~。\n\n`switch` 分支或 `is` 表达式中缺少模式。"
+
+[messages.LUM0501]
+message = "这个类型名人家不认识喵~，是不是忘了 `import`？"
+label = "类型 `{name}` 未定义喵~，请对它道歉！"
+explain = "未定义的类型喵~。\n\n无法解析类型名。常见原因：\n  - 类型名拼写错误\n  - 缺少该类型所在命名空间的 `import`\n  - 在使用之后才声明该类型\n\n示例：\n  var List<int> xs;   // 缺少 `import List;` 时触发 LUM0501\n\n参见：LUM0305（未定义的标识符）、LUM0502（重复的类型声明）。"
+
+[messages.LUM0502]
+message = "同一个类型声明了两遍喵~，人家分不清哪个才是真的！"
+label = "同一个类型声明了两遍喵~，人家分不清哪个才是真的！"
+explain = "重复的类型声明喵~。\n\n两个类型拥有相同的全限定名。"
+
+[messages.LUM0503]
+message = "同名字段/方法/属性重复啦喵~，杂鱼！"
+label = "同名字段/方法/属性重复啦喵~，杂鱼！"
+explain = "重复的成员声明喵~。\n\n同一类型中重复声明了同名字段、方法或属性。"
+
+[messages.LUM0504]
+message = "这个基类型不行喵~，自己继承自己可是会晕倒的！"
+label = "这个基类型不行喵~，自己继承自己可是会晕倒的！"
+explain = "无效的基类型喵~。\n\n类不能继承自身、密封（sealed）类型或非类类型。"
+
+[messages.LUM0510]
+message = "继承绕成一圈啦喵~，人家会转晕呜呜~"
+label = "继承绕成一圈啦喵~，人家会转晕呜呜~"
+explain = "继承环喵~。\n\n某个类型直接或间接继承自身。"
+
+[messages.LUM0511]
+message = "类型实参不满足 `where` 约束喵~，不可以的啊！"
+label = "类型实参不满足 `where` 约束喵~，不可以的啊！"
+explain = "泛型约束不满足喵~。\n\n某个类型实参不满足 `where` 约束。"
+
+[messages.LUM0512]
+message = "接口说要实现的成员没给齐喵~，糊弄不过去的！"
+label = "接口说要实现的成员没给齐喵~，糊弄不过去的！"
+explain = "无效的接口实现喵~。\n\n类声明实现某接口，但未提供必需的成员。"
+
+[messages.LUM0513]
+message = "这个访问修饰符在这里不许用喵~，余裕~"
+label = "这个访问修饰符在这里不许用喵~，余裕~"
+explain = "此处不允许的访问修饰符喵~。\n\n当前上下文中不允许该访问修饰符（例如在顶层类型上使用 `private`）。"
+
+[messages.LUM0514]
+message = "这个方法根本没重写到基类方法喵~，笨蛋！"
+label = "这个方法根本没重写到基类方法喵~，笨蛋！"
+explain = "无效的 override 喵~。\n\n该方法没有重写可访问的基类方法。"
+
+[messages.LUM0515]
+message = "`const` 初始化器得能在编译期算出来喵~"
+label = "`const` 初始化器得能在编译期算出来喵~"
+explain = "无效的常量表达式喵~。\n\n`const` 初始化器必须能在编译期求值。"
+
+[messages.LUM0520]
+message = "静态和实例搞混了喵~，这样人家会很困扰的！"
+label = "静态和实例搞混了喵~，这样人家会很困扰的！"
+explain = "静态/实例上下文冲突喵~。\n\n在静态上下文中访问了实例成员，或反之。\n示例：在 `static fn Main()` 中不通过对象调用实例方法。"
+
+[messages.LUM0521]
+message = "字段初始化器不许引用实例成员喵~，才不会帮你呢"
+label = "字段初始化器不许引用实例成员喵~，才不会帮你呢"
+explain = "无效的字段初始化器喵~。\n\n字段初始化器不能引用实例成员或非常量值。"
+
+[messages.LUM0522]
+message = "属性至少得有一个访问器喵~，空壳可不行！"
+label = "属性至少得有一个访问器喵~，空壳可不行！"
+explain = "无效的属性声明喵~。\n\n属性至少需要一个访问器，或有效的自动属性初始化器。"
+
+[messages.LUM0530]
+message = "注解的名字、目标或参数不对喵~，请对它道歉！"
+label = "注解的名字、目标或参数不对喵~，请对它道歉！"
+explain = "无效的特性/注解用法喵~。\n\n请检查注解的名称、目标与参数。"
+
+[messages.LUM0600]
+message = "这个语法构造人家还不会降级喵~，对不起~做不到~"
+label = "这个语法构造人家还不会降级喵~，对不起~做不到~"
+explain = "尚未实现该语言构造的降级喵~。\n\n当前版本尚未为该语言构造实现降级。"
+
+[messages.LUM0601]
+message = "LIR 栈下溢啦喵~，弹出去的比压进来的还多呜呜~"
+label = "LIR 栈下溢啦喵~，弹出去的比压进来的还多呜呜~"
+explain = "LIR 栈下溢喵~。\n\n降级过程中生成的指令序列弹出值多于压入值，通常是降级 bug。"
+
+[messages.LUM0602]
+message = "LIR 栈不平衡喵~，留下些奇怪的东西在栈上呢"
+label = "LIR 栈不平衡喵~，留下些奇怪的东西在栈上呢"
+explain = "LIR 栈不平衡喵~。\n\n生成的指令序列在栈上留下了意外的值。"
+
+[messages.LUM0603]
+message = "生成的 LIR 里局部变量槽位越界了喵~"
+label = "生成的 LIR 里局部变量槽位越界了喵~"
+explain = "无效的局部变量槽位喵~。\n\n生成的 LIR 中局部变量索引超出该 chunk 的范围。"
+
+[messages.LUM0604]
+message = "生成的 LIR 里参数槽位越界了喵~"
+label = "生成的 LIR 里参数槽位越界了喵~"
+explain = "无效的参数槽位喵~。\n\n生成的 LIR 中参数索引超出方法签名的范围。"
+
+[messages.LUM0605]
+message = "生成的 LIR 引用了不存在的常量池条目喵~"
+label = "生成的 LIR 引用了不存在的常量池条目喵~"
+explain = "无效的常量池引用喵~。\n\n生成的 LIR 引用了不存在的常量池条目。"
+
+[messages.LUM0606]
+message = "跳转目标跑到指令流外面去了喵~，快回来！"
+label = "跳转目标跑到指令流外面去了喵~，快回来！"
+explain = "无效的分支目标喵~。\n\n跳转目标指向了指令流之外。"
+
+[messages.LUM0607]
+message = "生成的 LIR 里异常处理范围怪怪的喵~"
+label = "生成的 LIR 里异常处理范围怪怪的喵~"
+explain = "无效的异常处理器范围喵~。\n\n生成的 LIR 中异常处理器的范围无效。"
+
+[messages.LUM0608]
+message = "生成的 LIR 里方法引用无效喵~"
+label = "生成的 LIR 里方法引用无效喵~"
+explain = "无效的方法引用喵~。\n\n生成的 LIR 引用了无效的方法。"
+
+[messages.LUM0609]
+message = "生成的 LIR 里类型引用无效喵~"
+label = "生成的 LIR 里类型引用无效喵~"
+explain = "无效的类型引用喵~。\n\n生成的 LIR 引用了无效的类型。"
+
+[messages.LUM0610]
+message = "操作数栈上的值类型打架了喵~，人家验证不过！"
+label = "操作数栈上的值类型打架了喵~，人家验证不过！"
+explain = "操作数栈上的值类型不匹配喵~。\n\nLIR 验证失败：操作数栈上的值类型不匹配。"
+
+[messages.LUM0611]
+message = "汇合点的栈高度对不上喵~，人家算不清啦！"
+label = "汇合点的栈高度对不上喵~，人家算不清啦！"
+explain = "汇合点的栈高度错误喵~。\n\nLIR 验证失败：汇合点处的栈高度不一致。"
+
+[messages.LUM0612]
+message = "这个 chunk 的返回类型不对喵~"
+label = "这个 chunk 的返回类型不对喵~"
+explain = "该 chunk 的返回类型无效喵~。\n\nLIR 验证失败：该 chunk 的返回类型无效。"
+
+[messages.LUM0613]
+message = "局部变量槽位重复或够不着喵~"
+label = "局部变量槽位重复或够不着喵~"
+explain = "重复或不可达的局部变量槽位喵~。\n\nLIR 验证失败：局部变量槽位重复或不可达。"
+
+[messages.LUM0614]
+message = "switch 表或模式分支不对劲喵~"
+label = "switch 表或模式分支不对劲喵~"
+explain = "无效的 switch 表或模式分支喵~。\n\nLIR 验证失败：switch 表或模式分支无效。"
+
+[messages.LUM0615]
+message = "委托或方法引用无效喵~"
+label = "委托或方法引用无效喵~"
+explain = "无效的委托或方法引用喵~。\n\nLIR 验证失败：委托或方法引用无效。"
+
+[messages.LUM0616]
+message = "类型模式的操作数人家不认识喵~"
+label = "类型模式的操作数人家不认识喵~"
+explain = "未知的类型模式操作数喵~。\n\nLIR 验证失败：类型模式的操作数无法识别。"
+
+[messages.LUM0617]
+message = "基本类型模式套在非基本类型上喵~，不可以的啦！"
+label = "基本类型模式套在非基本类型上喵~，不可以的啦！"
+explain = "基本类型模式用于非基本类型值喵~。\n\nLIR 验证失败：基本类型模式匹配到了非基本类型的值。"
+
+[messages.LUM0618]
+message = "extern 函数索引越界了喵~"
+label = "extern 函数索引越界了喵~"
+explain = "外部函数索引越界喵~。\n\nLIR 验证失败：extern 函数索引超出范围。"
+
+[messages.LUM0620]
+message = "CLR 对象类型或属性索引越界了喵~"
+label = "CLR 对象类型或属性索引越界了喵~"
+explain = "CLR 对象类型或属性索引越界喵~。\n\nLIR 验证失败：CLR 对象类型或属性索引超出范围。"
+
+[messages.LUM0700]
+message = "这个表达式或语句人家降不出代码喵~，原谅人家吧！"
+label = "这个表达式或语句人家降不出代码喵~，原谅人家吧！"
+explain = "降级无法为该表达式或语句生成代码喵~。\n\n该构造已解析，但尚无 LIR 降级。\n示例：方法体中出现了不支持的表达式。"
+
+[messages.LUM0701]
+message = "代码生成寄了喵~，目标容器做不出来呜呜~"
+label = "代码生成寄了喵~，目标容器做不出来呜呜~"
+explain = "代码生成失败喵~。\n\n无法从 LIR 程序生成目标容器。"
+
+[messages.LUM0702]
+message = "入口点不见啦喵~，快声明 `public static fn Main() -> int`！"
+label = "入口点不见啦喵~，快声明 `public static fn Main() -> int`！"
+explain = "缺少入口点喵~。\n\n程序必须声明 `public static fn Main() -> int`。\n示例：\n  public class Program { public static fn Main() -> int { return 0; } }"
+
+[messages.LUM0703]
+message = "本地构建寄了喵~，工具链文件是不是没放旁边呀？"
+label = "本地构建寄了喵~，工具链文件是不是没放旁边呀？"
+explain = "本地构建失败喵~。\n\n请检查工具链文件（`luminabase.dll`、`luminart.dll`）是否与 `lumina.exe` 位于同一目录。"
+
+[messages.LUM0705]
+message = "@LuminaStd 是标准库专属喵~，不许随便用哦！"
+label = "@LuminaStd 是标准库专属喵~，不许随便用哦！"
+explain = "标准库标记误用喵~。\n\n@LuminaStd 用于将类型标记为 Lumina 标准库的一部分，仅保留给标准库源文件使用。"
+
+[messages.LUM0706]
+message = "`extern fn` 需要 `@import(\"library.dll\")` 喵~，不然人家不知道去哪找！"
+label = "`extern fn` 需要 `@import(\"library.dll\")` 喵~，不然人家不知道去哪找！"
+explain = "`extern fn` 需要 `@import(\"library.dll\")` 喵~。\n\n`extern fn` 声明需要 `@import(\"library.dll\")` 指明导出该符号的动态库。"
+
+[messages.LUM0707]
+message = "FFI 只认基本类型、`string` 和 `System.IntPtr` 喵~，结构体传不了哦！"
+label = "FFI 只认基本类型、`string` 和 `System.IntPtr` 喵~，结构体传不了哦！"
+explain = "FFI 仅支持基本类型、`string` 和 `System.IntPtr` 喵~。\n\n结构体/类类型的参数或返回值无法封送。"
+
+[messages.LUM0709]
+message = "带版本号的 `<PackageReference>` 人家不会喵~，用 `<ProjectReference>` 吧！"
+label = "带版本号的 `<PackageReference>` 人家不会喵~，用 `<ProjectReference>` 吧！"
+explain = "不支持带版本号的 `<PackageReference>` 喵~。\n\n`.mproj` 文件不支持带版本号的 `<PackageReference>`；请改用 `<ProjectReference Include=\"path/to/Lib.mproj\" />`。"
+
+[messages.LUM0710]
+message = "想用 CLR 就得在 `.mproj` 里写 `<EnableDotNet>true</EnableDotNet>` 喵~"
+label = "想用 CLR 就得在 `.mproj` 里写 `<EnableDotNet>true</EnableDotNet>` 喵~"
+explain = "CLR 用法需要 `<EnableDotNet>true</EnableDotNet>` 喵~。\n\nCLR 用法（`DotNet.` / `DotNet::`）要求项目 `.mproj` 文件设置 `<EnableDotNet>true</EnableDotNet>`。"
+
+[messages.LUM0711]
+message = "带返回值的 CLR 方法人家还不会喵~，只能调 void 的哦"
+label = "带返回值的 CLR 方法人家还不会喵~，只能调 void 的哦"
+explain = "暂不支持带返回值的 CLR 方法喵~。\n\n当前版本只能调用返回 void 的 CLR 方法。"
+
+[messages.LUM0201.separator]
+message = "数字分隔符放错位置啦喵~"
+label = "数字分隔符放错位置啦喵~"
+explain = "无效的数字分隔符喵~。\n\n`_` 不能出现在数字字面量的开头或结尾。"
+
+[messages.LUM0000]
+hint = "跑 `lumina --explain {code}` 人家就详细告诉你喵~"
+
+[help]
+title = "Lumina 编译器喵~"
+usage = "用法："
+subcommands_title = "子命令："
+options_title = "选项："
+examples = "示例："
+
+[help.subcommands]
+check = "只做类型检查，不生成文件喵~"
+run = "编译并运行 Lumina 源文件喵~"
+build = "编译成原生可执行文件喵~"
+explain = "显示错误码的详细信息喵~"
+explain_suffix = "（例如 `lumina --explain LUM0304`）"
+
+[help.options]
+dump_ast = "把解析后的 AST 打印出来喵~"
+dump_doc = "把提取的文档打印出来喵~"
+explain = "显示错误码的详细信息喵~"
+help = "输出帮助信息喵~"
+version = "输出版本喵~"
+tier = "运行时的执行层：interp|jit|auto（默认 auto）"
+lang = "诊断与帮助的语言（如 zh-CN-kawaii）"
+deny_warnings = "把警告都当成笨蛋错误喵~"
+
+[hover."System.Console.WriteLine"]
+summary = "向标准输出写入一行文本喵~。"
+
+[hover."System.Console.WriteLine".params]
+msg = "要写入的字符串喵~"

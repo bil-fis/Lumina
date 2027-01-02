@@ -382,16 +382,24 @@ pub fn current_lang() -> &'static str {
     "en"
 }
 
-fn leak_lang(lang: &str) -> &'static str {
+/// Normalizes `_` to `-` and maps common base tags to the shipped locale
+/// names, while preserving explicit variants such as `zh-CN-kawaii`.
+fn normalize_lang(lang: &str) -> String {
     let normalized = lang.replace('_', "-");
     let lower = normalized.to_ascii_lowercase();
-    if lower.starts_with("zh") {
-        return "zh-CN";
+    if normalized.split('-').count() <= 2 {
+        if lower.starts_with("zh") {
+            return "zh-CN".to_owned();
+        }
+        if lower.starts_with("en") {
+            return "en".to_owned();
+        }
     }
-    if lower.starts_with("en") {
-        return "en";
-    }
-    Box::leak(normalized.into_boxed_str())
+    normalized
+}
+
+fn leak_lang(lang: &str) -> &'static str {
+    Box::leak(normalize_lang(lang).into_boxed_str())
 }
 
 /// Looks up a translation for `key` in `lang`, falling back to English and
@@ -500,4 +508,18 @@ pub fn fill_template(tpl: &str, args: &HashMap<String, String>) -> String {
     }
     out.push_str(rest);
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::normalize_lang;
+
+    #[test]
+    fn normalize_preserves_variants() {
+        assert_eq!(normalize_lang("zh_CN"), "zh-CN");
+        assert_eq!(normalize_lang("zh-TW"), "zh-CN");
+        assert_eq!(normalize_lang("en_US"), "en");
+        assert_eq!(normalize_lang("zh-CN-kawaii"), "zh-CN-kawaii");
+        assert_eq!(normalize_lang("ja-JP"), "ja-JP");
+    }
 }
