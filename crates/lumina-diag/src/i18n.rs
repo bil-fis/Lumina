@@ -138,6 +138,16 @@ static BUILTIN: &[(&str, &str, &str)] = &[
         "Print extracted documentation to stdout",
     ),
     ("en", "help.options.deny_warnings", "Treat warnings as errors"),
+    (
+        "en",
+        "help.subcommands.explain_suffix",
+        "(e.g. `lumina --explain LUM0304`)",
+    ),
+    (
+        "zh-CN",
+        "help.subcommands.explain_suffix",
+        "（例如 `lumina --explain LUM0304`）",
+    ),
     ("zh-CN", "cli.compile_failed", "编译失败，共 {count} 个错误"),
     ("zh-CN", "cli.warnings_emitted", "共 {count} 个警告"),
     ("en", "LUM0201.message", "Invalid number literal"),

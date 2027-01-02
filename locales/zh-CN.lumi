@@ -455,6 +455,7 @@ check = "类型检查"
 run = "编译并运行 Lumina 源文件"
 build = "编译到原生可执行文件"
 explain = "显示错误码的详细信息"
+explain_suffix = "（例如 `lumina --explain LUM0304`）"
 
 [help.options]
 dump_ast = "输出解析后的 AST"

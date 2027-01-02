@@ -455,6 +455,7 @@ check = "Type-check source files without generating output"
 run = "Compile and run a Lumina source file"
 build = "Compile to a native executable"
 explain = "Show details for an error code"
+explain_suffix = "(e.g. `lumina --explain LUM0304`)"
 
 [help.options]
 dump_ast = "Print parsed AST to stdout"

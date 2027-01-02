@@ -252,7 +252,7 @@ pub fn help_text() -> String {
     format!(
         "{title} v{version}\n\n\
          {usage}\n    lumina <SUBCOMMAND> [OPTIONS] [FILES...]\n\n\
-         {subcommands_title}\n    check     {check}\n    run       {run}\n    build     {build}\n    explain   {explain} (e.g. `lumina --explain LUM0304`)\n\n\
+         {subcommands_title}\n    check     {check}\n    run       {run}\n    build     {build}\n    explain   {explain} {explain_suffix}\n\n\
          {options_title}\n    --tier TIER   {tier}\n    --lang LANG   {lang_opt}\n    --dump-ast    {dump_ast}\n    --dump-doc    {dump_doc}\n    --deny-warnings {deny_warnings}\n    -h, --help    {help}\n    -V, --version {version_opt}\n\n\
          {examples}\n    lumina check example.lu\n    lumina run hello.lu\n    lumina check src/*.lu --dump-ast\n",
         title = tr("help.title", "Lumina compiler"),
@@ -263,6 +263,10 @@ pub fn help_text() -> String {
         run = tr("help.subcommands.run", "Compile and run a source file [args...]"),
         build = tr("help.subcommands.build", "Build a native executable from a source file"),
         explain = tr("help.subcommands.explain", "Show details for a diagnostic code"),
+        explain_suffix = tr(
+            "help.subcommands.explain_suffix",
+            "(e.g. `lumina --explain LUM0304`)",
+        ),
         options_title = tr("help.options_title", "OPTIONS:"),
         tier = tr("help.options.tier", "Execution tier for run: interp|jit|auto (default auto)"),
         lang_opt = tr("help.options.lang", "Language for diagnostics and help (e.g. zh-CN)"),
