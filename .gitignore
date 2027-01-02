@@ -10,3 +10,5 @@
 todo.txt
 /dist/
 .screenshots
+crates/lumina-runtime/src/clr/bridge/obj/
+crates/lumina-runtime/src/clr/bridge/bin/
