@@ -122,6 +122,22 @@ static BUILTIN: &[(&str, &str, &str)] = &[
         "could not compile due to {count} error(s)",
     ),
     ("en", "cli.warnings_emitted", "{count} warning(s) emitted"),
+    (
+        "en",
+        "help.options.tier",
+        "Execution tier for run: interp|jit|auto (default auto)",
+    ),
+    (
+        "en",
+        "help.options.lang",
+        "Language for diagnostics and help (e.g. zh-CN)",
+    ),
+    (
+        "en",
+        "help.options.dump_doc",
+        "Print extracted documentation to stdout",
+    ),
+    ("en", "help.options.deny_warnings", "Treat warnings as errors"),
     ("zh-CN", "cli.compile_failed", "编译失败，共 {count} 个错误"),
     ("zh-CN", "cli.warnings_emitted", "共 {count} 个警告"),
     ("en", "LUM0201.message", "Invalid number literal"),
