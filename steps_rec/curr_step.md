@@ -1,8 +1,8 @@
 # Lumina 当前项目进度（curr_step）
 
-> 记录基准：`alpha-v0.2.1`，最近提交 `ec4d37c`（2027-01-02）。
+> 记录基准：`alpha-v0.2.1`，最近提交 `4076d48`（2027-01-02）。
 > 本文件是**当前实现状态**的唯一权威快照；`docs/设计文档.md` 中的 ✅ 仅表示设计已确定，实现状态以本文件为准。
-> 后续每完成一个阶段，更新本文件并附提交号与验证结果。
+> **进度记录规范**：每次完成任务后，在 `steps_rec/` 新建自增编号 `step<N>.md`（记录改动、文件、验证、提交号），再更新本文件。最新 step：[`step1.md`](step1.md)。
 
 ## 1. 工程概况
 
@@ -10,7 +10,7 @@
 |---|---|
 | 版本 | `0.2.1`（`crates/lumina-cli/Cargo.toml`） |
 | Workspace | 16 个 crate，edition 2021，`resolver = "2"` |
-| 测试基线 | `cargo test --workspace` → **975 passed / 0 failed / 1 ignored** |
+| 测试基线 | `cargo test --workspace` → **983 passed / 0 failed / 1 ignored** |
 | Lint | `cargo clippy --workspace --all-targets -- -D warnings` 干净 |
 | i18n | `lumina-i18nc check` → `ok: 852 translations checked`；3 个 locale × 284 键、82 个 LUM 码（`en`、`zh-CN`、`zh-CN-kawaii`） |
 | 标准库 | `stdlib/**/*.lu` 36 个文件，135 个 `@host` 方法 |
@@ -75,10 +75,12 @@
 ## 5. 近期提交记录
 
 ```
+4076d48 docs: add NOTICE with third-party library licenses
+c4d541a runtime: implement generational GC (copying nursery + incremental old mark-sweep)
+feeb3f3 lsp: resolve and display DotNet namespace (hover + completion)
+048aee7 i18n: follow OS locale with lumina.cfg and LUMINA_CLI_LOCALE overrides
+d7f17ff docs: add steps_rec/curr_step.md and sync design doc with implementation status
 ec4d37c i18n: add kawaii Chinese locale variant (zh-CN-kawaii)
 c28fd89 meta: embed compiler identity in .rsrc custom resource (RT_LUMINAC)
 99923a5 meta: fix RT_VERSION resource RVA and populate Explorer Details fields
-26bdade docs: expand CONTRIBUTING.md (dev setup, workspace map, LUMxxxx flow, commit rules)
-2edba90 i18n: merge locales docs into root CONTRIBUTING.md, drop GLOSSARY/README
-7b3f073 i18n: add CI gate script check-i18n-coverage.sh
 ```
