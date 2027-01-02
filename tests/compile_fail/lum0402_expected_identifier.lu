@@ -1,0 +1,9 @@
+// Expected: LUM0402 — missing class name after `public class`.
+namespace CompileFail;
+
+public class {
+    @EntryMain
+    public static fn Main() -> int {
+        return 0;
+    }
+}

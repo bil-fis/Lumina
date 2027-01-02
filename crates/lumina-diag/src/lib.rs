@@ -301,13 +301,20 @@ pub fn render_with_options(
         diagnostic.message_key.as_deref(),
         &diagnostic.message_args,
         &diagnostic.message,
-        &format!("{}.message", diagnostic.code),
         lang,
     );
 
+    let sev_key = match diagnostic.severity {
+        Severity::Error => "severity.error",
+        Severity::Warning => "severity.warning",
+        Severity::Info => "severity.info",
+        Severity::Hint => "severity.hint",
+    };
+    let severity_text = i18n::lookup(sev_key, lang).unwrap_or(severity_name(diagnostic.severity));
+
     out.push_str(&format!(
         "{}[{}]: {}\n",
-        paint(severity_name(diagnostic.severity), sev_color),
+        paint(severity_text, sev_color),
         paint(diagnostic.code, color::error()),
         message
     ));
@@ -347,7 +354,6 @@ pub fn render_with_options(
                 label.message_key.as_deref(),
                 &label.message_args,
                 &label.message,
-                &format!("{}.label", diagnostic.code),
                 lang,
             );
             let message = if first_segment {
@@ -372,7 +378,6 @@ pub fn render_with_options(
                 label.message_key.as_deref(),
                 &label.message_args,
                 &label.message,
-                &format!("{}.label", diagnostic.code),
                 lang,
             );
             annotations
@@ -426,11 +431,15 @@ pub fn render_with_options(
         }
     }
 
+    let note_label = i18n::lookup("label.note", lang).unwrap_or("note");
+    let suggestion_label = i18n::lookup("label.suggestion", lang).unwrap_or("suggestion");
+    let hint_label = i18n::lookup("label.hint", lang).unwrap_or("hint");
+
     for (index, note) in diagnostic.notes.iter().enumerate() {
         let key = format!("{}.note.{index}", diagnostic.code);
-        let note = resolve_message(Some(&key), &diagnostic.message_args, note, &key, lang);
+        let note = resolve_message(Some(&key), &diagnostic.message_args, note, lang);
         out.push_str(&format!(
-            "   {}= note:{reset} {note}\n",
+            "   {}= {note_label}:{reset} {note}\n",
             if colored { color::note() } else { "" }
         ));
     }
@@ -441,11 +450,10 @@ pub fn render_with_options(
             Some(&key),
             &diagnostic.message_args,
             &suggestion.message,
-            &key,
             lang,
         );
         out.push_str(&format!(
-            "   {}= 建议: {message}\n",
+            "   {}= {suggestion_label}: {message}\n",
             if colored { color::hint() } else { "" }
         ));
         if colored {
@@ -473,7 +481,7 @@ pub fn render_with_options(
             .or_insert_with(|| diagnostic.code.to_owned());
         let hint = i18n::fill_template(hint, &hint_args);
         out.push_str(&format!(
-            "   {}= hint: {}\n",
+            "   {}= {hint_label}: {}\n",
             if colored { color::hint() } else { "" },
             hint
         ));
@@ -490,10 +498,13 @@ fn resolve_message(
     key: Option<&str>,
     args: &HashMap<String, String>,
     fallback: &str,
-    default_key: &str,
     lang: &str,
 ) -> String {
-    let key = key.unwrap_or(default_key);
+    // Only diagnostics that explicitly carry a translation key are looked up;
+    // dynamic messages without a key keep their fallback text verbatim.
+    let Some(key) = key else {
+        return fallback.to_owned();
+    };
     match i18n::lookup(key, lang) {
         Some(template) => i18n::fill_template(template, args),
         None => fallback.to_owned(),

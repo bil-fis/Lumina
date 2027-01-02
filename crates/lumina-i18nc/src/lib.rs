@@ -71,7 +71,13 @@ fn load_locale(path: &Path) -> Result<Locale, String> {
         if section == "metadata" {
             continue;
         }
-        flatten(section, value, &mut messages);
+        // `[messages.LUM0304]` flattens to `LUM0304.<field>` (the runtime
+        // lookup keys are `LUM0304.message`, `LUM0304.label`, ...).
+        if section == "messages" {
+            flatten("", value, &mut messages);
+        } else {
+            flatten(section, value, &mut messages);
+        }
     }
     Ok(Locale {
         language,
@@ -124,12 +130,18 @@ pub fn placeholders(text: &str) -> BTreeSet<String> {
 }
 
 /// Checks placeholder syntax, placeholder parity and missing keys across locales.
+///
+/// `*.explain` entries hold long-form documentation (which may include code
+/// snippets with `{}`), so placeholder validation is skipped for them.
 pub fn check_locales(dir: &Path) -> Result<usize, String> {
     let locales = load_locales(dir)?;
     let mut all_keys: BTreeSet<String> = BTreeSet::new();
     for locale in &locales {
         for (key, value) in &locale.messages {
             all_keys.insert(key.clone());
+            if key.ends_with(".explain") {
+                continue;
+            }
             let mut rest = value.as_str();
             while let Some(open) = rest.find('{') {
                 let tail = &rest[open + 1..];
@@ -137,10 +149,13 @@ pub fn check_locales(dir: &Path) -> Result<usize, String> {
                     format!("{}: invalid placeholder in `{key}`", locale.language)
                 })?;
                 let name = &tail[..close];
-                if name.is_empty()
-                    || !name
-                        .chars()
-                        .all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
+                // `{...}` is documentation text (e.g. `\u{...}` escape
+                // examples), not a template placeholder.
+                if name != "..."
+                    && (name.is_empty()
+                        || !name
+                            .chars()
+                            .all(|ch| ch.is_ascii_alphanumeric() || ch == '_'))
                 {
                     return Err(format!(
                         "{}: invalid placeholder `{{{name}}}` in `{key}`",
@@ -160,6 +175,9 @@ pub fn check_locales(dir: &Path) -> Result<usize, String> {
             let Some(value) = locale.messages.get(key) else {
                 return Err(format!("{}: missing key `{key}`", locale.language));
             };
+            if key.ends_with(".explain") {
+                continue;
+            }
             if placeholders(value)
                 != placeholders(reference.messages.get(key).map_or("", |s| s.as_str()))
             {

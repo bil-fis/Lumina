@@ -3,15 +3,431 @@ language = "en"
 name = "English"
 english_name = "English"
 
+[severity]
+error = "error"
+warning = "warning"
+info = "info"
+hint = "hint"
+
+[label]
+note = "note"
+hint = "hint"
+suggestion = "suggestion"
+
+[cli]
+compile_failed = "could not compile due to {count} error(s)"
+warnings_emitted = "{count} warning(s) emitted"
+
+[messages.LUM0001]
+message = "Internal compiler error. This indicates a bug in the compiler, not in your program. Please report the source that triggered it."
+label = "Internal compiler error. This indicates a bug in the compiler, not in your program. Please report the source that triggered it."
+explain = "Internal compiler error. This indicates a bug in the compiler, not in your program. Please report the source that triggered it."
+
+[messages.LUM0002]
+message = "Internal invariant violation. The compiler reached an unexpected state; please report a minimal reproducer."
+label = "Internal invariant violation. The compiler reached an unexpected state; please report a minimal reproducer."
+explain = "Internal invariant violation. The compiler reached an unexpected state; please report a minimal reproducer."
+
+[messages.LUM0003]
+message = "Unsupported operation in the current build. The feature is recognized but not implemented yet."
+label = "Unsupported operation in the current build. The feature is recognized but not implemented yet."
+explain = "Unsupported operation in the current build. The feature is recognized but not implemented yet."
+
+[messages.LUM0101]
+message = "Cannot read source file. Check that the path exists and is readable."
+label = "Cannot read source file. Check that the path exists and is readable."
+explain = "Cannot read source file. Check that the path exists and is readable.\nExample: `lumina check missing.lu`."
+
+[messages.LUM0102]
+message = "Source file not found. Verify the path and current working directory."
+label = "Source file not found. Verify the path and current working directory."
+explain = "Source file not found. Verify the path and current working directory.\nExample: `lumina run ./src/app.lu`."
+
+[messages.LUM0200]
+message = "Unknown character in source. The lexer cannot classify this byte."
+label = "Unknown character in source. The lexer cannot classify this byte."
+explain = "Unknown character in source. The lexer cannot classify this byte.\nExample: a stray `@` or non-ASCII punctuation outside a string."
+
+[messages.LUM0201]
+message = "Invalid number literal"
+label = "Invalid number literal"
+explain = "Invalid number literal. Check digit separators and suffixes (`f`, `d`, `L`).\nExample: `1__000` or `0xGG`."
+
+[messages.LUM0202]
+message = "Invalid numeric suffix"
+label = "Invalid numeric suffix"
+explain = "Invalid numeric suffix.\n\nA numeric literal has an unrecognized suffix (e.g. 0xGG). Check the suffix after a numeric literal."
+
+[messages.LUM0203]
+message = "Unterminated block comment. Add a matching `*/`."
+label = "Unterminated block comment. Add a matching `*/`."
+explain = "Unterminated block comment. Add a matching `*/`."
+
+[messages.LUM0204]
+message = 'Invalid escape sequence in a string. Use `\n`, `\t`, `\u{...}`, etc.'
+label = 'Invalid escape sequence in a string. Use `\n`, `\t`, `\u{...}`, etc.'
+explain = 'Invalid escape sequence in a string. Use `\n`, `\t`, `\u{...}`, etc.'
+
+[messages.LUM0205]
+message = "Invalid preprocessor directive. Check `#if` / `#define` syntax."
+label = "Invalid preprocessor directive. Check `#if` / `#define` syntax."
+explain = "Invalid preprocessor directive. Check `#if` / `#define` syntax."
+
+[messages.LUM0206]
+message = "Unbalanced preprocessor conditional: a `#if` has no matching `#endif`."
+label = "Unbalanced preprocessor conditional: a `#if` has no matching `#endif`."
+explain = "Unbalanced preprocessor conditional: a `#if` has no matching `#endif`."
+
+[messages.LUM0207]
+message = "Duplicate or conflicting preprocessor definition."
+label = "Duplicate or conflicting preprocessor definition."
+explain = "Duplicate or conflicting preprocessor definition."
+
+[messages.LUM0208]
+message = "Invalid character literal. A character literal must contain exactly one character."
+label = "Invalid character literal. A character literal must contain exactly one character."
+explain = "Invalid character literal. A character literal must contain exactly one character."
+
+[messages.LUM0301]
+message = "Integer literal is too large or cannot be parsed. Use a smaller value or a `long` suffix (`L`)."
+label = "Integer literal is too large or cannot be parsed. Use a smaller value or a `long` suffix (`L`)."
+explain = "Integer literal is too large or cannot be parsed. Use a smaller value or a `long` suffix (`L`)."
+
+[messages.LUM0302]
+message = "Callee is not callable."
+label = "Callee is not callable."
+explain = "Callee is not callable.\n\nThe value before `(` is not a method, delegate, or function type. Common causes:\n  - Misspelled method name\n  - Calling an instance method on a type, or a static method on an instance\n  - Forgetting parentheses or using a field as a function\n\nExample:\n  var int x = 1; x();   // LUM0302: x is not callable\n\nSee also: LUM0303 (undefined member), LUM0311 (argument count), LUM0316 (overload ambiguity)."
+
+[messages.LUM0303]
+message = "Undefined field or member."
+label = "Undefined field or member."
+explain = "Undefined field or member.\n\nThe requested member does not exist on the receiver type. Common causes:\n  - Misspelled field or property name\n  - Accessing a private member from outside its class\n  - Wrong receiver type (e.g. an int where a custom class is expected)\n\nExample:\n  var string s = \"x\"; s.Count;   // LUM0303: string has no Count member\n\nSee also: LUM0302 (not callable), LUM0501 (undefined type)."
+
 [messages.LUM0304]
 message = "type mismatch"
 label = "expected {expected}, found {got}"
-note = "in function {context}, {type_a} cannot be converted to {type_b}"
-hint = "use `as` or explicit cast `(T)x`"
+explain = "Type mismatch.\n\nAn expression's type does not match the expected type. Common causes:\n  - Assigning a value of one type to a variable of another\n  - Returning the wrong type from a function\n  - Passing arguments of the wrong type to a method\n\nExample:\n  var int x = \"hello\";   // LUM0304: expected int, found string\n\nSee also: LUM0305 (undefined identifier), LUM0316 (ambiguous overload)."
+note = "expected {expected}, found {got}"
 
 [messages.LUM0305]
-message = "unused variable"
-label = "variable `{name}` is never used"
+message = "Undefined identifier."
+label = "undefined identifier `{name}`"
+explain = "Undefined identifier.\n\nA name is used before it is declared, is misspelled, or is not in scope.\nCommon causes:\n  - Typo in a variable or type name\n  - Missing `import` for the namespace that defines it\n  - Using a local outside its block\n\nExample:\n  Console.WriteLine(missing);   // LUM0305: undefined identifier\n\nSee also: LUM0501 (undefined type), LUM0303 (undefined member)."
+
+[messages.LUM0306]
+message = "Condition must be a bool. `if`, `while`, and ternary conditions require a boolean expression."
+label = "Condition must be a bool. `if`, `while`, and ternary conditions require a boolean expression."
+explain = "Condition must be a bool. `if`, `while`, and ternary conditions require a boolean expression.\nExample: `if (1) { }` should be `if (1 == 1) { }`."
+
+[messages.LUM0307]
+message = "return type mismatch"
+label = "return type mismatch: expected {expected}, found {got}"
+explain = "Return type mismatch.\n\nThe returned expression's type does not match the function's declared return type."
+
+[messages.LUM0308]
+message = "A void method cannot return a value. Use `return;` instead of `return expr;` in a void method."
+label = "A void method cannot return a value. Use `return;` instead of `return expr;` in a void method."
+explain = "A void method cannot return a value. Use `return;` instead of `return expr;` in a void method."
+
+[messages.LUM0309]
+message = "Invalid use of `this` outside an instance method, or in a static context."
+label = "Invalid use of `this` outside an instance method, or in a static context."
+explain = "Invalid use of `this` outside an instance method, or in a static context."
+
+[messages.LUM0311]
+message = "Wrong number of arguments."
+label = "Wrong number of arguments."
+explain = "Wrong number of arguments.\n\nA call supplies more or fewer arguments than the target method accepts.\nCommon causes:\n  - Forgotten required argument\n  - Extra trailing argument\n  - No matching constructor overload\n\nExample:\n  f(1, 2);   // LUM0311: f expects 1 argument\n\nSee also: LUM0302 (not callable), LUM0316 (ambiguous overload)."
+
+[messages.LUM0312]
+message = "A void value cannot be used here. Void methods do not produce a value for assignment or expressions."
+label = "A void value cannot be used here. Void methods do not produce a value for assignment or expressions."
+explain = "A void value cannot be used here. Void methods do not produce a value for assignment or expressions."
+
+[messages.LUM0313]
+message = "Only arrays (and indexable collections) can be indexed with `[]`."
+label = "Only arrays (and indexable collections) can be indexed with `[]`."
+explain = "Only arrays (and indexable collections) can be indexed with `[]`."
+
+[messages.LUM0314]
+message = "Argument type mismatch. One of the arguments to a call has the wrong type."
+label = "Argument type mismatch. One of the arguments to a call has the wrong type."
+explain = "Argument type mismatch. One of the arguments to a call has the wrong type."
+
+[messages.LUM0315]
+message = "Expression cannot be assigned to. The left side of `=` must be a variable, field, or index expression."
+label = "Expression cannot be assigned to. The left side of `=` must be a variable, field, or index expression."
+explain = "Expression cannot be assigned to. The left side of `=` must be a variable, field, or index expression."
+
+[messages.LUM0316]
+message = "Ambiguous overload."
+label = "Ambiguous overload."
+explain = "Ambiguous overload.\n\nMore than one overload matches the call with equal cost, so the compiler cannot choose.\nAdd an explicit cast or use a more specific argument type.\n\nExample:\n  f(null);   // LUM0316: matches both f(string) and f(Object)\n\nSee also: LUM0304 (type mismatch), LUM0311 (argument count)."
+
+[messages.LUM0320]
+message = "Reachability warning: statements after a terminating `return` / `throw` are unreachable."
+label = "Reachability warning: statements after a terminating `return` / `throw` are unreachable."
+explain = "Reachability warning: statements after a terminating `return` / `throw` are unreachable."
+
+[messages.LUM0321]
+message = "Missing return."
+label = "Missing return."
+explain = "Missing return.\n\nA non-void method has a control-flow path that does not return a value.\nAdd a `return` at the end or in every branch.\n\nExample:\n  fn F() -> int { if (x) { return 1; } }   // LUM0321: missing return\n\nSee also: LUM0308 (void method returning a value)."
+
+[messages.LUM0322]
+message = "Unused value warning. An expression result is computed but never used."
+label = "Unused value warning. An expression result is computed but never used."
+explain = "Unused value warning. An expression result is computed but never used."
+
+[messages.LUM0402]
+message = "Unexpected token."
+label = "Unexpected token."
+explain = "Unexpected token.\n\nThe parser found a token where the grammar expected something else. Common causes:\n  - Missing semicolon, comma, or closing bracket\n  - Unbalanced parentheses or braces\n  - Misspelled keyword\n\nExample:\n  var int x = 1   // LUM0402: expected ';'"
+
+[messages.LUM0410]
+message = "Expected a declaration (class, interface, enum, struct, function, or namespace) at this position."
+label = "Expected a declaration (class, interface, enum, struct, function, or namespace) at this position."
+explain = "Expected a declaration (class, interface, enum, struct, function, or namespace) at this position."
+
+[messages.LUM0411]
+message = "Unexpected item. The token cannot appear here in a class, file, or switch arm."
+label = "Unexpected item. The token cannot appear here in a class, file, or switch arm."
+explain = "Unexpected item. The token cannot appear here in a class, file, or switch arm."
+
+[messages.LUM0420]
+message = "Unsupported unary operator. For example, unary `+` is not implemented; use `x` directly."
+label = "Unsupported unary operator. For example, unary `+` is not implemented; use `x` directly."
+explain = "Unsupported unary operator. For example, unary `+` is not implemented; use `x` directly."
+
+[messages.LUM0430]
+message = "Expected a pattern in a `switch` arm or `is` expression."
+label = "Expected a pattern in a `switch` arm or `is` expression."
+explain = "Expected a pattern in a `switch` arm or `is` expression."
+
+[messages.LUM0501]
+message = "Undefined type."
+label = "undefined type `{name}`"
+explain = "Undefined type.\n\nA type name cannot be resolved. Common causes:\n  - Misspelled type name\n  - Missing `import` for the type's namespace\n  - Using a type before it is declared\n\nExample:\n  var List<int> xs;   // LUM0501 if `import List;` is missing\n\nSee also: LUM0305 (undefined identifier), LUM0502 (duplicate type)."
+
+[messages.LUM0502]
+message = "Duplicate type declaration. Two types share the same fully qualified name."
+label = "Duplicate type declaration. Two types share the same fully qualified name."
+explain = "Duplicate type declaration. Two types share the same fully qualified name."
+
+[messages.LUM0503]
+message = "Duplicate member declaration. A type declares the same field, method, or property twice."
+label = "Duplicate member declaration. A type declares the same field, method, or property twice."
+explain = "Duplicate member declaration. A type declares the same field, method, or property twice."
+
+[messages.LUM0504]
+message = "Invalid base type. A class cannot inherit from itself, a sealed type, or a non-class."
+label = "Invalid base type. A class cannot inherit from itself, a sealed type, or a non-class."
+explain = "Invalid base type. A class cannot inherit from itself, a sealed type, or a non-class."
+
+[messages.LUM0510]
+message = "Inheritance cycle. A type directly or indirectly inherits from itself."
+label = "Inheritance cycle. A type directly or indirectly inherits from itself."
+explain = "Inheritance cycle.\n\nA type directly or indirectly inherits from itself."
+
+[messages.LUM0511]
+message = "Generic constraint violation. A type argument does not satisfy a `where` constraint."
+label = "Generic constraint violation. A type argument does not satisfy a `where` constraint."
+explain = "Generic constraint violation. A type argument does not satisfy a `where` constraint."
+
+[messages.LUM0512]
+message = "Invalid interface implementation. A class claims to implement an interface without providing required members."
+label = "Invalid interface implementation. A class claims to implement an interface without providing required members."
+explain = "Invalid interface implementation. A class claims to implement an interface without providing required members."
+
+[messages.LUM0513]
+message = "Invalid access modifier in this context (e.g. `private` on a top-level type)."
+label = "Invalid access modifier in this context (e.g. `private` on a top-level type)."
+explain = "Invalid access modifier in this context (e.g. `private` on a top-level type)."
+
+[messages.LUM0514]
+message = "Invalid override. The method does not override an accessible base method."
+label = "Invalid override. The method does not override an accessible base method."
+explain = "Invalid override. The method does not override an accessible base method."
+
+[messages.LUM0515]
+message = "Invalid constant expression. A `const` initializer must be compile-time evaluable."
+label = "Invalid constant expression. A `const` initializer must be compile-time evaluable."
+explain = "Invalid constant expression. A `const` initializer must be compile-time evaluable."
+
+[messages.LUM0520]
+message = "Static/instance context violation. An instance member was accessed from a static context, or vice versa."
+label = "Static/instance context violation. An instance member was accessed from a static context, or vice versa."
+explain = "Static/instance context violation. An instance member was accessed from a static context, or vice versa.\nExample: calling an instance method from `static fn Main()` without an object."
+
+[messages.LUM0521]
+message = "Invalid field initializer. A field initializer cannot reference instance members or non-constant values."
+label = "Invalid field initializer. A field initializer cannot reference instance members or non-constant values."
+explain = "Invalid field initializer. A field initializer cannot reference instance members or non-constant values."
+
+[messages.LUM0522]
+message = "Invalid property declaration. A property needs at least one accessor or a valid auto-property initializer."
+label = "Invalid property declaration. A property needs at least one accessor or a valid auto-property initializer."
+explain = "Invalid property declaration. A property needs at least one accessor or a valid auto-property initializer."
+
+[messages.LUM0530]
+message = "Invalid attribute/annotation usage. Check the annotation name, target, and arguments."
+label = "Invalid attribute/annotation usage. Check the annotation name, target, and arguments."
+explain = "Invalid attribute/annotation usage. Check the annotation name, target, and arguments."
+
+[messages.LUM0600]
+message = "Lowering is not implemented for this language construct in the current version."
+label = "Lowering is not implemented for this language construct in the current version."
+explain = "Lowering is not implemented for this language construct in the current version."
+
+[messages.LUM0601]
+message = "LIR stack underflow during lowering. The generated instruction sequence pops more values than it pushes; usually a lowering bug."
+label = "LIR stack underflow during lowering. The generated instruction sequence pops more values than it pushes; usually a lowering bug."
+explain = "LIR stack underflow during lowering. The generated instruction sequence pops more values than it pushes; usually a lowering bug."
+
+[messages.LUM0602]
+message = "LIR stack overflow or unbalanced stack. The generated instruction sequence leaves unexpected values on the stack."
+label = "LIR stack overflow or unbalanced stack. The generated instruction sequence leaves unexpected values on the stack."
+explain = "LIR stack overflow or unbalanced stack. The generated instruction sequence leaves unexpected values on the stack."
+
+[messages.LUM0603]
+message = "Invalid local slot in generated LIR. A local index is out of range for the chunk."
+label = "Invalid local slot in generated LIR. A local index is out of range for the chunk."
+explain = "Invalid local slot in generated LIR. A local index is out of range for the chunk."
+
+[messages.LUM0604]
+message = "Invalid argument slot in generated LIR. An argument index is out of range for the method signature."
+label = "Invalid argument slot in generated LIR. An argument index is out of range for the method signature."
+explain = "Invalid argument slot in generated LIR. An argument index is out of range for the method signature."
+
+[messages.LUM0605]
+message = "Invalid constant pool reference in generated LIR."
+label = "Invalid constant pool reference in generated LIR."
+explain = "Invalid constant pool reference in generated LIR."
+
+[messages.LUM0606]
+message = "Invalid branch target in generated LIR. A jump points outside the instruction stream."
+label = "Invalid branch target in generated LIR. A jump points outside the instruction stream."
+explain = "Invalid branch target in generated LIR. A jump points outside the instruction stream."
+
+[messages.LUM0607]
+message = "Invalid exception handler range in generated LIR."
+label = "Invalid exception handler range in generated LIR."
+explain = "Invalid exception handler range in generated LIR."
+
+[messages.LUM0608]
+message = "Invalid method reference in generated LIR."
+label = "Invalid method reference in generated LIR."
+explain = "Invalid method reference in generated LIR."
+
+[messages.LUM0609]
+message = "Invalid type reference in generated LIR."
+label = "Invalid type reference in generated LIR."
+explain = "Invalid type reference in generated LIR."
+
+[messages.LUM0610]
+message = "LIR verification failed: value type mismatch on the operand stack."
+label = "LIR verification failed: value type mismatch on the operand stack."
+explain = "LIR verification failed: value type mismatch on the operand stack."
+
+[messages.LUM0611]
+message = "LIR verification failed: wrong stack height at a join point."
+label = "LIR verification failed: wrong stack height at a join point."
+explain = "LIR verification failed: wrong stack height at a join point."
+
+[messages.LUM0612]
+message = "LIR verification failed: invalid return kind for this chunk."
+label = "LIR verification failed: invalid return kind for this chunk."
+explain = "LIR verification failed: invalid return kind for this chunk."
+
+[messages.LUM0613]
+message = "LIR verification failed: duplicate or unreachable local slot."
+label = "LIR verification failed: duplicate or unreachable local slot."
+explain = "LIR verification failed: duplicate or unreachable local slot."
+
+[messages.LUM0614]
+message = "LIR verification failed: invalid switch table or pattern arm."
+label = "LIR verification failed: invalid switch table or pattern arm."
+explain = "LIR verification failed: invalid switch table or pattern arm."
+
+[messages.LUM0615]
+message = "LIR verification failed: invalid delegate or method reference."
+label = "LIR verification failed: invalid delegate or method reference."
+explain = "LIR verification failed: invalid delegate or method reference."
+
+[messages.LUM0616]
+message = "LIR verification failed: unknown type pattern operand."
+label = "LIR verification failed: unknown type pattern operand."
+explain = "LIR verification failed: unknown type pattern operand."
+
+[messages.LUM0617]
+message = "LIR verification failed: primitive type pattern used with a non-primitive value."
+label = "LIR verification failed: primitive type pattern used with a non-primitive value."
+explain = "LIR verification failed: primitive type pattern used with a non-primitive value."
+
+[messages.LUM0618]
+message = "LIR verification failed: extern function index out of bounds."
+label = "LIR verification failed: extern function index out of bounds."
+explain = "LIR verification failed: extern function index out of bounds."
+
+[messages.LUM0620]
+message = "LIR verification failed: CLR object type or property index out of bounds."
+label = "LIR verification failed: CLR object type or property index out of bounds."
+explain = "LIR verification failed: CLR object type or property index out of bounds."
+
+[messages.LUM0700]
+message = "Lowering could not generate code for an expression or statement. The construct is parsed but has no LIR lowering yet."
+label = "Lowering could not generate code for an expression or statement. The construct is parsed but has no LIR lowering yet."
+explain = "Lowering could not generate code for an expression or statement. The construct is parsed but has no LIR lowering yet.\nExample: an unsupported expression in a method body."
+
+[messages.LUM0701]
+message = "Code generation failed. The target container could not be produced from the LIR program."
+label = "Code generation failed. The target container could not be produced from the LIR program."
+explain = "Code generation failed. The target container could not be produced from the LIR program."
+
+[messages.LUM0702]
+message = "Missing entry point. A program must declare `public static fn Main() -> int`."
+label = "Missing entry point. A program must declare `public static fn Main() -> int`."
+explain = "Missing entry point. A program must declare `public static fn Main() -> int`.\nExample:\n  public class Program { public static fn Main() -> int { return 0; } }"
+
+[messages.LUM0703]
+message = "Native build failed. Check that the toolchain files (`luminabase.dll`, `luminart.dll`) are next to `lumina.exe`."
+label = "Native build failed. Check that the toolchain files (`luminabase.dll`, `luminart.dll`) are next to `lumina.exe`."
+explain = "Native build failed. Check that the toolchain files (`luminabase.dll`, `luminart.dll`) are next to `lumina.exe`."
+
+[messages.LUM0705]
+message = "Standard-library mark misuse"
+label = "Standard-library mark misuse"
+explain = "Standard-library mark misuse.\n\n@LuminaStd marks a type as part of the Lumina standard library. It is reserved for stdlib source files."
+
+[messages.LUM0706]
+message = "An `extern fn` declaration requires `@import(\"library.dll\")` naming the dynamic library that exports the symbol."
+label = "An `extern fn` declaration requires `@import(\"library.dll\")` naming the dynamic library that exports the symbol."
+explain = "An `extern fn` declaration requires `@import(\"library.dll\")` naming the dynamic library that exports the symbol."
+
+[messages.LUM0707]
+message = "FFI supports primitive types, `string` and `System.IntPtr` only; struct/class parameters or return types cannot be marshalled."
+label = "FFI supports primitive types, `string` and `System.IntPtr` only; struct/class parameters or return types cannot be marshalled."
+explain = "FFI supports primitive types, `string` and `System.IntPtr` only; struct/class parameters or return types cannot be marshalled."
+
+[messages.LUM0709]
+message = "Versioned `<PackageReference>` in a `.mproj` file is not supported; use `<ProjectReference Include=\"path/to/Lib.mproj\" />` instead."
+label = "Versioned `<PackageReference>` in a `.mproj` file is not supported; use `<ProjectReference Include=\"path/to/Lib.mproj\" />` instead."
+explain = "Versioned `<PackageReference>` in a `.mproj` file is not supported; use `<ProjectReference Include=\"path/to/Lib.mproj\" />` instead."
+
+[messages.LUM0710]
+message = "CLR usage (`DotNet.` / `DotNet::`) requires `<EnableDotNet>true</EnableDotNet>` in the project's `.mproj` file."
+label = "CLR usage (`DotNet.` / `DotNet::`) requires `<EnableDotNet>true</EnableDotNet>` in the project's `.mproj` file."
+explain = "CLR usage (`DotNet.` / `DotNet::`) requires `<EnableDotNet>true</EnableDotNet>` in the project's `.mproj` file."
+
+[messages.LUM0711]
+message = "CLR methods with a return value are not supported in this version; only void CLR methods can be called."
+label = "CLR methods with a return value are not supported in this version; only void CLR methods can be called."
+explain = "CLR methods with a return value are not supported in this version; only void CLR methods can be called."
+
+[messages.LUM0201.separator]
+message = "Invalid numeric separator"
+label = "Invalid numeric separator"
+explain = "Invalid numeric separator.\n\nA `_` cannot appear at the start or end of a numeric literal."
 
 [messages.LUM0000]
 hint = "run `lumina --explain {code}` for details"

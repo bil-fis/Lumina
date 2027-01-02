@@ -101,7 +101,7 @@ fn render_full_diagnostic_matches_expected_text() {
         "   |     ^ expected ')'\n",
         "   = note: 第一条 note\n",
         "   = note: 第二条 note\n",
-        "   = 建议: 插入 ')'\n",
+        "   = suggestion: 插入 ')'\n",
         "   | - fn Foo(\n",
         "   | + fn Foo()\n",
         "   = hint: run `lumina --explain LUM0001` for details\n",
@@ -361,6 +361,72 @@ fn test_render_i18n_hint() {
     let mut sm = SourceMap::new();
     sm.add("example.lu", "var int x = \"hello\";");
     let rendered = lumina_diag::render_with_lang(&d, &sm, "zh-CN");
-    assert!(rendered.contains("= hint:"), "{rendered}");
+    assert!(rendered.contains("= 提示:"), "{rendered}");
     assert!(rendered.contains("LUM0304"), "{rendered}");
+}
+
+fn lexer_style_diagnostic(code: &'static str, message: &str) -> Diagnostic {
+    let mut sm = SourceMap::new();
+    let file = sm.add("t.lu", "var int x = 0xGG;");
+    let _ = sm;
+    Diagnostic {
+        code,
+        severity: Severity::Error,
+        message: message.to_owned(),
+        message_key: Some(format!("{code}.message")),
+        message_args: Default::default(),
+        span: Span {
+            file,
+            start: 12,
+            end: 14,
+        },
+        labels: vec![Label {
+            span: Span {
+                file,
+                start: 12,
+                end: 14,
+            },
+            message: message.to_owned(),
+            message_key: Some(format!("{code}.label")),
+            message_args: Default::default(),
+        }],
+        notes: Vec::new(),
+        suggestions: Vec::new(),
+    }
+}
+
+#[test]
+fn test_render_error_zh_cn() {
+    let mut sm = SourceMap::new();
+    sm.add("t.lu", "var int x = 0xGG;");
+    let diagnostic = lexer_style_diagnostic("LUM0201", "invalid number literal");
+    let rendered = lumina_diag::render_with_lang(&diagnostic, &sm, "zh-CN");
+    assert!(
+        rendered.contains("错误[LUM0201]: 无效的数字字面量"),
+        "{rendered}"
+    );
+    assert!(rendered.contains("^^ 无效的数字字面量"), "{rendered}");
+}
+
+#[test]
+fn test_render_hint_label_zh_cn() {
+    let mut sm = SourceMap::new();
+    sm.add("t.lu", "var int x = 0xGG;");
+    let diagnostic = lexer_style_diagnostic("LUM0201", "invalid number literal");
+    let rendered = lumina_diag::render_with_lang(&diagnostic, &sm, "zh-CN");
+    assert!(rendered.contains("= 提示:"), "{rendered}");
+    assert!(!rendered.contains("= hint:"), "{rendered}");
+}
+
+#[test]
+fn test_render_error_en() {
+    let mut sm = SourceMap::new();
+    sm.add("t.lu", "var int x = 0xGG;");
+    let diagnostic = lexer_style_diagnostic("LUM0201", "invalid number literal");
+    let rendered = lumina_diag::render_with_lang(&diagnostic, &sm, "en");
+    assert!(
+        rendered.contains("error[LUM0201]: invalid number literal"),
+        "{rendered}"
+    );
+    assert!(rendered.contains("= hint:"), "{rendered}");
 }

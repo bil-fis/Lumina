@@ -504,7 +504,12 @@ impl<'a> FnCtx<'a> {
             message_key: Some("LUM0501.message".into()),
             message_args: Default::default(),
             span,
-            labels: vec![Label { span, message, message_key: Some("LUM0501.label".into()), message_args: Default::default() }],
+            labels: vec![Label {
+                span,
+                message,
+                message_key: Some("LUM0501.label".into()),
+                message_args: Default::default(),
+            }],
             notes: Vec::new(),
             suggestions: Vec::new(),
         });
@@ -520,7 +525,12 @@ impl<'a> FnCtx<'a> {
             message_key: Some(format!("{code}.message")),
             message_args: args.clone(),
             span,
-            labels: vec![Label { span, message, message_key: Some(format!("{code}.label")), message_args: args }],
+            labels: vec![Label {
+                span,
+                message,
+                message_key: Some(format!("{code}.label")),
+                message_args: args,
+            }],
             notes: Vec::new(),
             suggestions: Vec::new(),
         });
@@ -1989,16 +1999,30 @@ fn clr_call_return_ty(segments: &[Ident]) -> SemTy {
 /// i18n template can reproduce the same values in another language.
 fn extract_message_args(message: &str) -> std::collections::HashMap<String, String> {
     let mut args = std::collections::HashMap::new();
-    if let Some(rest) = message.strip_prefix("expected ") {
+    // Matches `expected X, found Y` anywhere, including prefixes such as
+    // `type mismatch: expected int, found string`.
+    if let Some(index) = message.find("expected ") {
+        let rest = &message[index + "expected ".len()..];
         if let Some((expected, tail)) = rest.split_once(", found ") {
-            args.insert("expected".to_owned(), expected.to_owned());
-            args.insert("got".to_owned(), tail.to_owned());
+            args.insert("expected".to_owned(), clean_arg(expected));
+            args.insert("got".to_owned(), clean_arg(tail));
         }
     }
     if let Some(start) = message.find('`') {
         if let Some(end) = message[start + 1..].find('`') {
-            args.insert("name".to_owned(), message[start + 1..start + 1 + end].to_owned());
+            args.insert(
+                "name".to_owned(),
+                message[start + 1..start + 1 + end].to_owned(),
+            );
         }
     }
     args
+}
+
+/// Trims surrounding quotes/backticks and trailing punctuation from an arg.
+fn clean_arg(text: &str) -> String {
+    text.trim()
+        .trim_matches(['`', '\'', '"'])
+        .trim_end_matches(['.', ';', ','])
+        .to_owned()
 }

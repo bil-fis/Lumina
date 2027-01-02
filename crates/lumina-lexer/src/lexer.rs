@@ -155,17 +155,26 @@ impl<'a> Lexer<'a> {
             start: self.start_offset + start as u32,
             end: self.start_offset + end as u32,
         };
+        let message_key = match (code, message) {
+            ("LUM0201", "invalid number literal") => Some(format!("{code}.message")),
+            ("LUM0201", "invalid numeric separator") => Some(format!("{code}.separator.message")),
+            ("LUM0202", "invalid numeric suffix") => Some(format!("{code}.message")),
+            _ => None,
+        };
+        let label_key = message_key
+            .as_ref()
+            .map(|key| key.replace(".message", ".label"));
         diagnostics.push(Diagnostic {
             code,
             severity: Severity::Error,
             message: message.to_owned(),
-            message_key: None,
+            message_key,
             message_args: Default::default(),
             span,
             labels: vec![Label {
                 span,
                 message: message.to_owned(),
-                message_key: None,
+                message_key: label_key,
                 message_args: Default::default(),
             }],
             notes: Vec::new(),

@@ -1,0 +1,9 @@
+// Expected: LUM0510 — inheritance cycle (SelfBase extends SelfBase).
+namespace CompileFail;
+
+public class SelfBase extends SelfBase {
+    @EntryMain
+    public static fn Main() -> int {
+        return 0;
+    }
+}

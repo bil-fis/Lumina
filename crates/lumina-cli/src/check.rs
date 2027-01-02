@@ -98,18 +98,38 @@ pub fn run_check(files: &[PathBuf], dump_ast: bool, dump_doc: bool, deny_warning
         .filter(|diagnostic| diagnostic.severity == Severity::Warning)
         .count();
 
+    let lang = lumina_diag::i18n::current_lang();
+    let error_prefix = lumina_diag::i18n::lookup("severity.error", lang).unwrap_or("error");
+    let warning_prefix = lumina_diag::i18n::lookup("severity.warning", lang).unwrap_or("warning");
+
     if has_error || errors > 0 || (deny_warnings && warnings > 0) {
-        eprintln!("error: could not compile due to {} error(s)", errors);
+        let template = lumina_diag::i18n::lookup("cli.compile_failed", lang)
+            .unwrap_or("could not compile due to {count} error(s)");
+        let args = std::collections::HashMap::from([("count".to_owned(), errors.to_string())]);
+        eprintln!(
+            "{error_prefix}: {}",
+            lumina_diag::i18n::fill_template(template, &args)
+        );
         if warnings > 0 {
-            eprintln!("warning: {} warning(s) emitted", warnings);
+            print_warning_summary(warning_prefix, warnings, lang);
         }
         return 1;
     }
 
     if warnings > 0 {
-        eprintln!("warning: {} warning(s) emitted", warnings);
+        print_warning_summary(warning_prefix, warnings, lang);
     }
     0
+}
+
+fn print_warning_summary(prefix: &str, warnings: usize, lang: &str) {
+    let template = lumina_diag::i18n::lookup("cli.warnings_emitted", lang)
+        .unwrap_or("{count} warning(s) emitted");
+    let args = std::collections::HashMap::from([("count".to_owned(), warnings.to_string())]);
+    eprintln!(
+        "{prefix}: {}",
+        lumina_diag::i18n::fill_template(template, &args)
+    );
 }
 
 fn print_file_doc(doc: &FileDoc, file_name: &str) {

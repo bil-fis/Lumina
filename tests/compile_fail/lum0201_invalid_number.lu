@@ -1,0 +1,10 @@
+// Expected: LUM0201 — invalid hexadecimal literal.
+namespace CompileFail;
+
+public class InvalidNumber {
+    @EntryMain
+    public static fn Main() -> int {
+        var int x = 0xGG;
+        return x;
+    }
+}

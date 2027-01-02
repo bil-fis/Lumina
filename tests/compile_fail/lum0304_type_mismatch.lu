@@ -1,0 +1,10 @@
+// Expected: LUM0304 — assigning a string literal to an int variable.
+namespace CompileFail;
+
+public class TypeMismatch {
+    @EntryMain
+    public static fn Main() -> int {
+        var int x = "hello";
+        return x;
+    }
+}

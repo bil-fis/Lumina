@@ -1,0 +1,9 @@
+// Expected: LUM0307 — returning a void method call from an int function.
+namespace CompileFail;
+
+public class VoidValue {
+    @EntryMain
+    public static fn Main() -> int {
+        return Console.WriteLine("hi");
+    }
+}

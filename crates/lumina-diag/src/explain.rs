@@ -18,7 +18,15 @@ pub const KNOWN_CODES: &[&str] = &[
     "LUM0711",
 ];
 
-/// Returns the explanation for a diagnostic code, or `None` for unknown codes.
+/// Returns the explanation for `code` in `lang`, falling back to English.
+///
+/// Translations live in the i18n catalog under `<code>.explain`; the hardcoded
+/// English text below remains the final fallback.
+pub fn lookup_with_lang(code: &str, lang: &str) -> Option<&'static str> {
+    crate::i18n::lookup(&format!("{code}.explain"), lang).or_else(|| lookup(code))
+}
+
+/// Returns the English explanation for a diagnostic code, or `None` for unknown codes.
 pub fn lookup(code: &str) -> Option<&'static str> {
     Some(match code {
         // ---- LUM00xx: internal / tooling ----
