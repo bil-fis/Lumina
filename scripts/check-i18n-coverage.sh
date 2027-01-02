@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # CI gate: i18n coverage for all user-facing binaries.
 #
-# Equivalent of the GitHub Actions step described in locales/README.md.
+# Equivalent of the GitHub Actions step described in CONTRIBUTING.md.
 # lumina-i18nc is explicitly exempt (build-time tool, analogous to msgfmt).
 #
 # Usage: scripts/check-i18n-coverage.sh [release|debug]
