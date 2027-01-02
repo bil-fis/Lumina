@@ -113,6 +113,8 @@ pub struct ExecutableManifest {
     pub legal_trademarks: String,
     /// Product version override (defaults to `version`).
     pub product_version: String,
+    /// Serialized `RT_LUMINAC` compiler metadata payload (empty when absent).
+    pub compiler_info: Vec<u8>,
     /// Raw bytes of an `.ico` file, when configured.
     pub icon_ico: Option<Vec<u8>>,
     /// Manifest XML, when configured.
@@ -170,6 +172,7 @@ pub fn parse_manifest(toml_path: &Path) -> Result<ExecutableManifest, ManifestEr
         comments: get_string("comments"),
         legal_trademarks: get_string("legal_trademarks"),
         product_version: get_string("product_version"),
+        compiler_info: Vec::new(),
         icon_ico,
         manifest_xml,
     })
@@ -478,6 +481,16 @@ pub fn build_resource_section(manifest: &ExecutableManifest) -> Result<Vec<u8>, 
         name_id: 1,
         data: build_version_info(manifest),
     });
+
+    // Lumina compiler identity as a custom resource type; keeps the PE section
+    // count unchanged while remaining readable by resource viewers and tools.
+    if !manifest.compiler_info.is_empty() {
+        items.push(ResourceItem {
+            type_id: crate::COMPILER_INFO_RESOURCE_ID,
+            name_id: 1,
+            data: manifest.compiler_info.clone(),
+        });
+    }
 
     // Icons, when configured.
     if let Some(ico_bytes) = &manifest.icon_ico {

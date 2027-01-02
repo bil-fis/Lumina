@@ -351,7 +351,8 @@ fn write_single_file(
             return 1;
         }
     };
-    let manifest = with_default_metadata(manifest.clone(), assembly_name, [0, 2, 1, 0]);
+    let mut manifest = with_default_metadata(manifest.clone(), assembly_name, [0, 2, 1, 0]);
+    manifest.compiler_info = compiler_info_bytes();
     match lumina_codegen::build_resource_section(&manifest) {
         Ok(resource) => {
             if let Err(error) = lumina_codegen::fill_resource_section(&mut exe, &resource) {
@@ -363,15 +364,6 @@ fn write_single_file(
             eprintln!("error: cannot build resource section: {error}");
             return 1;
         }
-    }
-    // Inject before `append_blob` so the trailing LUMI payload stays intact.
-    if let Err(error) = lumina_codegen::add_pe_section(
-        &mut exe,
-        lumina_codegen::COMPILER_INFO_SECTION,
-        &compiler_info_bytes(),
-    ) {
-        eprintln!("error: cannot embed compiler info in single-file exe: {error}");
-        return 1;
     }
     let blob = match lumina_codegen::program_blob(program) {
         Ok(blob) => blob,
@@ -735,14 +727,6 @@ fn emit_build(
         }
     };
     let compiler_info = compiler_info_bytes();
-    if let Err(error) = lumina_codegen::add_pe_section(
-        &mut app_dll,
-        lumina_codegen::COMPILER_INFO_SECTION,
-        &compiler_info,
-    ) {
-        eprintln!("error: cannot embed compiler info in app dll: {error}");
-        return 1;
-    }
 
     // app.exe: bootstrap template with resources filled (no appended blob).
     let template_bytes = match fs::read(&template) {
@@ -762,27 +746,32 @@ fn emit_build(
             return 1;
         }
     };
-    if let Err(error) = lumina_codegen::add_pe_section(
-        &mut exe_bytes,
-        lumina_codegen::COMPILER_INFO_SECTION,
-        &compiler_info,
-    ) {
-        eprintln!("error: cannot embed compiler info in app exe: {error}");
-        return 1;
-    }
 
-    let manifest = with_default_metadata(manifest, &assembly_name, assembly_version);
-    match lumina_codegen::build_resource_section(&manifest) {
-        Ok(resource) => {
-            if let Err(error) = lumina_codegen::fill_resource_section(&mut exe_bytes, &resource) {
-                eprintln!("error: cannot fill resource section: {error}");
-                return 1;
-            }
-        }
+    let mut manifest = with_default_metadata(manifest, &assembly_name, assembly_version);
+    manifest.compiler_info = compiler_info;
+    let resource = match lumina_codegen::build_resource_section(&manifest) {
+        Ok(resource) => resource,
         Err(error) => {
             eprintln!("error: cannot build resource section: {error}");
             return 1;
         }
+    };
+    if let Err(error) = lumina_codegen::fill_resource_section(&mut exe_bytes, &resource) {
+        eprintln!("error: cannot fill resource section: {error}");
+        return 1;
+    }
+
+    // app.dll: give it a `.rsrc` section sized to the generated resource tree,
+    // then fill it with the same version info and compiler metadata as the EXE.
+    if let Err(error) =
+        lumina_codegen::add_pe_section(&mut app_dll, b".rsrc\0\0\0", &vec![0u8; resource.len()])
+    {
+        eprintln!("error: cannot add resource section to app dll: {error}");
+        return 1;
+    }
+    if let Err(error) = lumina_codegen::fill_resource_section(&mut app_dll, &resource) {
+        eprintln!("error: cannot fill resource section of app dll: {error}");
+        return 1;
     }
 
     let output_dir = output.map_or_else(|| PathBuf::from("target"), Path::to_path_buf);

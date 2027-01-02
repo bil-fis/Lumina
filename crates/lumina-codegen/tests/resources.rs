@@ -15,6 +15,7 @@ fn manifest(version: [u16; 4]) -> ExecutableManifest {
         comments: String::new(),
         legal_trademarks: String::new(),
         product_version: String::new(),
+        compiler_info: Vec::new(),
         icon_ico: None,
         manifest_xml: None,
     }
@@ -257,4 +258,33 @@ fn test_version_info_includes_explorer_fields() {
             "version resource missing {text}"
         );
     }
+}
+
+#[test]
+fn test_compiler_info_custom_resource() {
+    let mut m = manifest([0, 2, 1, 0]);
+    m.compiler_info = b"LUMC\x01payload".to_vec();
+    let tree = build_resource_section(&m).expect("build resource with compiler info");
+    // Root has 2 type entries: RT_VERSION and RT_LUMINAC (0x8001).
+    let u16at = |at: usize| u16::from_le_bytes(tree[at..at + 2].try_into().unwrap()) as usize;
+    let u32at = |at: usize| u32::from_le_bytes(tree[at..at + 4].try_into().unwrap());
+    assert_eq!(u16at(14), 2);
+    assert!(
+        (0..2).any(|index| u32at(16 + index * 8) == lumina_codegen::COMPILER_INFO_RESOURCE_ID),
+        "RT_LUMINAC type entry missing from root directory"
+    );
+    let mut exe = template_exe();
+    fill_resource_section(&mut exe, &tree).expect("fill resource");
+    let rsrc = object::File::parse(&exe[..])
+        .expect("parse filled exe")
+        .section_by_name(".rsrc")
+        .expect(".rsrc exists")
+        .data()
+        .unwrap()
+        .to_vec();
+    let needle = b"LUMC\x01payload";
+    assert!(
+        rsrc.windows(needle.len()).any(|w| w == needle),
+        "compiler info resource payload missing"
+    );
 }

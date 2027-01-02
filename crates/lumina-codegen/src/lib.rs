@@ -13,7 +13,7 @@ mod resources;
 pub use bootstrap_template::{append_blob, extract_base_exe, TemplateError, BLOB_MAGIC};
 pub use compiler_info::{
     build_compiler_info_section, parse_compiler_info, CompilerInfo, CompilerInfoData,
-    COMPILER_INFO_MAGIC, COMPILER_INFO_SECTION, COMPILER_INFO_VERSION,
+    COMPILER_INFO_MAGIC, COMPILER_INFO_RESOURCE_ID, COMPILER_INFO_VERSION,
 };
 pub use elf::ElfImageBuilder;
 pub use metadata::{build_managed_text, build_runtime_dll_metadata, AssemblyInfo, RuntimeBinding};

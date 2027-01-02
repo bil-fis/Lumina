@@ -556,12 +556,20 @@ fn test_build_exe_and_dll_have_compiler_info() {
     for name in ["HelloApp.exe", "HelloApp.dll"] {
         let bytes = std::fs::read(output.join(name)).unwrap();
         let file = object::File::parse(&bytes[..]).expect("parse built PE");
-        let section = file
-            .section_by_name(".luminac")
-            .expect("missing .luminac compiler metadata section");
-        let data = section.data().unwrap();
-        assert!(data.starts_with(b"LUMC"), "{name}: bad .luminac magic");
-        let info = lumina_codegen::parse_compiler_info(data).expect("parse .luminac");
+        assert!(
+            file.section_by_name(".luminac").is_none(),
+            "{name}: compiler metadata must live in .rsrc, not a separate section"
+        );
+        assert!(
+            file.section_by_name(".rsrc").is_some(),
+            "{name}: missing .rsrc resource section"
+        );
+        let start = bytes
+            .windows(4)
+            .position(|window| window == lumina_codegen::COMPILER_INFO_MAGIC)
+            .unwrap_or_else(|| panic!("{name}: missing RT_LUMINAC payload"));
+        let info =
+            lumina_codegen::parse_compiler_info(&bytes[start..]).expect("parse RT_LUMINAC payload");
         assert_eq!(info.version, env!("CARGO_PKG_VERSION"));
         assert!(info.marker.contains("Lumina Compiler"));
         assert!(info.marker.contains("LuminaCompilerMetadata"));

@@ -1,15 +1,16 @@
 //! Compiler identity embedded in built Lumina executables.
 //!
-//! The `.luminac` section is a private, read-only data section. It carries a
-//! plain-ASCII compiler signature (visible to `strings`, resource inspectors
-//! and custom TrID / DetectItEasy signatures) followed by structured
-//! key/value metadata. Unlike a CLR header, it never causes Windows to load
-//! the .NET runtime.
+//! The payload is stored as a custom `RT_LUMINAC` resource inside the PE
+//! `.rsrc` section (rather than an extra PE section), keeping the section
+//! count at the bootstrap template's baseline. It carries a plain-ASCII
+//! compiler signature (visible to `strings`, resource inspectors and custom
+//! TrID / DetectItEasy signatures) followed by structured key/value metadata.
+//! Unlike a CLR header, it never causes Windows to load the .NET runtime.
 
 use crate::CodegenError;
 
-/// Name of the private section carrying compiler metadata (8 bytes, PE limit).
-pub const COMPILER_INFO_SECTION: &[u8] = b".luminac";
+/// Custom Win32 resource type ID for the Lumina compiler metadata resource.
+pub const COMPILER_INFO_RESOURCE_ID: u32 = 0x8001;
 
 /// Magic prefix of the compiler metadata payload.
 pub const COMPILER_INFO_MAGIC: &[u8; 4] = b"LUMC";
@@ -73,7 +74,7 @@ fn push_short(out: &mut Vec<u8>, text: &str) -> Result<(), CodegenError> {
     Ok(())
 }
 
-/// Serializes the `.luminac` payload for `info`.
+/// Serializes the `RT_LUMINAC` resource payload for `info`.
 pub fn build_compiler_info_section(info: &CompilerInfo<'_>) -> Result<Vec<u8>, CodegenError> {
     let marker = format!(
         "Lumina Compiler v{} ({}); Lumina,Version=v{}; LuminaCompilerMetadata",
@@ -125,7 +126,7 @@ fn read_bytes<const N: usize>(data: &[u8], at: &mut usize) -> Result<[u8; N], Co
     Ok(bytes)
 }
 
-/// Parses a `.luminac` payload produced by [`build_compiler_info_section`].
+/// Parses an `RT_LUMINAC` payload produced by [`build_compiler_info_section`].
 pub fn parse_compiler_info(data: &[u8]) -> Result<CompilerInfoData, CodegenError> {
     let malformed = || CodegenError::Container("invalid .luminac section".to_owned());
     if data.get(..4) != Some(COMPILER_INFO_MAGIC.as_slice()) {
