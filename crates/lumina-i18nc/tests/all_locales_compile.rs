@@ -66,8 +66,9 @@ fn build_blob_includes_all_locales() {
     let _ = fs::remove_file(&blob_path);
 
     for language in &expected {
+        // dump lines look like `[0] en (English) — 276 messages`.
         assert!(
-            dump.contains(&format!("[{language}]")),
+            dump.contains(&format!("] {language} (")),
             "built blob is missing locale `{language}`\n{dump}"
         );
     }
