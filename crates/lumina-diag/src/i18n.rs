@@ -366,13 +366,37 @@ pub fn set_lang(lang: Option<String>) {
 }
 
 /// Returns the active language tag, normalized to its base form when needed.
+///
+/// Priority (highest first):
+/// 1. `--lang` (set via [`set_lang`])
+/// 2. `LUMINA_CLI_LOCALE` environment variable
+/// 3. `locale` in `lumina.cfg` next to the running executable
+/// 4. `LUMINA_LANG` environment variable
+/// 5. Operating system UI locale (Win32 `GetUserDefaultLocaleName` on Windows)
+/// 6. `LC_ALL` / `LC_MESSAGES` / `LANG` / built-in `"en"`
 pub fn current_lang() -> &'static str {
     if let Ok(guard) = EXPLICIT_LANG.read() {
         if let Some(lang) = guard.as_ref() {
             return leak_lang(lang);
         }
     }
-    for key in ["LUMINA_LANG", "LC_ALL", "LC_MESSAGES", "LANG"] {
+    if let Ok(value) = std::env::var("LUMINA_CLI_LOCALE") {
+        if !value.trim().is_empty() {
+            return leak_lang(value.trim());
+        }
+    }
+    if let Some(lang) = cfg_locale() {
+        return leak_lang(&lang);
+    }
+    if let Ok(value) = std::env::var("LUMINA_LANG") {
+        if !value.trim().is_empty() {
+            return leak_lang(value.trim());
+        }
+    }
+    if let Some(lang) = os_locale() {
+        return leak_lang(&lang);
+    }
+    for key in ["LC_ALL", "LC_MESSAGES", "LANG"] {
         if let Ok(value) = std::env::var(key) {
             if !value.trim().is_empty() {
                 return leak_lang(value.trim());
@@ -380,6 +404,58 @@ pub fn current_lang() -> &'static str {
         }
     }
     "en"
+}
+
+/// Parses `locale = <tag>` (or `locale: <tag>`) from a `lumina.cfg` text.
+fn parse_cfg_locale(text: &str) -> Option<String> {
+    for line in text.lines() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') || line.starts_with(';') {
+            continue;
+        }
+        let Some((key, value)) = line.split_once('=').or_else(|| line.split_once(':')) else {
+            continue;
+        };
+        if key.trim().eq_ignore_ascii_case("locale") {
+            let value = value
+                .trim()
+                .trim_matches('"')
+                .trim_matches('\'')
+                .trim();
+            if !value.is_empty() {
+                return Some(value.to_owned());
+            }
+        }
+    }
+    None
+}
+
+/// Reads the `locale` setting from `lumina.cfg` next to the current executable.
+fn cfg_locale() -> Option<String> {
+    let dir = std::env::current_exe().ok()?.parent()?.to_path_buf();
+    let text = std::fs::read_to_string(dir.join("lumina.cfg")).ok()?;
+    parse_cfg_locale(&text)
+}
+
+/// Detects the user's OS UI locale as a BCP-47 tag on Windows.
+#[cfg(windows)]
+fn os_locale() -> Option<String> {
+    use windows_sys::Win32::Globalization::GetUserDefaultLocaleName;
+    const LOCALE_NAME_MAX_LENGTH: usize = 85;
+    let mut buffer = [0u16; LOCALE_NAME_MAX_LENGTH];
+    let len = unsafe { GetUserDefaultLocaleName(buffer.as_mut_ptr(), buffer.len() as i32) };
+    if len <= 0 {
+        return None;
+    }
+    let name = String::from_utf16_lossy(&buffer[..len as usize]);
+    (!name.is_empty()).then_some(name)
+}
+
+/// On non-Windows platforms the `LC_*` / `LANG` environment variables already
+/// carry the OS locale; no extra API call is needed.
+#[cfg(not(windows))]
+fn os_locale() -> Option<String> {
+    None
 }
 
 /// Normalizes `_` to `-` and maps common base tags to the shipped locale
@@ -512,7 +588,7 @@ pub fn fill_template(tpl: &str, args: &HashMap<String, String>) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::normalize_lang;
+    use super::{normalize_lang, parse_cfg_locale};
 
     #[test]
     fn normalize_preserves_variants() {
@@ -521,5 +597,19 @@ mod tests {
         assert_eq!(normalize_lang("en_US"), "en");
         assert_eq!(normalize_lang("zh-CN-kawaii"), "zh-CN-kawaii");
         assert_eq!(normalize_lang("ja-JP"), "ja-JP");
+    }
+
+    #[test]
+    fn parse_cfg_locale_reads_simple_key_value() {
+        assert_eq!(
+            parse_cfg_locale("# comment\nlocale = zh-CN-kawaii\nother = 1\n"),
+            Some("zh-CN-kawaii".to_owned())
+        );
+        assert_eq!(
+            parse_cfg_locale("locale: \"en\"\n"),
+            Some("en".to_owned())
+        );
+        assert_eq!(parse_cfg_locale("; no locale here\n"), None);
+        assert_eq!(parse_cfg_locale("locale =\n"), None);
     }
 }

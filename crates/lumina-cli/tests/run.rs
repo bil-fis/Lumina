@@ -3,7 +3,9 @@ use std::path::PathBuf;
 use std::process::Command;
 
 fn lumina() -> Command {
-    Command::new(env!("CARGO_BIN_EXE_lumina"))
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_lumina"));
+    cmd.env("LUMINA_CLI_LOCALE", "en");
+    cmd
 }
 
 fn repo_path(name: &str) -> PathBuf {

@@ -1,4 +1,13 @@
 use lumina_diag::{render, Diagnostic, FileId, Label, Severity, SourceMap, Span, Suggestion};
+use std::sync::Once;
+
+static ENGLISH_LOCALE: Once = Once::new();
+
+/// Rendering tests assert English diagnostic text; pin the locale so they are
+/// independent of the host OS language.
+fn use_english() {
+    ENGLISH_LOCALE.call_once(|| lumina_diag::i18n::set_lang(Some("en".to_owned())));
+}
 
 #[test]
 fn add_stores_text_and_assigns_incrementing_file_ids() {
@@ -61,6 +70,7 @@ fn line_text_returns_the_requested_line_without_line_endings() {
 
 #[test]
 fn render_full_diagnostic_matches_expected_text() {
+    use_english();
     let mut sm = SourceMap::new();
     let file = sm.add("example.lu", "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\nfn Foo(\n");
     let span = Span {
@@ -112,6 +122,7 @@ fn render_full_diagnostic_matches_expected_text() {
 
 #[test]
 fn render_places_two_labels_on_the_same_line_on_separate_rows() {
+    use_english();
     let mut sm = SourceMap::new();
     let file = sm.add("t.lu", "let x = 1;");
     let diagnostic = Diagnostic {
@@ -166,6 +177,7 @@ fn render_places_two_labels_on_the_same_line_on_separate_rows() {
 
 #[test]
 fn render_marks_every_line_covered_by_a_multiline_span() {
+    use_english();
     let mut sm = SourceMap::new();
     let file = sm.add("t.lu", "abc\ndef\nghi\n");
     let span = Span {
@@ -208,6 +220,7 @@ fn render_marks_every_line_covered_by_a_multiline_span() {
 
 #[test]
 fn test_render_has_hint() {
+    use_english();
     let mut sm = SourceMap::new();
     let file = sm.add("t.lu", "var int x = 1;");
     let diagnostic = Diagnostic {

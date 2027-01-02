@@ -621,6 +621,7 @@ public class Program {
 
     #[test]
     fn test_hover_stdlib_console_writeline() {
+        lumina_diag::i18n::set_lang(Some("en".to_owned()));
         let source = "class P { static fn Main() -> int { Console.WriteLine(\"hi\"); return 0; } }";
         let analyzed = analyze_document("test.lu", source);
         let ast = analyzed.cache.ast.as_ref().unwrap();

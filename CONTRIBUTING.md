@@ -50,7 +50,7 @@ crates/
 - 每个 `pub fn` 必须有 doc comment。
 - 改动最小化：不顺手重构无关代码。
 - 不修改 `example.lu` 与 `tests/` 下现有脚本（`tests/compile_fail/` 是编译失败的负例夹具，允许新增）。
-- 二进制内嵌 `.i18n` 节、`--lang` / `LUMINA_LANG` / 系统 locale 的优先级链对所有用户可见的二进制生效（见下文 i18n 章节）。
+- 二进制内嵌 `.i18n` 节，语言选择优先级链（`--lang` > `LUMINA_CLI_LOCALE` > 可执行文件同目录 `lumina.cfg` 的 `locale` > `LUMINA_LANG` > 操作系统 UI 语言 > `LC_*`/`LANG` > 内嵌默认 > 硬编码英文）对所有用户可见的二进制生效（见下文 i18n 章节）。
 
 ## 新增诊断码（LUMxxxx）流程
 
@@ -87,6 +87,22 @@ crates/
 每个 `.lumi` 文件是一种语言，TOML 格式。`lumina-i18nc` 把 `locales/` 下的所有
 `*.lumi` 编译成单个 `.i18n` 数据节，由各构建脚本嵌入 `lumina.exe` /
 `lumina-lsp.exe` 等面向用户的二进制。
+
+### 运行时语言选择
+
+默认跟随操作系统 UI 语言（Windows 通过 `GetUserDefaultLocaleName`，中文系统输出
+`zh-CN`；Linux/macOS 通过 `LANG` / `LC_*`）。完整优先级从高到低：
+
+1. `--lang <tag>` 命令行参数
+2. 环境变量 `LUMINA_CLI_LOCALE`
+3. 可执行文件同目录 `lumina.cfg` 中的 `locale` 值（如 `locale = zh-CN-kawaii`）
+4. 环境变量 `LUMINA_LANG`
+5. 操作系统 UI 语言
+6. `LC_ALL` / `LC_MESSAGES` / `LANG`
+7. 内嵌默认（`en`）→ `BUILTIN` → 硬编码英文
+
+`lumina.cfg` 支持 `locale = <tag>` 或 `locale: <tag>`，`#` / `;` 开头为注释；
+未设置或找不到对应 `.lumi` 时按上述链回退到英文。
 
 ### 分工（GCC gettext 模型）
 

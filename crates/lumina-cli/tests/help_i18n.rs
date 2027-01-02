@@ -3,7 +3,9 @@
 use std::process::Command;
 
 fn lumina() -> Command {
-    Command::new(env!("CARGO_BIN_EXE_lumina"))
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_lumina"));
+    cmd.env("LUMINA_CLI_LOCALE", "en");
+    cmd
 }
 
 #[test]
@@ -108,4 +110,43 @@ fn test_explain_en() {
     assert_eq!(run.status.code(), Some(0));
     let stdout = String::from_utf8_lossy(&run.stdout);
     assert!(stdout.contains("Invalid number literal"), "{stdout}");
+}
+
+#[test]
+fn test_locale_cfg_and_env_priority() {
+    let dir = std::env::temp_dir().join(format!("lumina_cfg_locale_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let exe = dir.join("lumina.exe");
+    std::fs::copy(env!("CARGO_BIN_EXE_lumina"), &exe).unwrap();
+    std::fs::write(dir.join("lumina.cfg"), "# config\nlocale = zh-CN-kawaii\n").unwrap();
+
+    // lumina.cfg overrides the OS locale.
+    let run = Command::new(&exe)
+        .env_remove("LUMINA_CLI_LOCALE")
+        .env_remove("LUMINA_LANG")
+        .arg("--help")
+        .output()
+        .unwrap();
+    assert!(String::from_utf8_lossy(&run.stdout).contains("Lumina 编译器喵~"));
+
+    // LUMINA_CLI_LOCALE overrides lumina.cfg.
+    let run = Command::new(&exe)
+        .env("LUMINA_CLI_LOCALE", "en")
+        .env_remove("LUMINA_LANG")
+        .arg("--help")
+        .output()
+        .unwrap();
+    assert!(String::from_utf8_lossy(&run.stdout).contains("Lumina compiler"));
+
+    // --lang overrides both.
+    let run = Command::new(&exe)
+        .env("LUMINA_CLI_LOCALE", "en")
+        .args(["--lang", "zh-CN", "--help"])
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&run.stdout);
+    assert!(stdout.contains("Lumina 编译器") && !stdout.contains("喵~"), "{stdout}");
+
+    let _ = std::fs::remove_dir_all(&dir);
 }

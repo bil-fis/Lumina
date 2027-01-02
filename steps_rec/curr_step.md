@@ -22,7 +22,8 @@
 ### 2.1 语言前端与编译流水线
 - 预处理（`#if` / `#define` / `#endif`）、词法、递归下降 + Pratt 解析、语义分析（符号表、类型检查、重载、接口冲突、`where` 约束、可达性、文档注释提取）
 - AST → LIR lowering（含**泛型单态化** `collect_generic_instances` / `mangle_generic_name`、lambda、异常、安全点/栈映射标注）与 LIR 验证器
-- 诊断体系 `LUMxxxx`：颜色渲染、源码标注、`--explain`、萌化变体 locale（`--lang zh-CN-kawaii`，仿 kawaii-gcc 风格），`BUILTIN` 兜底 + `.i18n` 节嵌入优先级链
+- 诊断体系 `LUMxxxx`：颜色渲染、源码标注、`--explain`、萌化变体 locale（`--lang zh-CN-kawaii`，仿 kawaii-gcc 风格），`BUILTIN` 兜底 + `.i18n` 节嵌入
+- 运行时语言选择：默认跟随操作系统 UI 语言（Windows `GetUserDefaultLocaleName`，中文系统输出 `zh-CN`）；优先级 `--lang` > `LUMINA_CLI_LOCALE` > 可执行文件同目录 `lumina.cfg` 的 `locale` > `LUMINA_LANG` > OS 语言 > `LC_*`/`LANG` > `en`
 
 ### 2.2 执行与运行时
 - 解释器执行 LIR（`-` `--tier interp|jit|auto` 当前均解析为解释器）

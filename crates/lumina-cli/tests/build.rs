@@ -16,7 +16,9 @@ fn repo_path(name: &str) -> PathBuf {
 }
 
 fn lumina() -> Command {
-    Command::new(env!("CARGO_BIN_EXE_lumina"))
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_lumina"));
+    cmd.env("LUMINA_CLI_LOCALE", "en");
+    cmd
 }
 
 /// Ensures `tests/hello/out/HelloApp.{exe,dll}` are freshly built.
