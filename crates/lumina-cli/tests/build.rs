@@ -548,3 +548,23 @@ fn test_build_single_file_has_default_version_info() {
     }
     let _ = std::fs::remove_dir_all(&output);
 }
+
+#[test]
+fn test_build_exe_and_dll_have_compiler_info() {
+    let _guard = BUILD_LOCK.lock().unwrap();
+    let output = ensure_built();
+    for name in ["HelloApp.exe", "HelloApp.dll"] {
+        let bytes = std::fs::read(output.join(name)).unwrap();
+        let file = object::File::parse(&bytes[..]).expect("parse built PE");
+        let section = file
+            .section_by_name(".luminac")
+            .expect("missing .luminac compiler metadata section");
+        let data = section.data().unwrap();
+        assert!(data.starts_with(b"LUMC"), "{name}: bad .luminac magic");
+        let info = lumina_codegen::parse_compiler_info(data).expect("parse .luminac");
+        assert_eq!(info.version, env!("CARGO_PKG_VERSION"));
+        assert!(info.marker.contains("Lumina Compiler"));
+        assert!(info.marker.contains("LuminaCompilerMetadata"));
+        assert!(!info.locales.is_empty(), "{name}: no locales recorded");
+    }
+}

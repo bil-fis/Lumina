@@ -4,15 +4,20 @@
 //! `.lumina` program section. CLI metadata (ECMA-335) is added in a later layer.
 
 mod bootstrap_template;
+mod compiler_info;
 mod elf;
 mod metadata;
 mod pe;
 mod resources;
 
 pub use bootstrap_template::{append_blob, extract_base_exe, TemplateError, BLOB_MAGIC};
+pub use compiler_info::{
+    build_compiler_info_section, parse_compiler_info, CompilerInfo, CompilerInfoData,
+    COMPILER_INFO_MAGIC, COMPILER_INFO_SECTION, COMPILER_INFO_VERSION,
+};
 pub use elf::ElfImageBuilder;
 pub use metadata::{build_managed_text, build_runtime_dll_metadata, AssemblyInfo, RuntimeBinding};
-pub use pe::PeImageBuilder;
+pub use pe::{add_pe_section, PeImageBuilder};
 pub use resources::{
     build_resource_section, fill_resource_section, parse_assembly_config, parse_manifest,
     parse_version, AssemblyConfig, ExecutableManifest, ManifestError, ResourceError,

@@ -6,6 +6,7 @@ fn main() {
     println!("cargo:rerun-if-changed=../../locales");
 
     embed_i18n_section();
+    emit_locale_env();
 
     #[cfg(windows)]
     windows_metadata();
@@ -37,6 +38,26 @@ fn embed_i18n_section() {
     }
     source.push_str("];\n\n/// Returns the embedded .i18n blob.\npub fn i18n_blob() -> &'static [u8] {\n    &I18N_BLOB\n}\n");
     std::fs::write(out_dir.join("i18n_section.rs"), source).expect("cannot write i18n_section.rs");
+}
+
+/// Exposes the discovered locale tags to the compiler at build time.
+fn emit_locale_env() {
+    let mut locales: Vec<String> = std::fs::read_dir("../../locales")
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|entry| {
+            let path = entry.path();
+            if path.extension().and_then(|ext| ext.to_str()) != Some("lumi") {
+                return None;
+            }
+            path.file_stem()
+                .and_then(|stem| stem.to_str())
+                .map(str::to_owned)
+        })
+        .collect();
+    locales.sort();
+    println!("cargo:rustc-env=LUMINA_I18N_LOCALES={}", locales.join(","));
 }
 
 #[cfg(windows)]

@@ -351,7 +351,8 @@ fn write_single_file(
             return 1;
         }
     };
-    match lumina_codegen::build_resource_section(manifest) {
+    let manifest = with_default_metadata(manifest.clone(), assembly_name, [0, 2, 1, 0]);
+    match lumina_codegen::build_resource_section(&manifest) {
         Ok(resource) => {
             if let Err(error) = lumina_codegen::fill_resource_section(&mut exe, &resource) {
                 eprintln!("error: cannot fill resource section: {error}");
@@ -362,6 +363,15 @@ fn write_single_file(
             eprintln!("error: cannot build resource section: {error}");
             return 1;
         }
+    }
+    // Inject before `append_blob` so the trailing LUMI payload stays intact.
+    if let Err(error) = lumina_codegen::add_pe_section(
+        &mut exe,
+        lumina_codegen::COMPILER_INFO_SECTION,
+        &compiler_info_bytes(),
+    ) {
+        eprintln!("error: cannot embed compiler info in single-file exe: {error}");
+        return 1;
     }
     let blob = match lumina_codegen::program_blob(program) {
         Ok(blob) => blob,
@@ -717,13 +727,22 @@ fn emit_build(
             stdlib_count,
             metadata,
         });
-    let app_dll = match lumina_codegen::PeImageBuilder::build(program, &asm, binding.as_ref()) {
+    let mut app_dll = match lumina_codegen::PeImageBuilder::build(program, &asm, binding.as_ref()) {
         Ok(bytes) => bytes,
         Err(error) => {
             eprintln!("error: cannot build app dll: {error}");
             return 1;
         }
     };
+    let compiler_info = compiler_info_bytes();
+    if let Err(error) = lumina_codegen::add_pe_section(
+        &mut app_dll,
+        lumina_codegen::COMPILER_INFO_SECTION,
+        &compiler_info,
+    ) {
+        eprintln!("error: cannot embed compiler info in app dll: {error}");
+        return 1;
+    }
 
     // app.exe: bootstrap template with resources filled (no appended blob).
     let template_bytes = match fs::read(&template) {
@@ -743,6 +762,15 @@ fn emit_build(
             return 1;
         }
     };
+    if let Err(error) = lumina_codegen::add_pe_section(
+        &mut exe_bytes,
+        lumina_codegen::COMPILER_INFO_SECTION,
+        &compiler_info,
+    ) {
+        eprintln!("error: cannot embed compiler info in app exe: {error}");
+        return 1;
+    }
+
     let manifest = with_default_metadata(manifest, &assembly_name, assembly_version);
     match lumina_codegen::build_resource_section(&manifest) {
         Ok(resource) => {
@@ -860,4 +888,52 @@ fn with_default_metadata(
         manifest.original_filename = format!("{assembly_name}.exe");
     }
     manifest
+}
+
+/// Returns `(short_commit, dirty)` for the compiler's own git checkout.
+fn compiler_git_info() -> (String, bool) {
+    let commit = std::process::Command::new("git")
+        .args(["rev-parse", "--short", "HEAD"])
+        .output()
+        .ok()
+        .and_then(|output| String::from_utf8(output.stdout).ok())
+        .map(|text| text.trim().to_owned())
+        .filter(|text| !text.is_empty())
+        .unwrap_or_else(|| "unknown".to_owned());
+    let dirty = std::process::Command::new("git")
+        .args(["status", "--porcelain"])
+        .output()
+        .map(|output| !output.stdout.is_empty())
+        .unwrap_or(false);
+    (commit, dirty)
+}
+
+/// Builds the `.luminac` section payload describing this compiler.
+fn compiler_info_bytes() -> Vec<u8> {
+    let (commit, dirty) = compiler_git_info();
+    let host = format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH);
+    let timestamp = std::env::var("SOURCE_DATE_EPOCH")
+        .ok()
+        .and_then(|value| value.parse::<u64>().ok())
+        .unwrap_or_else(|| {
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|duration| duration.as_secs())
+                .unwrap_or(0)
+        });
+    let source_files: Vec<String> = std::env::args()
+        .filter(|arg| arg.ends_with(".lu") || arg.ends_with(".mproj"))
+        .collect();
+    let info = lumina_codegen::CompilerInfo {
+        version: env!("CARGO_PKG_VERSION"),
+        commit: &commit,
+        dirty,
+        host: &host,
+        timestamp,
+        tier: 2, // auto (build has no execution tier)
+        lir_format_version: lumina_lir::CURRENT_FORMAT_VERSION as u8,
+        locales: env!("LUMINA_I18N_LOCALES"),
+        source_files: &source_files,
+    };
+    lumina_codegen::build_compiler_info_section(&info).unwrap_or_default()
 }
