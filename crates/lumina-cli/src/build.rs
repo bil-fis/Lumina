@@ -743,6 +743,7 @@ fn emit_build(
             return 1;
         }
     };
+    let manifest = with_default_metadata(manifest, &assembly_name, assembly_version);
     match lumina_codegen::build_resource_section(&manifest) {
         Ok(resource) => {
             if let Err(error) = lumina_codegen::fill_resource_section(&mut exe_bytes, &resource) {
@@ -824,4 +825,39 @@ fn build_clr_bridge(output_dir: &Path) -> Result<(), String> {
         return Err("dotnet build failed".to_owned());
     }
     Ok(())
+}
+
+/// Fills in sensible defaults so every built executable carries Explorer
+/// Details metadata, even without `lumina.toml` or a `.mproj` project.
+fn with_default_metadata(
+    mut manifest: lumina_codegen::ExecutableManifest,
+    assembly_name: &str,
+    assembly_version: [u16; 4],
+) -> lumina_codegen::ExecutableManifest {
+    if manifest.version == [0; 4] {
+        manifest.version = if assembly_version == [0; 4] {
+            [0, 2, 1, 0]
+        } else {
+            assembly_version
+        };
+    }
+    if manifest.company.is_empty() {
+        manifest.company = "Lumina Project".to_owned();
+    }
+    if manifest.product.is_empty() {
+        manifest.product = assembly_name.to_owned();
+    }
+    if manifest.description.is_empty() {
+        manifest.description = format!("{assembly_name} application");
+    }
+    if manifest.copyright.is_empty() {
+        manifest.copyright = "Apache-2.0".to_owned();
+    }
+    if manifest.internal_name.is_empty() {
+        manifest.internal_name = assembly_name.to_owned();
+    }
+    if manifest.original_filename.is_empty() {
+        manifest.original_filename = format!("{assembly_name}.exe");
+    }
+    manifest
 }

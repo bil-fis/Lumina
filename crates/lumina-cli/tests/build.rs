@@ -157,7 +157,11 @@ fn test_build_dll_has_cli_header() {
     let bytes = std::fs::read(output.join("HelloApp.dll")).unwrap();
     let pe = u32::from_le_bytes(bytes[0x3c..0x40].try_into().unwrap()) as usize;
     let optional = pe + 24;
-    let cli = u32::from_le_bytes(bytes[optional + 112 + 14 * 8..optional + 112 + 14 * 8 + 4].try_into().unwrap());
+    let cli = u32::from_le_bytes(
+        bytes[optional + 112 + 14 * 8..optional + 112 + 14 * 8 + 4]
+            .try_into()
+            .unwrap(),
+    );
     assert_ne!(cli, 0, "CLI header data directory must be non-zero");
 }
 
@@ -206,7 +210,11 @@ fn test_build_exe_without_dll() {
         .output()
         .expect("launch HelloApp.exe");
     std::fs::rename(&backup, &dll).unwrap();
-    assert_eq!(result.status.code(), Some(5), "missing app.dll should exit 5");
+    assert_eq!(
+        result.status.code(),
+        Some(5),
+        "missing app.dll should exit 5"
+    );
 }
 
 #[test]
@@ -266,7 +274,10 @@ fn test_build_with_version_info() {
     let output = ensure_built();
     let exe = std::fs::read(output.join("HelloApp.exe")).expect("read HelloApp.exe");
     for needle in ["VS_VERSION_INFO", "1.2.3.4", "My Company", "My App"] {
-        let encoded: Vec<u8> = needle.encode_utf16().flat_map(|unit| unit.to_le_bytes()).collect();
+        let encoded: Vec<u8> = needle
+            .encode_utf16()
+            .flat_map(|unit| unit.to_le_bytes())
+            .collect();
         assert!(
             exe.windows(encoded.len()).any(|window| window == encoded),
             "missing version string: {needle}"
@@ -279,7 +290,8 @@ fn test_build_dll_assembly_name() {
     let _guard = BUILD_LOCK.lock().unwrap();
     let output = ensure_built();
     let bytes = std::fs::read(output.join("HelloApp.dll")).unwrap();
-    let reader = windows_metadata::reader::File::new(bytes).expect("reader should open HelloApp.dll");
+    let reader =
+        windows_metadata::reader::File::new(bytes).expect("reader should open HelloApp.dll");
     assert_eq!(reader.assembly_name(), Some("HelloApp"));
 }
 
@@ -397,19 +409,44 @@ fn test_assembly_name_priority() {
     std::fs::write(&source, "namespace Lumina.Example.Me; class Program { public static fn Main() -> int { return 0; } }").unwrap();
 
     // 1. filename fallback (no namespace parsed via file? namespace present -> "Me")
-    let result = lumina().arg("build").arg(&source).arg("--output").arg(root.join("o1")).output().unwrap();
+    let result = lumina()
+        .arg("build")
+        .arg(&source)
+        .arg("--output")
+        .arg(root.join("o1"))
+        .output()
+        .unwrap();
     assert_eq!(result.status.code(), Some(0));
-    assert!(root.join("o1/Me.exe").exists(), "namespace last segment should win");
+    assert!(
+        root.join("o1/Me.exe").exists(),
+        "namespace last segment should win"
+    );
 
     // 2. [package] name overrides namespace
     std::fs::write(root.join("lumina.toml"), "[package]\nname = \"PkgApp\"\n").unwrap();
-    let result = lumina().arg("build").arg(&source).arg("--output").arg(root.join("o2")).output().unwrap();
+    let result = lumina()
+        .arg("build")
+        .arg(&source)
+        .arg("--output")
+        .arg(root.join("o2"))
+        .output()
+        .unwrap();
     assert_eq!(result.status.code(), Some(0));
     assert!(root.join("o2/PkgApp.exe").exists());
 
     // 3. [assembly] name wins over [package]
-    std::fs::write(root.join("lumina.toml"), "[package]\nname = \"PkgApp\"\n[assembly]\nname = \"AsmApp\"\n").unwrap();
-    let result = lumina().arg("build").arg(&source).arg("--output").arg(root.join("o3")).output().unwrap();
+    std::fs::write(
+        root.join("lumina.toml"),
+        "[package]\nname = \"PkgApp\"\n[assembly]\nname = \"AsmApp\"\n",
+    )
+    .unwrap();
+    let result = lumina()
+        .arg("build")
+        .arg(&source)
+        .arg("--output")
+        .arg(root.join("o3"))
+        .output()
+        .unwrap();
     assert_eq!(result.status.code(), Some(0));
     assert!(root.join("o3/AsmApp.exe").exists());
 
@@ -420,8 +457,94 @@ fn test_assembly_name_priority() {
 fn test_build_missing_main() {
     let path = repo_path("tests/no_main.lu");
     std::fs::write(&path, "class Empty {}").expect("write source");
-    let result = lumina().arg("build").arg(&path).output().expect("run build");
+    let result = lumina()
+        .arg("build")
+        .arg(&path)
+        .output()
+        .expect("run build");
     let _ = std::fs::remove_file(&path);
     assert_eq!(result.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&result.stderr).contains("LUM0702"));
+}
+
+fn utf16_contains(haystack: &[u8], needle: &str) -> bool {
+    let encoded: Vec<u8> = needle
+        .encode_utf16()
+        .flat_map(|unit| unit.to_le_bytes())
+        .collect();
+    haystack
+        .windows(encoded.len())
+        .any(|window| window == encoded)
+}
+
+#[test]
+fn test_build_exe_has_explorer_version_info() {
+    let _guard = BUILD_LOCK.lock().unwrap();
+    let output = ensure_built();
+    let bytes = std::fs::read(output.join("HelloApp.exe")).unwrap();
+    // Windows Explorer's Details pane reads VS_VERSIONINFO from RT_VERSION.
+    for text in [
+        "VarFileInfo",
+        "Translation",
+        "StringFileInfo",
+        "CompanyName",
+        "My Company",
+        "FileDescription",
+        "Test application",
+        "FileVersion",
+        "InternalName",
+        "OriginalFilename",
+        "HelloApp.exe",
+        "ProductName",
+        "ProductVersion",
+        "1.2.3.4",
+    ] {
+        assert!(
+            utf16_contains(&bytes, text),
+            "HelloApp.exe version resource missing {text}"
+        );
+    }
+    // The native bootstrap must not carry a CLR header data directory;
+    // otherwise Windows tries to load .NET Framework before launching it.
+    let pe = u32::from_le_bytes(bytes[0x3c..0x40].try_into().unwrap()) as usize;
+    let cli = u32::from_le_bytes(
+        bytes[pe + 24 + 112 + 14 * 8..pe + 24 + 112 + 14 * 8 + 4]
+            .try_into()
+            .unwrap(),
+    );
+    assert_eq!(cli, 0, "EXE must remain native (no CLR header)");
+}
+
+#[test]
+fn test_build_single_file_has_default_version_info() {
+    let _guard = BUILD_LOCK.lock().unwrap();
+    let output = std::env::temp_dir().join("lumina_default_version_info");
+    let _ = std::fs::remove_dir_all(&output);
+    let result = lumina()
+        .arg("build")
+        .arg(repo_path("example.lu"))
+        .arg("--output")
+        .arg(&output)
+        .output()
+        .expect("run lumina build example.lu");
+    assert_eq!(
+        result.status.code(),
+        Some(0),
+        "stderr: {}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let bytes = std::fs::read(output.join("Example.exe")).unwrap();
+    for text in [
+        "Lumina Project",
+        "Example application",
+        "Example.exe",
+        "0.2.1.0",
+        "Apache-2.0",
+    ] {
+        assert!(
+            utf16_contains(&bytes, text),
+            "Example.exe version resource missing default {text}"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&output);
 }

@@ -347,6 +347,7 @@ impl ProjectManifest {
             copyright: self.executable.copyright.clone().unwrap_or_default(),
             icon_ico,
             manifest_xml,
+            ..Default::default()
         })
     }
 

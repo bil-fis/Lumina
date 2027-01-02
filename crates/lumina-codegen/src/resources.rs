@@ -22,8 +22,10 @@ pub fn parse_assembly_config(toml_path: &Path) -> Result<AssemblyConfig, Manifes
     if !toml_path.exists() {
         return Ok(AssemblyConfig::default());
     }
-    let text = std::fs::read_to_string(toml_path).map_err(|e| ManifestError::Read(e.to_string()))?;
-    let value: toml::Value = toml::from_str(&text).map_err(|e| ManifestError::Parse(e.to_string()))?;
+    let text =
+        std::fs::read_to_string(toml_path).map_err(|e| ManifestError::Read(e.to_string()))?;
+    let value: toml::Value =
+        toml::from_str(&text).map_err(|e| ManifestError::Parse(e.to_string()))?;
     let assembly = value.get("assembly");
     let package = value.get("package");
     let name = assembly
@@ -101,6 +103,16 @@ pub struct ExecutableManifest {
     pub description: String,
     /// Copyright string.
     pub copyright: String,
+    /// Internal name shown in Explorer's Details pane.
+    pub internal_name: String,
+    /// Original filename shown in Explorer's Details pane.
+    pub original_filename: String,
+    /// Comments shown in Explorer's Details pane.
+    pub comments: String,
+    /// Legal trademarks shown in Explorer's Details pane.
+    pub legal_trademarks: String,
+    /// Product version override (defaults to `version`).
+    pub product_version: String,
     /// Raw bytes of an `.ico` file, when configured.
     pub icon_ico: Option<Vec<u8>>,
     /// Manifest XML, when configured.
@@ -112,8 +124,10 @@ pub fn parse_manifest(toml_path: &Path) -> Result<ExecutableManifest, ManifestEr
     if !toml_path.exists() {
         return Ok(ExecutableManifest::default());
     }
-    let text = std::fs::read_to_string(toml_path).map_err(|e| ManifestError::Read(e.to_string()))?;
-    let value: toml::Value = toml::from_str(&text).map_err(|e| ManifestError::Parse(e.to_string()))?;
+    let text =
+        std::fs::read_to_string(toml_path).map_err(|e| ManifestError::Read(e.to_string()))?;
+    let value: toml::Value =
+        toml::from_str(&text).map_err(|e| ManifestError::Parse(e.to_string()))?;
     let Some(section) = value.get("executable") else {
         return Ok(ExecutableManifest::default());
     };
@@ -132,10 +146,9 @@ pub fn parse_manifest(toml_path: &Path) -> Result<ExecutableManifest, ManifestEr
 
     let base = toml_path.parent().unwrap_or(Path::new("."));
     let icon_ico = match section.get("icon").and_then(|value| value.as_str()) {
-        Some(icon) => Some(
-            std::fs::read(base.join(icon))
-                .map_err(|e| ManifestError::Icon(e.to_string()))?,
-        ),
+        Some(icon) => {
+            Some(std::fs::read(base.join(icon)).map_err(|e| ManifestError::Icon(e.to_string()))?)
+        }
         None => None,
     };
     let manifest_xml = match section.get("manifest").and_then(|value| value.as_str()) {
@@ -152,6 +165,11 @@ pub fn parse_manifest(toml_path: &Path) -> Result<ExecutableManifest, ManifestEr
         product: get_string("product"),
         description: get_string("description"),
         copyright: get_string("copyright"),
+        internal_name: get_string("internal_name"),
+        original_filename: get_string("original_filename"),
+        comments: get_string("comments"),
+        legal_trademarks: get_string("legal_trademarks"),
+        product_version: get_string("product_version"),
         icon_ico,
         manifest_xml,
     })
@@ -248,7 +266,8 @@ fn build_version_info(manifest: &ExecutableManifest) -> Vec<u8> {
     let pad_after_key = (4 - header_len % 4) % 4;
     let children_offset = 6 + key.len() + pad_after_key + fixed.len();
     let pad_after_value = (4 - children_offset % 4) % 4;
-    let total = children_offset + pad_after_value + strings.len();
+    let var_info = build_var_file_info();
+    let total = children_offset + pad_after_value + strings.len() + var_info.len();
 
     let mut out = Vec::with_capacity(total);
     push_u16(&mut out, total as u16);
@@ -260,6 +279,7 @@ fn build_version_info(manifest: &ExecutableManifest) -> Vec<u8> {
     out.extend_from_slice(&fixed);
     out.resize(out.len() + pad_after_value, 0);
     out.extend_from_slice(&strings);
+    out.extend_from_slice(&var_info);
     out
 }
 
@@ -268,22 +288,10 @@ fn build_fixed_file_info(version: [u16; 4]) -> Vec<u8> {
     let mut out = Vec::with_capacity(52);
     push_u32(&mut out, 0xfeef_04bd); // dwSignature
     push_u32(&mut out, 0x0001_0000); // dwStrucVersion
-    push_u32(
-        &mut out,
-        ((version[0] as u32) << 16) | version[1] as u32,
-    );
-    push_u32(
-        &mut out,
-        ((version[2] as u32) << 16) | version[3] as u32,
-    );
-    push_u32(
-        &mut out,
-        ((version[0] as u32) << 16) | version[1] as u32,
-    );
-    push_u32(
-        &mut out,
-        ((version[2] as u32) << 16) | version[3] as u32,
-    );
+    push_u32(&mut out, ((version[0] as u32) << 16) | version[1] as u32);
+    push_u32(&mut out, ((version[2] as u32) << 16) | version[3] as u32);
+    push_u32(&mut out, ((version[0] as u32) << 16) | version[1] as u32);
+    push_u32(&mut out, ((version[2] as u32) << 16) | version[3] as u32);
     push_u32(&mut out, 0x3f); // dwFileFlagsMask
     push_u32(&mut out, 0); // dwFileFlags
     push_u32(&mut out, 0x0004_0004); // dwFileOS = VOS_NT_WINDOWS32
@@ -302,7 +310,8 @@ fn build_string(key: &str, value: &str) -> Vec<u8> {
     let header = 6 + key_bytes.len();
     let pad = (4 - header % 4) % 4;
     let value_offset = header + pad;
-    let total = value_offset + value_bytes.len() + ((4 - (value_offset + value_bytes.len()) % 4) % 4);
+    let total =
+        value_offset + value_bytes.len() + ((4 - (value_offset + value_bytes.len()) % 4) % 4);
 
     let mut out = Vec::with_capacity(total);
     push_u16(&mut out, total as u16);
@@ -335,18 +344,28 @@ fn build_string_table(entries: Vec<Vec<u8>>) -> Vec<u8> {
     out
 }
 
-/// Builds a `StringFileInfo` block.
+/// Builds a `StringFileInfo` block with the standard Explorer Details fields.
 fn build_string_file_info(manifest: &ExecutableManifest) -> Vec<u8> {
     let version_text = format!(
         "{}.{}.{}.{}",
         manifest.version[0], manifest.version[1], manifest.version[2], manifest.version[3]
     );
+    let product_version = if manifest.product_version.is_empty() {
+        version_text.as_str()
+    } else {
+        manifest.product_version.as_str()
+    };
     let table = build_string_table(vec![
+        build_string("Comments", &manifest.comments),
         build_string("CompanyName", &manifest.company),
         build_string("FileDescription", &manifest.description),
         build_string("FileVersion", &version_text),
-        build_string("ProductName", &manifest.product),
+        build_string("InternalName", &manifest.internal_name),
         build_string("LegalCopyright", &manifest.copyright),
+        build_string("LegalTrademarks", &manifest.legal_trademarks),
+        build_string("OriginalFilename", &manifest.original_filename),
+        build_string("ProductName", &manifest.product),
+        build_string("ProductVersion", product_version),
         build_string("CompilerName", "Lumina"),
         build_string("CompilerVersion", env!("CARGO_PKG_VERSION")),
         build_string("TargetFramework", "Lumina.Runtime/0.1"),
@@ -365,6 +384,46 @@ fn build_string_file_info(manifest: &ExecutableManifest) -> Vec<u8> {
     out
 }
 
+/// Builds one binary `Var` block (`wType = 0`, `wValueLength` in bytes).
+fn build_var(key: &str, value: &[u8]) -> Vec<u8> {
+    let key_bytes = utf16_with_null(key);
+    let header = 6 + key_bytes.len();
+    let pad = (4 - header % 4) % 4;
+    let value_offset = header + pad;
+    let total = value_offset + value.len() + ((4 - (value_offset + value.len()) % 4) % 4);
+    let mut out = Vec::with_capacity(total);
+    push_u16(&mut out, total as u16);
+    push_u16(&mut out, value.len() as u16);
+    push_u16(&mut out, 0); // binary
+    out.extend_from_slice(&key_bytes);
+    out.resize(out.len() + pad, 0);
+    out.extend_from_slice(value);
+    align4(&mut out);
+    out
+}
+
+/// Builds the `VarFileInfo` block declaring the `040904B0` (en-US, Unicode)
+/// translation used by `StringFileInfo`.
+///
+/// Windows Explorer's Details pane relies on `VarFileInfo\Translation` to
+/// locate the string table; without it `FileVersionRaw` is populated but all
+/// descriptive strings appear blank.
+fn build_var_file_info() -> Vec<u8> {
+    let translation = build_var("Translation", &[0x09, 0x04, 0xB0, 0x04]);
+    let key = utf16_with_null("VarFileInfo");
+    let header = 6 + key.len();
+    let pad = (4 - header % 4) % 4;
+    let total = header + pad + translation.len();
+    let mut out = Vec::with_capacity(total);
+    push_u16(&mut out, total as u16);
+    push_u16(&mut out, 0);
+    push_u16(&mut out, 1);
+    out.extend_from_slice(&key);
+    out.resize(out.len() + pad, 0);
+    out.extend_from_slice(&translation);
+    out
+}
+
 /// One icon image extracted from an `.ico`: raw data, width, height.
 type IconImage = (Vec<u8>, u8, u8);
 
@@ -379,8 +438,16 @@ fn build_icon_group(ico_bytes: &[u8]) -> Result<(Vec<u8>, Vec<IconImage>), Resou
 
     let mut icons = Vec::new();
     for (index, entry) in dir.entries().iter().enumerate() {
-        let width = if entry.width() >= 256 { 0 } else { entry.width() as u8 };
-        let height = if entry.height() >= 256 { 0 } else { entry.height() as u8 };
+        let width = if entry.width() >= 256 {
+            0
+        } else {
+            entry.width() as u8
+        };
+        let height = if entry.height() >= 256 {
+            0
+        } else {
+            entry.height() as u8
+        };
         group.push(width);
         group.push(height);
         group.push(0); // color count
@@ -500,7 +567,11 @@ pub fn build_resource_section(manifest: &ExecutableManifest) -> Result<Vec<u8>, 
         let type_dir = type_dir_offsets[type_index];
         // Root entry: Name=type id, OffsetToData=type dir (high bit set).
         push_u32_at(&mut out, 16 + type_index * 8, *type_id);
-        push_u32_at(&mut out, 16 + type_index * 8 + 4, (type_dir as u32) | 0x8000_0000);
+        push_u32_at(
+            &mut out,
+            16 + type_index * 8 + 4,
+            (type_dir as u32) | 0x8000_0000,
+        );
 
         // Type directory (Name layer).
         push_u32_at(&mut out, type_dir, 0);
@@ -536,11 +607,7 @@ pub fn build_resource_section(manifest: &ExecutableManifest) -> Result<Vec<u8>, 
             push_u16_at(&mut out, lang + 12, 0); // NumberOfNamedEntries
             push_u16_at(&mut out, lang + 14, 1); // NumberOfIdEntries
             push_u32_at(&mut out, lang + 16, 0x0409); // Lang id
-            push_u32_at(
-                &mut out,
-                lang + 20,
-                data_entry_offsets[*item_index] as u32,
-            ); // high bit clear -> data entry
+            push_u32_at(&mut out, lang + 20, data_entry_offsets[*item_index] as u32); // high bit clear -> data entry
 
             // IMAGE_RESOURCE_DATA_ENTRY.
             let data_entry = data_entry_offsets[*item_index];
@@ -623,7 +690,13 @@ pub fn fill_resource_section(
     let raw_offset = read_u32(exe_bytes, header + 20)? as usize;
     let capacity = read_u32(exe_bytes, header + 16)? as usize;
     let rva = read_u32(exe_bytes, header + 12)?;
-    let aligned = resource_data.len().div_ceil(file_alignment) * file_alignment;
+    // `IMAGE_RESOURCE_DATA_ENTRY.OffsetToData` is an RVA into the image, not
+    // an offset relative to `.rsrc`. Patch every leaf entry with the section's
+    // virtual address so Windows (and Explorer's Details pane) can find the
+    // `RT_VERSION` payload.
+    let mut tree = resource_data.to_vec();
+    patch_resource_data_rvas(&mut tree, rva)?;
+    let aligned = tree.len().div_ceil(file_alignment) * file_alignment;
     if aligned > capacity {
         return Err(ResourceError::TooLarge {
             got: aligned,
@@ -633,13 +706,34 @@ pub fn fill_resource_section(
 
     // Clear the reserved section, then write generated resources.
     exe_bytes[raw_offset..raw_offset + capacity].fill(0);
-    exe_bytes[raw_offset..raw_offset + resource_data.len()].copy_from_slice(resource_data);
+    exe_bytes[raw_offset..raw_offset + tree.len()].copy_from_slice(&tree);
 
     // Keep VirtualSize/SizeOfRawData at the reserved 256 KB. Shrinking them
     // makes Windows reject the image (same issue as the .lumina section).
     // Only the resource data directory size reflects the generated tree.
     write_u32(exe_bytes, optional + 112 + 2 * 8, rva)?;
-    write_u32(exe_bytes, optional + 112 + 2 * 8 + 4, resource_data.len() as u32)?;
+    write_u32(exe_bytes, optional + 112 + 2 * 8 + 4, tree.len() as u32)?;
 
+    Ok(())
+}
+
+/// Rewrites every `IMAGE_RESOURCE_DATA_ENTRY.OffsetToData` from a
+/// section-relative offset into an image RVA.
+fn patch_resource_data_rvas(tree: &mut [u8], rsrc_rva: u32) -> Result<(), ResourceError> {
+    let mut directories = vec![0usize];
+    while let Some(dir) = directories.pop() {
+        let count = read_u16(tree, dir + 12)? as usize + read_u16(tree, dir + 14)? as usize;
+        for index in 0..count {
+            let entry = dir + 16 + index * 8;
+            let target = read_u32(tree, entry + 4)?;
+            if target & 0x8000_0000 != 0 {
+                directories.push((target & 0x7fff_ffff) as usize);
+            } else {
+                let data_entry = target as usize;
+                let offset = read_u32(tree, data_entry)?;
+                write_u32(tree, data_entry, offset.wrapping_add(rsrc_rva))?;
+            }
+        }
+    }
     Ok(())
 }

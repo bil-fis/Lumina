@@ -10,6 +10,11 @@ fn manifest(version: [u16; 4]) -> ExecutableManifest {
         product: "My App".to_owned(),
         description: "My application".to_owned(),
         copyright: "Copyright 2026".to_owned(),
+        internal_name: "MyApp".to_owned(),
+        original_filename: "MyApp.exe".to_owned(),
+        comments: String::new(),
+        legal_trademarks: String::new(),
+        product_version: String::new(),
         icon_ico: None,
         manifest_xml: None,
     }
@@ -20,7 +25,9 @@ fn utf16_contains(haystack: &[u8], needle: &str) -> bool {
         .encode_utf16()
         .flat_map(|unit| unit.to_le_bytes())
         .collect();
-    haystack.windows(encoded.len()).any(|window| window == encoded)
+    haystack
+        .windows(encoded.len())
+        .any(|window| window == encoded)
 }
 
 /// Walks the 3-level resource tree and returns the payload offset for `type_id`.
@@ -86,7 +93,14 @@ fn test_version_info_fixed() {
 #[test]
 fn test_version_info_strings() {
     let data = build_resource_section(&manifest([1, 2, 3, 4])).unwrap();
-    for text in ["CompanyName", "My Company", "FileDescription", "My application", "ProductName", "My App"] {
+    for text in [
+        "CompanyName",
+        "My Company",
+        "FileDescription",
+        "My application",
+        "ProductName",
+        "My App",
+    ] {
         assert!(utf16_contains(&data, text), "missing string: {text}");
     }
 }
@@ -94,19 +108,32 @@ fn test_version_info_strings() {
 #[test]
 fn test_version_info_compiler_strings() {
     let data = build_resource_section(&manifest([1, 2, 3, 4])).unwrap();
-    for text in ["CompilerName", "Lumina", "CompilerVersion", "TargetFramework", "Lumina.Runtime/0.1"] {
-        assert!(utf16_contains(&data, text), "missing compiler string: {text}");
+    for text in [
+        "CompilerName",
+        "Lumina",
+        "CompilerVersion",
+        "TargetFramework",
+        "Lumina.Runtime/0.1",
+    ] {
+        assert!(
+            utf16_contains(&data, text),
+            "missing compiler string: {text}"
+        );
     }
 }
 
 fn template_exe() -> Vec<u8> {
     let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .parent().unwrap().parent().unwrap()
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap()
         .join("target/release/luminabase.exe");
     if !path.exists() {
         let status = std::process::Command::new("cargo")
             .args(["build", "--release", "-p", "lumina-bootstrap"])
-            .status().expect("spawn cargo");
+            .status()
+            .expect("spawn cargo");
         assert!(status.success());
     }
     std::fs::read(path).unwrap()
@@ -163,12 +190,71 @@ fn test_fill_resource_section() {
     let section = file.section_by_name(".rsrc").expect(".rsrc exists");
     let data = section.data().unwrap();
     // Section keeps its reserved 256 KB size; only the leading bytes hold resources.
-    assert_eq!(&data[..resource.len()], resource.as_slice());
     assert!(data.len() >= 256 * 1024);
 
-    // DataDirectory[2] should be non-zero.
+    // DataDirectory[2] should be non-zero and cover the generated tree.
     let pe = u32::from_le_bytes(exe[0x3c..0x40].try_into().unwrap()) as usize;
     let opt = pe + 24;
     let rsrc_rva = u32::from_le_bytes(exe[opt + 112 + 16..opt + 112 + 20].try_into().unwrap());
+    let dir_size = u32::from_le_bytes(exe[opt + 112 + 20..opt + 112 + 24].try_into().unwrap());
     assert_ne!(rsrc_rva, 0);
+    assert_eq!(dir_size as usize, resource.len());
+
+    // Each resource data entry must store an RVA (section VA + relative offset),
+    // otherwise Windows cannot locate RT_VERSION at all.
+    let type_dir = u32::from_le_bytes(data[20..24].try_into().unwrap()) & 0x7fff_ffff;
+    let lang_dir = u32::from_le_bytes(
+        data[type_dir as usize + 20..type_dir as usize + 24]
+            .try_into()
+            .unwrap(),
+    ) & 0x7fff_ffff;
+    let data_entry = u32::from_le_bytes(
+        data[lang_dir as usize + 20..lang_dir as usize + 24]
+            .try_into()
+            .unwrap(),
+    ) as usize;
+    let data_rva = u32::from_le_bytes(data[data_entry..data_entry + 4].try_into().unwrap());
+    let original = u32::from_le_bytes(resource[data_entry..data_entry + 4].try_into().unwrap());
+    assert_eq!(data_rva, rsrc_rva + original);
+    let payload_offset = (data_rva - rsrc_rva) as usize;
+    let version_len =
+        u16::from_le_bytes(data[payload_offset..payload_offset + 2].try_into().unwrap());
+    assert_eq!(
+        version_len as usize,
+        resource[data_entry + 4..data_entry + 8]
+            .try_into()
+            .map(u32::from_le_bytes)
+            .unwrap() as usize
+    );
+}
+
+#[test]
+fn test_version_info_includes_explorer_fields() {
+    let resource = build_resource_section(&manifest([1, 2, 3, 4])).unwrap();
+    // The VS_VERSION_INFO payload is embedded in the resource tree; verify all
+    // standard Explorer Details keys and the Translation var are present.
+    for text in [
+        "VarFileInfo",
+        "Translation",
+        "StringFileInfo",
+        "040904B0",
+        "Comments",
+        "CompanyName",
+        "FileDescription",
+        "FileVersion",
+        "InternalName",
+        "LegalCopyright",
+        "LegalTrademarks",
+        "OriginalFilename",
+        "ProductName",
+        "ProductVersion",
+        "MyApp",
+        "MyApp.exe",
+        "1.2.3.4",
+    ] {
+        assert!(
+            utf16_contains(&resource, text),
+            "version resource missing {text}"
+        );
+    }
 }
