@@ -11,6 +11,9 @@ path = "src/lib.rs"
 name = "lumina-lsp"
 path = "src/main.rs"
 
+[build-dependencies]
+lumina-i18nc = { path = "../lumina-i18nc" }
+
 [dependencies]
 lumina-ast = { path = "../lumina-ast" }
 lumina-diag = { path = "../lumina-diag" }

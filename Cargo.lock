@@ -582,6 +582,7 @@ dependencies = [
  "lsp-types",
  "lumina-ast",
  "lumina-diag",
+ "lumina-i18nc",
  "lumina-lexer",
  "lumina-parser",
  "lumina-sema",
