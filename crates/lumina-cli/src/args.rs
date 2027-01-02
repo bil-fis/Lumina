@@ -253,7 +253,7 @@ pub fn help_text() -> String {
         "{title} v{version}\n\n\
          {usage}\n    lumina <SUBCOMMAND> [OPTIONS] [FILES...]\n\n\
          {subcommands_title}\n    check     {check}\n    run       {run}\n    build     {build}\n    explain   {explain} (e.g. `lumina --explain LUM0304`)\n\n\
-         {options_title}\n    --tier TIER   Execution tier for run: interp|jit|auto (default auto)\n    --lang LANG   Language for diagnostics and help (e.g. zh-CN)\n    --dump-ast    {dump_ast}\n    --dump-doc    Print extracted documentation to stdout\n    --deny-warnings Treat warnings as errors\n    -h, --help    {help}\n    -V, --version {version_opt}\n\n\
+         {options_title}\n    --tier TIER   {tier}\n    --lang LANG   {lang_opt}\n    --dump-ast    {dump_ast}\n    --dump-doc    {dump_doc}\n    --deny-warnings {deny_warnings}\n    -h, --help    {help}\n    -V, --version {version_opt}\n\n\
          {examples}\n    lumina check example.lu\n    lumina run hello.lu\n    lumina check src/*.lu --dump-ast\n",
         title = tr("help.title", "Lumina compiler"),
         version = env!("CARGO_PKG_VERSION"),
@@ -264,7 +264,11 @@ pub fn help_text() -> String {
         build = tr("help.subcommands.build", "Build a native executable from a source file"),
         explain = tr("help.subcommands.explain", "Show details for a diagnostic code"),
         options_title = tr("help.options_title", "OPTIONS:"),
+        tier = tr("help.options.tier", "Execution tier for run: interp|jit|auto (default auto)"),
+        lang_opt = tr("help.options.lang", "Language for diagnostics and help (e.g. zh-CN)"),
         dump_ast = tr("help.options.dump_ast", "Print parsed AST to stdout"),
+        dump_doc = tr("help.options.dump_doc", "Print extracted documentation to stdout"),
+        deny_warnings = tr("help.options.deny_warnings", "Treat warnings as errors"),
         help = tr("help.options.help", "Print this help"),
         version_opt = tr("help.options.version", "Print version"),
         examples = tr("help.examples", "EXAMPLES:"),

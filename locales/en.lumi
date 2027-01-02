@@ -447,9 +447,13 @@ explain = "Show details for an error code"
 
 [help.options]
 dump_ast = "Print parsed AST to stdout"
+dump_doc = "Print extracted documentation to stdout"
 explain = "Show details for an error code"
 help = "Print this help"
 version = "Print version"
+tier = "Execution tier for run: interp|jit|auto (default auto)"
+lang = "Language for diagnostics and help (e.g. zh-CN)"
+deny_warnings = "Treat warnings as errors"
 
 [hover."System.Console.WriteLine"]
 summary = "Writes a line to standard output."

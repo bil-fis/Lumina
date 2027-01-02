@@ -447,9 +447,13 @@ explain = "显示错误码的详细信息"
 
 [help.options]
 dump_ast = "输出解析后的 AST"
+dump_doc = "输出提取的文档"
 explain = "显示错误码的详细信息"
 help = "输出帮助信息"
 version = "输出版本"
+tier = "运行时的执行层：interp|jit|auto（默认 auto）"
+lang = "诊断与帮助的语言（如 zh-CN）"
+deny_warnings = "将警告视为错误"
 
 [hover."System.Console.WriteLine"]
 summary = "向标准输出写入一行文本。"
