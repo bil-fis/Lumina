@@ -1,10 +1,26 @@
 //! Packages `luminabase.exe` into `luminabase.dll` with a `.base` section.
 
+use lumina_diag::i18n;
 use object::pe;
 use object::write::pe::{NtHeaders, Writer};
+use std::collections::HashMap;
+use std::path::Path;
+
+include!(concat!(env!("OUT_DIR"), "/i18n_section.rs"));
 
 const SECTION_ALIGN: u32 = 0x1000;
 const FILE_ALIGN: u32 = 0x200;
+
+/// Formats a localized message template with `args`.
+fn message(key: &str, fallback: &str, args: &[(&str, String)]) -> String {
+    let lang = i18n::current_lang();
+    let template = i18n::lookup(key, lang).unwrap_or(fallback);
+    let map: HashMap<String, String> = args
+        .iter()
+        .map(|(name, value)| ((*name).to_owned(), value.clone()))
+        .collect();
+    i18n::fill_template(template, &map)
+}
 
 fn build_dll(exe_bytes: &[u8]) -> Result<Vec<u8>, String> {
     let mut buffer: Vec<u8> = Vec::new();
@@ -50,32 +66,68 @@ fn build_dll(exe_bytes: &[u8]) -> Result<Vec<u8>, String> {
 }
 
 fn main() {
+    i18n::init();
+    i18n::register_section_bytes(Some(i18n_blob()));
     let args: Vec<String> = std::env::args().collect();
     if args.len() != 3 {
         eprintln!("usage: luminapack <luminabase.exe> <luminabase.dll>");
         std::process::exit(1);
     }
-    let exe_bytes = std::fs::read(&args[1]).unwrap_or_else(|e| {
-        eprintln!("error: cannot read '{}': {}", args[1], e);
+    let exe_bytes = std::fs::read(Path::new(&args[1])).unwrap_or_else(|error| {
+        eprintln!(
+            "{}",
+            message(
+                "packager.read_failed",
+                "error: cannot read '{input}': {error}",
+                &[("input", args[1].clone()), ("error", error.to_string())],
+            )
+        );
         std::process::exit(1);
     });
     if !exe_bytes.starts_with(b"MZ") {
-        eprintln!("error: '{}' is not a PE image", args[1]);
+        eprintln!(
+            "{}",
+            message(
+                "packager.not_pe",
+                "error: '{input}' is not a PE image",
+                &[("input", args[1].clone())],
+            )
+        );
         std::process::exit(1);
     }
-    let dll_bytes = build_dll(&exe_bytes).unwrap_or_else(|e| {
-        eprintln!("error: cannot build DLL: {e}");
+    let dll_bytes = build_dll(&exe_bytes).unwrap_or_else(|error| {
+        eprintln!(
+            "{}",
+            message(
+                "packager.build_failed",
+                "error: cannot build DLL: {error}",
+                &[("error", error)],
+            )
+        );
         std::process::exit(1);
     });
-    if let Err(error) = std::fs::write(&args[2], &dll_bytes) {
-        eprintln!("error: cannot write '{}': {}", args[2], error);
+    if let Err(error) = std::fs::write(Path::new(&args[2]), &dll_bytes) {
+        eprintln!(
+            "{}",
+            message(
+                "packager.write_failed",
+                "error: cannot write '{output}': {error}",
+                &[("output", args[2].clone()), ("error", error.to_string())],
+            )
+        );
         std::process::exit(1);
     }
     eprintln!(
-        "packed {} ({} bytes) -> {} ({} bytes)",
-        args[1],
-        exe_bytes.len(),
-        args[2],
-        dll_bytes.len()
+        "{}",
+        message(
+            "packager.packed",
+            "packed {input} ({input_bytes} bytes) -> {output} ({output_bytes} bytes)",
+            &[
+                ("input", args[1].clone()),
+                ("input_bytes", exe_bytes.len().to_string()),
+                ("output", args[2].clone()),
+                ("output_bytes", dll_bytes.len().to_string()),
+            ],
+        )
     );
 }

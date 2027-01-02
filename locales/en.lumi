@@ -18,6 +18,17 @@ suggestion = "suggestion"
 compile_failed = "could not compile due to {count} error(s)"
 warnings_emitted = "{count} warning(s) emitted"
 
+[packager]
+read_failed = "error: cannot read '{input}': {error}"
+not_pe = "error: '{input}' is not a PE image"
+build_failed = "error: cannot build DLL: {error}"
+write_failed = "error: cannot write '{output}': {error}"
+packed = "packed {input} ({input_bytes} bytes) -> {output} ({output_bytes} bytes)"
+
+[bootstrap]
+only_windows = "luminabase: only Windows is supported in L3e; Linux ELF bootstrap is L3h"
+no_static_runtime = "luminabase: built without the static runtime"
+
 [messages.LUM0001]
 message = "Internal compiler error. This indicates a bug in the compiler, not in your program. Please report the source that triggered it."
 label = "Internal compiler error. This indicates a bug in the compiler, not in your program. Please report the source that triggered it."

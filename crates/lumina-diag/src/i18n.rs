@@ -236,6 +236,60 @@ static BUILTIN: &[(&str, &str, &str)] = &[
         "LUM0705.explain",
         "标准库标记误用。\n\n@LuminaStd 用于将类型标记为 Lumina 标准库的一部分，仅保留给标准库源文件使用。",
     ),
+    (
+        "en",
+        "packager.read_failed",
+        "error: cannot read '{input}': {error}",
+    ),
+    ("en", "packager.not_pe", "error: '{input}' is not a PE image"),
+    ("en", "packager.build_failed", "error: cannot build DLL: {error}"),
+    (
+        "en",
+        "packager.write_failed",
+        "error: cannot write '{output}': {error}",
+    ),
+    (
+        "en",
+        "packager.packed",
+        "packed {input} ({input_bytes} bytes) -> {output} ({output_bytes} bytes)",
+    ),
+    (
+        "en",
+        "bootstrap.only_windows",
+        "luminabase: only Windows is supported in L3e; Linux ELF bootstrap is L3h",
+    ),
+    (
+        "en",
+        "bootstrap.no_static_runtime",
+        "luminabase: built without the static runtime",
+    ),
+    (
+        "zh-CN",
+        "packager.read_failed",
+        "错误：无法读取 '{input}'：{error}",
+    ),
+    ("zh-CN", "packager.not_pe", "错误：'{input}' 不是 PE 镜像"),
+    ("zh-CN", "packager.build_failed", "错误：无法构建 DLL：{error}"),
+    (
+        "zh-CN",
+        "packager.write_failed",
+        "错误：无法写入 '{output}'：{error}",
+    ),
+    (
+        "zh-CN",
+        "packager.packed",
+        "打包 {input}（{input_bytes} 字节）→ {output}（{output_bytes} 字节）",
+    ),
+    (
+        "zh-CN",
+        "bootstrap.only_windows",
+        "luminabase：L3e 仅支持 Windows；Linux ELF 引导器见 L3h",
+    ),
+    (
+        "zh-CN",
+        "bootstrap.no_static_runtime",
+        "luminabase：构建时未链接静态运行时",
+    ),
 ];
 
 static EXPLICIT_LANG: RwLock<Option<String>> = RwLock::new(None);

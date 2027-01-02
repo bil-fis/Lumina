@@ -8,7 +8,11 @@ edition = "2021"
 static-runtime = ["dep:lumina-runtime-dll"]
 
 [dependencies]
+lumina-diag = { path = "../lumina-diag" }
 lumina-runtime-dll = { path = "../lumina-runtime-dll", optional = true }
+
+[build-dependencies]
+lumina-i18nc = { path = "../lumina-i18nc" }
 
 [[bin]]
 name = "luminabase"

@@ -8,4 +8,8 @@ name = "luminapack"
 path = "src/main.rs"
 
 [dependencies]
+lumina-diag = { path = "../lumina-diag" }
 object = { version = "0.36", features = ["write", "read", "pe", "std"] }
+
+[build-dependencies]
+lumina-i18nc = { path = "../lumina-i18nc" }

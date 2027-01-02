@@ -487,6 +487,8 @@ dependencies = [
 name = "lumina-bootstrap"
 version = "0.2.1"
 dependencies = [
+ "lumina-diag",
+ "lumina-i18nc",
  "lumina-runtime-dll",
 ]
 
@@ -595,6 +597,8 @@ dependencies = [
 name = "lumina-packager"
 version = "0.2.1"
 dependencies = [
+ "lumina-diag",
+ "lumina-i18nc",
  "object",
 ]
 

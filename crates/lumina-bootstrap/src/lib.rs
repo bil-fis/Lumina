@@ -30,8 +30,22 @@ pub fn run(mode: RuntimeMode) {
 /// Reports that only Windows is supported.
 #[cfg(not(target_os = "windows"))]
 pub fn run(_mode: RuntimeMode) {
-    eprintln!("luminabase: only Windows is supported in L3e; Linux ELF bootstrap is L3h");
+    eprintln!(
+        "{}",
+        bootstrap_message(
+            "bootstrap.only_windows",
+            "luminabase: only Windows is supported in L3e; Linux ELF bootstrap is L3h"
+        )
+    );
     std::process::exit(1);
+}
+
+/// Formats a bootstrap message in the active language, falling back to the
+/// hardcoded English text.
+pub fn bootstrap_message(key: &str, fallback: &'static str) -> String {
+    lumina_diag::i18n::lookup(key, lumina_diag::i18n::current_lang())
+        .unwrap_or(fallback)
+        .to_owned()
 }
 
 #[cfg(target_os = "windows")]
@@ -200,7 +214,13 @@ mod windows_impl {
         _args_ptr: *const *const u8,
         _arg_count: usize,
     ) -> i32 {
-        eprintln!("luminabase: built without the static runtime");
+        eprintln!(
+            "{}",
+            super::bootstrap_message(
+                "bootstrap.no_static_runtime",
+                "luminabase: built without the static runtime"
+            )
+        );
         1
     }
 
