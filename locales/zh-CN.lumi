@@ -21,408 +21,408 @@ warnings_emitted = "共 {count} 个警告"
 [messages.LUM0001]
 message = "编译器内部错误"
 label = "编译器内部错误"
-explain = "编译器内部错误。\n\nInternal compiler error. This indicates a bug in the compiler, not in your program. Please report the source that triggered it."
+explain = "编译器内部错误。\n\n这表示编译器自身出现了 bug，而不是你的程序有误。请报告触发此错误的源代码。"
 
 [messages.LUM0002]
 message = "编译器内部不变量违例"
 label = "编译器内部不变量违例"
-explain = "编译器内部不变量违例。\n\nInternal invariant violation. The compiler reached an unexpected state; please report a minimal reproducer."
+explain = "编译器内部不变量违例。\n\n编译器进入了意外状态；请报告能复现问题的最小示例。"
 
 [messages.LUM0003]
 message = "当前构建不支持该操作"
 label = "当前构建不支持该操作"
-explain = "当前构建不支持该操作。\n\nUnsupported operation in the current build. The feature is recognized but not implemented yet."
+explain = "当前构建不支持该操作。\n\n该特性已被识别，但尚未实现。"
 
 [messages.LUM0101]
 message = "无法读取源文件"
 label = "无法读取源文件"
-explain = "无法读取源文件。\n\nCannot read source file. Check that the path exists and is readable.\nExample: `lumina check missing.lu`."
+explain = "无法读取源文件。\n\n请检查路径是否存在且可读。\n示例：`lumina check missing.lu`。"
 
 [messages.LUM0102]
 message = "找不到源文件"
 label = "找不到源文件"
-explain = "找不到源文件。\n\nSource file not found. Verify the path and current working directory.\nExample: `lumina run ./src/app.lu`."
+explain = "找不到源文件。\n\n请确认路径与当前工作目录是否正确。\n示例：`lumina run ./src/app.lu`。"
 
 [messages.LUM0200]
 message = "未知字符"
 label = "未知字符"
-explain = "未知字符。\n\nUnknown character in source. The lexer cannot classify this byte.\nExample: a stray `@` or non-ASCII punctuation outside a string."
+explain = "未知字符。\n\n词法分析器无法识别该字节。\n示例：字符串之外出现多余的 `@` 或非 ASCII 标点。"
 
 [messages.LUM0201]
 message = "无效的数字字面量"
 label = "无效的数字字面量"
-explain = "无效的数字字面量。请检查数字分隔符与后缀（`f`、`d`、`L`）。\n\nInvalid number literal. Check digit separators and suffixes (`f`, `d`, `L`).\nExample: `1__000` or `0xGG`."
+explain = "无效的数字字面量。请检查数字分隔符与后缀（`f`、`d`、`L`）。\n示例：`1__000` 或 `0xGG`。"
 
 [messages.LUM0202]
 message = "无效的数字后缀"
 label = "无效的数字后缀"
-explain = "无效的数字后缀。\n\nInvalid numeric suffix. A numeric literal has an unrecognized suffix (e.g. 0xGG)."
+explain = "无效的数字后缀。\n\n数字字面量带有无法识别的后缀（例如 0xGG）。请检查数字字面量后面的后缀。"
 
 [messages.LUM0203]
 message = "未终止的块注释"
 label = "未终止的块注释"
-explain = "未终止的块注释。\n\nUnterminated block comment. Add a matching `*/`."
+explain = "未终止的块注释。\n\n请补上与之匹配的 `*/`。"
 
 [messages.LUM0204]
 message = "无效的转义序列"
 label = "无效的转义序列"
-explain = "无效的转义序列。\n\nInvalid escape sequence in a string. Use `\\\n`, `\\t`, `\\u{...}`, etc."
+explain = "无效的转义序列。\n\n字符串中使用了无效的转义序列。可使用 `\\n`、`\\t`、`\\u{...}` 等。"
 
 [messages.LUM0205]
 message = "无效的预处理指令"
 label = "无效的预处理指令"
-explain = "无效的预处理指令。\n\nInvalid preprocessor directive. Check `#if` / `#define` syntax."
+explain = "无效的预处理指令。\n\n请检查 `#if` / `#define` 的语法。"
 
 [messages.LUM0206]
 message = "预处理条件不平衡"
 label = "预处理条件不平衡"
-explain = "预处理条件不平衡。\n\nUnbalanced preprocessor conditional: a `#if` has no matching `#endif`."
+explain = "预处理条件不平衡。\n\n`#if` 缺少与之匹配的 `#endif`。"
 
 [messages.LUM0207]
 message = "重复或冲突的预处理定义"
 label = "重复或冲突的预处理定义"
-explain = "重复或冲突的预处理定义。\n\nDuplicate or conflicting preprocessor definition."
+explain = "重复或冲突的预处理定义。\n\n同一预处理宏被重复定义且内容冲突。"
 
 [messages.LUM0208]
 message = "无效的字符字面量"
 label = "无效的字符字面量"
-explain = "无效的字符字面量。\n\nInvalid character literal. A character literal must contain exactly one character."
+explain = "无效的字符字面量。\n\n字符字面量必须恰好包含一个字符。"
 
 [messages.LUM0301]
 message = "整数字面量过大"
 label = "整数字面量过大"
-explain = "整数字面量过大。\n\nInteger literal is too large or cannot be parsed. Use a smaller value or a `long` suffix (`L`)."
+explain = "整数字面量过大。\n\n整数字面量超出范围或无法解析。请使用更小的值，或添加 `long` 后缀（`L`）。"
 
 [messages.LUM0302]
 message = "被调用者不可调用"
 label = "被调用者不可调用"
-explain = "被调用者不可调用。\n\nCallee is not callable.\n\nThe value before `(` is not a method, delegate, or function type. Common causes:\n  - Misspelled method name\n  - Calling an instance method on a type, or a static method on an instance\n  - Forgetting parentheses or using a field as a function\n\nExample:\n  var int x = 1; x();   // LUM0302: x is not callable\n\nSee also: LUM0303 (undefined member), LUM0311 (argument count), LUM0316 (overload ambiguity)."
+explain = "被调用者不可调用。\n\n`(` 前的值不是方法、委托或函数类型。常见原因：\n  - 方法名拼写错误\n  - 在类型上调用实例方法，或在实例上调用静态方法\n  - 漏写括号，或把字段当作函数使用\n\n示例：\n  var int x = 1; x();   // LUM0302：x 不可调用\n\n参见：LUM0303（未定义的成员）、LUM0311（参数数量错误）、LUM0316（重载有歧义）。"
 
 [messages.LUM0303]
 message = "未定义的字段或成员"
 label = "未定义的字段或成员"
-explain = "未定义的字段或成员。\n\nUndefined field or member.\n\nThe requested member does not exist on the receiver type. Common causes:\n  - Misspelled field or property name\n  - Accessing a private member from outside its class\n  - Wrong receiver type (e.g. an int where a custom class is expected)\n\nExample:\n  var string s = \"x\"; s.Count;   // LUM0303: string has no Count member\n\nSee also: LUM0302 (not callable), LUM0501 (undefined type)."
+explain = "未定义的字段或成员。\n\n请求的成员不存在于接收者类型上。常见原因：\n  - 字段或属性名拼写错误\n  - 从类外部访问私有成员\n  - 接收者类型错误（例如期望自定义类却得到 int）\n\n示例：\n  var string s = \"x\"; s.Count;   // LUM0303：string 没有 Count 成员\n\n参见：LUM0302（不可调用）、LUM0501（未定义的类型）。"
 
 [messages.LUM0304]
 message = "类型不匹配"
 label = "期望 {expected}，实际 {got}"
-explain = "类型不匹配。表达式类型与期望类型不一致。\n\nType mismatch.\n\nAn expression's type does not match the expected type. Common causes:\n  - Assigning a value of one type to a variable of another\n  - Returning the wrong type from a function\n  - Passing arguments of the wrong type to a method\n\nExample:\n  var int x = \"hello\";   // LUM0304: expected int, found string\n\nSee also: LUM0305 (undefined identifier), LUM0316 (ambiguous overload)."
+explain = "类型不匹配。表达式的类型与期望的类型不一致。\n\n常见原因：\n  - 将一种类型的值赋给另一种类型的变量\n  - 函数返回类型错误\n  - 传递给方法的参数类型错误\n\n示例：\n  var int x = \"hello\";   // LUM0304：期望 int，实际 string\n\n参见：LUM0305（未定义的标识符）、LUM0316（重载有歧义）。"
 note = "期望 {expected}，实际 {got}"
 
 [messages.LUM0305]
 message = "未定义的标识符"
 label = "未定义的标识符 `{name}`"
-explain = "未定义的标识符。\n\nUndefined identifier.\n\nA name is used before it is declared, is misspelled, or is not in scope.\nCommon causes:\n  - Typo in a variable or type name\n  - Missing `import` for the namespace that defines it\n  - Using a local outside its block\n\nExample:\n  Console.WriteLine(missing);   // LUM0305: undefined identifier\n\nSee also: LUM0501 (undefined type), LUM0303 (undefined member)."
+explain = "未定义的标识符。\n\n名称在使用前未声明、拼写错误或不在作用域内。\n常见原因：\n  - 变量名或类型名拼写错误\n  - 缺少定义该名称的命名空间的 `import`\n  - 在代码块之外使用局部变量\n\n示例：\n  Console.WriteLine(missing);   // LUM0305: 未定义的标识符\n\n参见：LUM0501（未定义的类型）、LUM0303（未定义的成员）。"
 
 [messages.LUM0306]
 message = "条件必须是 bool"
 label = "条件必须是 bool"
-explain = "条件必须是 bool。\n\nCondition must be a bool. `if`, `while`, and ternary conditions require a boolean expression.\nExample: `if (1) { }` should be `if (1 == 1) { }`."
+explain = "条件必须是 bool。\n\n`if`、`while` 和三元运算的条件必须是布尔表达式。\n示例：`if (1) { }` 应写成 `if (1 == 1) { }`。"
 
 [messages.LUM0307]
 message = "返回类型不匹配"
 label = "返回类型不匹配：期望 {expected}，实际 {got}"
-explain = "返回类型不匹配。函数返回的类型与声明的返回类型不一致。\n\nReturn type mismatch. The returned expression's type does not match the function's declared return type."
+explain = "返回类型不匹配。\n\n返回表达式的类型与函数声明的返回类型不一致。"
 
 [messages.LUM0308]
 message = "void 方法不能返回值"
 label = "void 方法不能返回值"
-explain = "void 方法不能返回值。\n\nA void method cannot return a value. Use `return;` instead of `return expr;` in a void method."
+explain = "void 方法不能返回值。\n\n在 void 方法中请使用 `return;`，而不是 `return 表达式;`。"
 
 [messages.LUM0309]
 message = "无效使用 `this`"
 label = "无效使用 `this`"
-explain = "无效使用 `this`。\n\nInvalid use of `this` outside an instance method, or in a static context."
+explain = "无效使用 `this`。\n\n在实例方法之外或静态上下文中使用了 `this`。"
 
 [messages.LUM0311]
 message = "参数数量错误"
 label = "参数数量错误"
-explain = "参数数量错误。\n\nWrong number of arguments.\n\nA call supplies more or fewer arguments than the target method accepts.\nCommon causes:\n  - Forgotten required argument\n  - Extra trailing argument\n  - No matching constructor overload\n\nExample:\n  f(1, 2);   // LUM0311: f expects 1 argument\n\nSee also: LUM0302 (not callable), LUM0316 (ambiguous overload)."
+explain = "参数数量错误。\n\n调用时提供的实参数量多于或少于目标方法接受的参数。\n常见原因：\n  - 漏写了必需的参数\n  - 多写了末尾的参数\n  - 没有匹配的构造函数重载\n\n示例：\n  f(1, 2);   // LUM0311：f 只期望 1 个参数\n\n参见：LUM0302（不可调用）、LUM0316（重载有歧义）。"
 
 [messages.LUM0312]
 message = "此处不能使用 void 值"
 label = "此处不能使用 void 值"
-explain = "此处不能使用 void 值。\n\nA void value cannot be used here. Void methods do not produce a value for assignment or expressions."
+explain = "此处不能使用 void 值。\n\nvoid 方法不产生可用于赋值或表达式的值。"
 
 [messages.LUM0313]
 message = "只能对数组或可索引集合使用 `[]`"
 label = "只能对数组或可索引集合使用 `[]`"
-explain = "只能对数组或可索引集合使用 `[]`。\n\nOnly arrays (and indexable collections) can be indexed with `[]`."
+explain = "只能对数组或可索引集合使用 `[]`。\n\n只有数组（及可索引集合）才能使用 `[]` 进行索引。"
 
 [messages.LUM0314]
 message = "参数类型不匹配"
 label = "参数类型不匹配"
-explain = "参数类型不匹配。\n\nArgument type mismatch. One of the arguments to a call has the wrong type."
+explain = "参数类型不匹配。\n\n调用中的某个实参类型不正确。"
 
 [messages.LUM0315]
 message = "表达式不可赋值"
 label = "表达式不可赋值"
-explain = "表达式不可赋值。\n\nExpression cannot be assigned to. The left side of `=` must be a variable, field, or index expression."
+explain = "表达式不可赋值。\n\n`=` 左侧必须是变量、字段或索引表达式。"
 
 [messages.LUM0316]
 message = "重载有歧义"
 label = "重载有歧义"
-explain = "重载有歧义。\n\nAmbiguous overload.\n\nMore than one overload matches the call with equal cost, so the compiler cannot choose.\nAdd an explicit cast or use a more specific argument type.\n\nExample:\n  f(null);   // LUM0316: matches both f(string) and f(Object)\n\nSee also: LUM0304 (type mismatch), LUM0311 (argument count)."
+explain = "重载有歧义。\n\n有多个重载以相同代价匹配该调用，编译器无法选择。\n请添加显式转换或使用更具体的实参类型。\n\n示例：\n  f(null);   // LUM0316：同时匹配 f(string) 与 f(Object)\n\n参见：LUM0304（类型不匹配）、LUM0311（参数数量错误）。"
 
 [messages.LUM0320]
 message = "不可达语句"
 label = "不可达语句"
-explain = "不可达语句。\n\nReachability warning: statements after a terminating `return` / `throw` are unreachable."
+explain = "不可达语句。\n\n可到达性警告：位于 `return` / `throw` 之后的语句永远无法执行。"
 
 [messages.LUM0321]
 message = "缺少 return"
 label = "缺少 return"
-explain = "缺少 return。\n\nMissing return.\n\nA non-void method has a control-flow path that does not return a value.\nAdd a `return` at the end or in every branch.\n\nExample:\n  fn F() -> int { if (x) { return 1; } }   // LUM0321: missing return\n\nSee also: LUM0308 (void method returning a value)."
+explain = "缺少 return。\n\n非 void 方法存在没有返回值的控制流路径。\n请在末尾或每个分支补上 `return`。\n\n示例：\n  fn F() -> int { if (x) { return 1; } }   // LUM0321：缺少 return\n\n参见：LUM0308（void 方法返回值）。"
 
 [messages.LUM0322]
 message = "未使用的值"
 label = "未使用的值"
-explain = "未使用的值。\n\nUnused value warning. An expression result is computed but never used."
+explain = "未使用的值。\n\n未使用值警告：计算了表达式结果，但从未使用。"
 
 [messages.LUM0402]
 message = "意外的标记"
 label = "意外的标记"
-explain = "意外的标记。\n\nUnexpected token.\n\nThe parser found a token where the grammar expected something else. Common causes:\n  - Missing semicolon, comma, or closing bracket\n  - Unbalanced parentheses or braces\n  - Misspelled keyword\n\nExample:\n  var int x = 1   // LUM0402: expected ';'\n"
+explain = "意外的标记。\n\n解析器在此处遇到了语法不期望的标记。常见原因：\n  - 缺少分号、逗号或右括号\n  - 圆括号或花括号不配对\n  - 关键字拼写错误\n\n示例：\n  var int x = 1   // LUM0402: 期望 ';'"
 
 [messages.LUM0410]
 message = "此处应为声明"
 label = "此处应为声明"
-explain = "此处应为声明。\n\nExpected a declaration (class, interface, enum, struct, function, or namespace) at this position."
+explain = "此处应为声明。\n\n此位置应为 class、interface、enum、struct、函数或命名空间声明。"
 
 [messages.LUM0411]
 message = "意外的项"
 label = "意外的项"
-explain = "意外的项。\n\nUnexpected item. The token cannot appear here in a class, file, or switch arm."
+explain = "意外的项。\n\n该标记不能出现在类、文件或 switch 分支的此处位置。"
 
 [messages.LUM0420]
 message = "不支持的一元运算符"
 label = "不支持的一元运算符"
-explain = "不支持的一元运算符。\n\nUnsupported unary operator. For example, unary `+` is not implemented; use `x` directly."
+explain = "不支持的一元运算符。\n\n例如一元 `+` 尚未实现，请直接使用 `x`。"
 
 [messages.LUM0430]
 message = "此处应为模式"
 label = "此处应为模式"
-explain = "此处应为模式。\n\nExpected a pattern in a `switch` arm or `is` expression."
+explain = "此处应为模式。\n\n`switch` 分支或 `is` 表达式中缺少模式。"
 
 [messages.LUM0501]
 message = "未定义的类型"
 label = "类型 `{name}` 未定义"
-explain = "未定义的类型。\n\nUndefined type.\n\nA type name cannot be resolved. Common causes:\n  - Misspelled type name\n  - Missing `import` for the type's namespace\n  - Using a type before it is declared\n\nExample:\n  var List<int> xs;   // LUM0501 if `import List;` is missing\n\nSee also: LUM0305 (undefined identifier), LUM0502 (duplicate type)."
+explain = "未定义的类型。\n\n无法解析类型名。常见原因：\n  - 类型名拼写错误\n  - 缺少该类型所在命名空间的 `import`\n  - 在使用之后才声明该类型\n\n示例：\n  var List<int> xs;   // 缺少 `import List;` 时触发 LUM0501\n\n参见：LUM0305（未定义的标识符）、LUM0502（重复的类型声明）。"
 
 [messages.LUM0502]
 message = "重复的类型声明"
 label = "重复的类型声明"
-explain = "重复的类型声明。\n\nDuplicate type declaration. Two types share the same fully qualified name."
+explain = "重复的类型声明。\n\n两个类型拥有相同的全限定名。"
 
 [messages.LUM0503]
 message = "重复的成员声明"
 label = "重复的成员声明"
-explain = "重复的成员声明。\n\nDuplicate member declaration. A type declares the same field, method, or property twice."
+explain = "重复的成员声明。\n\n同一类型中重复声明了同名字段、方法或属性。"
 
 [messages.LUM0504]
 message = "无效的基类型"
 label = "无效的基类型"
-explain = "无效的基类型。\n\nInvalid base type. A class cannot inherit from itself, a sealed type, or a non-class."
+explain = "无效的基类型。\n\n类不能继承自身、密封（sealed）类型或非类类型。"
 
 [messages.LUM0510]
 message = "继承环"
 label = "继承环"
-explain = "继承环。某个类型直接或间接继承自身。\n\nInheritance cycle. A type directly or indirectly inherits from itself."
+explain = "继承环。\n\n某个类型直接或间接继承自身。"
 
 [messages.LUM0511]
 message = "泛型约束不满足"
 label = "泛型约束不满足"
-explain = "泛型约束不满足。\n\nGeneric constraint violation. A type argument does not satisfy a `where` constraint."
+explain = "泛型约束不满足。\n\n某个类型实参不满足 `where` 约束。"
 
 [messages.LUM0512]
 message = "无效的接口实现"
 label = "无效的接口实现"
-explain = "无效的接口实现。\n\nInvalid interface implementation. A class claims to implement an interface without providing required members."
+explain = "无效的接口实现。\n\n类声明实现某接口，但未提供必需的成员。"
 
 [messages.LUM0513]
 message = "此处不允许的访问修饰符"
 label = "此处不允许的访问修饰符"
-explain = "此处不允许的访问修饰符。\n\nInvalid access modifier in this context (e.g. `private` on a top-level type)."
+explain = "此处不允许的访问修饰符。\n\n当前上下文中不允许该访问修饰符（例如在顶层类型上使用 `private`）。"
 
 [messages.LUM0514]
 message = "无效的 override"
 label = "无效的 override"
-explain = "无效的 override。\n\nInvalid override. The method does not override an accessible base method."
+explain = "无效的 override。\n\n该方法没有重写可访问的基类方法。"
 
 [messages.LUM0515]
 message = "无效的常量表达式"
 label = "无效的常量表达式"
-explain = "无效的常量表达式。\n\nInvalid constant expression. A `const` initializer must be compile-time evaluable."
+explain = "无效的常量表达式。\n\n`const` 初始化器必须能在编译期求值。"
 
 [messages.LUM0520]
 message = "静态/实例上下文冲突"
 label = "静态/实例上下文冲突"
-explain = "静态/实例上下文冲突。\n\nStatic/instance context violation. An instance member was accessed from a static context, or vice versa.\nExample: calling an instance method from `static fn Main()` without an object."
+explain = "静态/实例上下文冲突。\n\n在静态上下文中访问了实例成员，或反之。\n示例：在 `static fn Main()` 中不通过对象调用实例方法。"
 
 [messages.LUM0521]
 message = "无效的字段初始化器"
 label = "无效的字段初始化器"
-explain = "无效的字段初始化器。\n\nInvalid field initializer. A field initializer cannot reference instance members or non-constant values."
+explain = "无效的字段初始化器。\n\n字段初始化器不能引用实例成员或非常量值。"
 
 [messages.LUM0522]
 message = "无效的属性声明"
 label = "无效的属性声明"
-explain = "无效的属性声明。\n\nInvalid property declaration. A property needs at least one accessor or a valid auto-property initializer."
+explain = "无效的属性声明。\n\n属性至少需要一个访问器，或有效的自动属性初始化器。"
 
 [messages.LUM0530]
 message = "无效的特性/注解用法"
 label = "无效的特性/注解用法"
-explain = "无效的特性/注解用法。\n\nInvalid attribute/annotation usage. Check the annotation name, target, and arguments."
+explain = "无效的特性/注解用法。\n\n请检查注解的名称、目标与参数。"
 
 [messages.LUM0600]
 message = "尚未实现该语言构造的降级"
 label = "尚未实现该语言构造的降级"
-explain = "尚未实现该语言构造的降级。\n\nLowering is not implemented for this language construct in the current version."
+explain = "尚未实现该语言构造的降级。\n\n当前版本尚未为该语言构造实现降级。"
 
 [messages.LUM0601]
 message = "LIR 栈下溢"
 label = "LIR 栈下溢"
-explain = "LIR 栈下溢。\n\nLIR stack underflow during lowering. The generated instruction sequence pops more values than it pushes; usually a lowering bug."
+explain = "LIR 栈下溢。\n\n降级过程中生成的指令序列弹出值多于压入值，通常是降级 bug。"
 
 [messages.LUM0602]
 message = "LIR 栈不平衡"
 label = "LIR 栈不平衡"
-explain = "LIR 栈不平衡。\n\nLIR stack overflow or unbalanced stack. The generated instruction sequence leaves unexpected values on the stack."
+explain = "LIR 栈不平衡。\n\n生成的指令序列在栈上留下了意外的值。"
 
 [messages.LUM0603]
 message = "无效的局部变量槽位"
 label = "无效的局部变量槽位"
-explain = "无效的局部变量槽位。\n\nInvalid local slot in generated LIR. A local index is out of range for the chunk."
+explain = "无效的局部变量槽位。\n\n生成的 LIR 中局部变量索引超出该 chunk 的范围。"
 
 [messages.LUM0604]
 message = "无效的参数槽位"
 label = "无效的参数槽位"
-explain = "无效的参数槽位。\n\nInvalid argument slot in generated LIR. An argument index is out of range for the method signature."
+explain = "无效的参数槽位。\n\n生成的 LIR 中参数索引超出方法签名的范围。"
 
 [messages.LUM0605]
 message = "无效的常量池引用"
 label = "无效的常量池引用"
-explain = "无效的常量池引用。\n\nInvalid constant pool reference in generated LIR."
+explain = "无效的常量池引用。\n\n生成的 LIR 引用了不存在的常量池条目。"
 
 [messages.LUM0606]
 message = "无效的分支目标"
 label = "无效的分支目标"
-explain = "无效的分支目标。\n\nInvalid branch target in generated LIR. A jump points outside the instruction stream."
+explain = "无效的分支目标。\n\n跳转目标指向了指令流之外。"
 
 [messages.LUM0607]
 message = "无效的异常处理器范围"
 label = "无效的异常处理器范围"
-explain = "无效的异常处理器范围。\n\nInvalid exception handler range in generated LIR."
+explain = "无效的异常处理器范围。\n\n生成的 LIR 中异常处理器的范围无效。"
 
 [messages.LUM0608]
 message = "无效的方法引用"
 label = "无效的方法引用"
-explain = "无效的方法引用。\n\nInvalid method reference in generated LIR."
+explain = "无效的方法引用。\n\n生成的 LIR 引用了无效的方法。"
 
 [messages.LUM0609]
 message = "无效的类型引用"
 label = "无效的类型引用"
-explain = "无效的类型引用。\n\nInvalid type reference in generated LIR."
+explain = "无效的类型引用。\n\n生成的 LIR 引用了无效的类型。"
 
 [messages.LUM0610]
 message = "操作数栈上的值类型不匹配"
 label = "操作数栈上的值类型不匹配"
-explain = "操作数栈上的值类型不匹配。\n\nLIR verification failed: value type mismatch on the operand stack."
+explain = "操作数栈上的值类型不匹配。\n\nLIR 验证失败：操作数栈上的值类型不匹配。"
 
 [messages.LUM0611]
 message = "汇合点的栈高度错误"
 label = "汇合点的栈高度错误"
-explain = "汇合点的栈高度错误。\n\nLIR verification failed: wrong stack height at a join point."
+explain = "汇合点的栈高度错误。\n\nLIR 验证失败：汇合点处的栈高度不一致。"
 
 [messages.LUM0612]
 message = "该 chunk 的返回类型无效"
 label = "该 chunk 的返回类型无效"
-explain = "该 chunk 的返回类型无效。\n\nLIR verification failed: invalid return kind for this chunk."
+explain = "该 chunk 的返回类型无效。\n\nLIR 验证失败：该 chunk 的返回类型无效。"
 
 [messages.LUM0613]
 message = "重复或不可达的局部变量槽位"
 label = "重复或不可达的局部变量槽位"
-explain = "重复或不可达的局部变量槽位。\n\nLIR verification failed: duplicate or unreachable local slot."
+explain = "重复或不可达的局部变量槽位。\n\nLIR 验证失败：局部变量槽位重复或不可达。"
 
 [messages.LUM0614]
 message = "无效的 switch 表或模式分支"
 label = "无效的 switch 表或模式分支"
-explain = "无效的 switch 表或模式分支。\n\nLIR verification failed: invalid switch table or pattern arm."
+explain = "无效的 switch 表或模式分支。\n\nLIR 验证失败：switch 表或模式分支无效。"
 
 [messages.LUM0615]
 message = "无效的委托或方法引用"
 label = "无效的委托或方法引用"
-explain = "无效的委托或方法引用。\n\nLIR verification failed: invalid delegate or method reference."
+explain = "无效的委托或方法引用。\n\nLIR 验证失败：委托或方法引用无效。"
 
 [messages.LUM0616]
 message = "未知的类型模式操作数"
 label = "未知的类型模式操作数"
-explain = "未知的类型模式操作数。\n\nLIR verification failed: unknown type pattern operand."
+explain = "未知的类型模式操作数。\n\nLIR 验证失败：类型模式的操作数无法识别。"
 
 [messages.LUM0617]
 message = "基本类型模式用于非基本类型值"
 label = "基本类型模式用于非基本类型值"
-explain = "基本类型模式用于非基本类型值。\n\nLIR verification failed: primitive type pattern used with a non-primitive value."
+explain = "基本类型模式用于非基本类型值。\n\nLIR 验证失败：基本类型模式匹配到了非基本类型的值。"
 
 [messages.LUM0618]
 message = "外部函数索引越界"
 label = "外部函数索引越界"
-explain = "外部函数索引越界。\n\nLIR verification failed: extern function index out of bounds."
+explain = "外部函数索引越界。\n\nLIR 验证失败：extern 函数索引超出范围。"
 
 [messages.LUM0620]
 message = "CLR 对象类型或属性索引越界"
 label = "CLR 对象类型或属性索引越界"
-explain = "CLR 对象类型或属性索引越界。\n\nLIR verification failed: CLR object type or property index out of bounds."
+explain = "CLR 对象类型或属性索引越界。\n\nLIR 验证失败：CLR 对象类型或属性索引超出范围。"
 
 [messages.LUM0700]
 message = "降级无法为该表达式或语句生成代码"
 label = "降级无法为该表达式或语句生成代码"
-explain = "降级无法为该表达式或语句生成代码。\n\nLowering could not generate code for an expression or statement. The construct is parsed but has no LIR lowering yet.\nExample: an unsupported expression in a method body."
+explain = "降级无法为该表达式或语句生成代码。\n\n该构造已解析，但尚无 LIR 降级。\n示例：方法体中出现了不支持的表达式。"
 
 [messages.LUM0701]
 message = "代码生成失败"
 label = "代码生成失败"
-explain = "代码生成失败。\n\nCode generation failed. The target container could not be produced from the LIR program."
+explain = "代码生成失败。\n\n无法从 LIR 程序生成目标容器。"
 
 [messages.LUM0702]
 message = "缺少入口点"
 label = "缺少入口点"
-explain = "缺少入口点。\n\nMissing entry point. A program must declare `public static fn Main() -> int`.\nExample:\n  public class Program { public static fn Main() -> int { return 0; } }"
+explain = "缺少入口点。\n\n程序必须声明 `public static fn Main() -> int`。\n示例：\n  public class Program { public static fn Main() -> int { return 0; } }"
 
 [messages.LUM0703]
 message = "本地构建失败"
 label = "本地构建失败"
-explain = "本地构建失败。\n\nNative build failed. Check that the toolchain files (`luminabase.dll`, `luminart.dll`) are next to `lumina.exe`."
+explain = "本地构建失败。\n\n请检查工具链文件（`luminabase.dll`、`luminart.dll`）是否与 `lumina.exe` 位于同一目录。"
 
 [messages.LUM0705]
 message = "标准库标记仅用于标准库源码"
 label = "标准库标记仅用于标准库源码"
-explain = "标准库标记仅用于标准库源码。\n\n@LuminaStd marks a type as part of the Lumina standard library. It is reserved for stdlib source files."
+explain = "标准库标记误用。\n\n@LuminaStd 用于将类型标记为 Lumina 标准库的一部分，仅保留给标准库源文件使用。"
 
 [messages.LUM0706]
 message = "`extern fn` 需要 `@import(\"library.dll\")`"
 label = "`extern fn` 需要 `@import(\"library.dll\")`"
-explain = "`extern fn` 需要 `@import(\"library.dll\")`。\n\nAn `extern fn` declaration requires `@import(\"library.dll\")` naming the dynamic library that exports the symbol."
+explain = "`extern fn` 需要 `@import(\"library.dll\")`。\n\n`extern fn` 声明需要 `@import(\"library.dll\")` 指明导出该符号的动态库。"
 
 [messages.LUM0707]
 message = "FFI 仅支持基本类型、`string` 和 `System.IntPtr`"
 label = "FFI 仅支持基本类型、`string` 和 `System.IntPtr`"
-explain = "FFI 仅支持基本类型、`string` 和 `System.IntPtr`。\n\nFFI supports primitive types, `string` and `System.IntPtr` only; struct/class parameters or return types cannot be marshalled."
+explain = "FFI 仅支持基本类型、`string` 和 `System.IntPtr`。\n\n结构体/类类型的参数或返回值无法封送。"
 
 [messages.LUM0709]
 message = "不支持带版本号的 `<PackageReference>`"
 label = "不支持带版本号的 `<PackageReference>`"
-explain = "不支持带版本号的 `<PackageReference>`。\n\nVersioned `<PackageReference>` in a `.mproj` file is not supported; use `<ProjectReference Include=\"path/to/Lib.mproj\" />` instead."
+explain = "不支持带版本号的 `<PackageReference>`。\n\n`.mproj` 文件不支持带版本号的 `<PackageReference>`；请改用 `<ProjectReference Include=\"path/to/Lib.mproj\" />`。"
 
 [messages.LUM0710]
 message = "CLR 用法需要 `<EnableDotNet>true</EnableDotNet>`"
 label = "CLR 用法需要 `<EnableDotNet>true</EnableDotNet>`"
-explain = "CLR 用法需要 `<EnableDotNet>true</EnableDotNet>`。\n\nCLR usage (`DotNet.` / `DotNet::`) requires `<EnableDotNet>true</EnableDotNet>` in the project's `.mproj` file."
+explain = "CLR 用法需要 `<EnableDotNet>true</EnableDotNet>`。\n\nCLR 用法（`DotNet.` / `DotNet::`）要求项目 `.mproj` 文件设置 `<EnableDotNet>true</EnableDotNet>`。"
 
 [messages.LUM0711]
 message = "暂不支持带返回值的 CLR 方法"
 label = "暂不支持带返回值的 CLR 方法"
-explain = "暂不支持带返回值的 CLR 方法。\n\nCLR methods with a return value are not supported in this version; only void CLR methods can be called."
+explain = "暂不支持带返回值的 CLR 方法。\n\n当前版本只能调用返回 void 的 CLR 方法。"
 
 [messages.LUM0000]
 hint = "运行 `lumina --explain {code}` 查看详情"
@@ -430,7 +430,7 @@ hint = "运行 `lumina --explain {code}` 查看详情"
 [messages.LUM0201.separator]
 message = "无效的数字分隔符"
 label = "无效的数字分隔符"
-explain = "无效的数字分隔符。\n\nA `_` cannot appear at the start or end of a numeric literal."
+explain = "无效的数字分隔符。\n\n`_` 不能出现在数字字面量的开头或结尾。"
 
 [help]
 title = "Lumina 编译器"
